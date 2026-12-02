@@ -10,6 +10,7 @@ import (
 
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
+	"github.com/ryoku-dev/ryoport/internal/version"
 )
 
 func cliEnvironment(t *testing.T) (string, string) {
@@ -65,7 +66,7 @@ func TestRyoportDispatch(t *testing.T) {
 	}{
 		{name: "window", argv: []string{"ryoport"}, gui: true},
 		{name: "window flags", argv: []string{"ryoport", "--page", "activity", "--select", "server:ally"}, gui: true},
-		{name: "version", argv: []string{"ryoport", "version"}, stdoutPart: "1.0.0\n"},
+		{name: "version", argv: []string{"ryoport", "version"}, stdoutPart: version.Version + "\n"},
 		{name: "wait dead pid", argv: []string{"ryoport", "--wait-pid", "2147483647"}, gui: true},
 		{name: "list passthrough", argv: []string{"ryoport", "list"}, stdoutPart: "gpu vm list\n"},
 		{name: "machine shortcut", argv: []string{"ryoport", "win11"}, stdoutPart: "gpu vm start --name win11\n"},

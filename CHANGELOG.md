@@ -8,6 +8,10 @@
 - **Manage Docker and Podman containers.** See them grouped by compose project, start, stop, restart, pause, kill or remove them, open a terminal inside, follow their logs, open their published ports in the browser, and watch their CPU and memory.
 - When Docker isn't running or you aren't in the docker group yet, Ryoport says so and, on Ryoku, offers to fix it.
 
+## v1.0.1
+
+- Failed machine downloads only remove their own new partial folder. Existing folders, disk images and symbolic links are preserved.
+
 ## v1.0.0
 
 - Brings machines, passthrough machines, servers and consoles into one window.
