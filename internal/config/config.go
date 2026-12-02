@@ -13,8 +13,11 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/xdg"
 )
 
+// Appearance is what Ryoport decides about its own look. On a Ryoku desktop
+// it wears Ryoku Settings' style, colours and reduced motion, so only Density
+// applies there; Mode and ReduceMotion are for any other desktop.
 type Appearance struct {
-	Mode         string `json:"mode"`
+	Mode         string `json:"mode"` // "dark" or "light"
 	Density      string `json:"density"`
 	ReduceMotion bool   `json:"reduceMotion"`
 }
@@ -44,7 +47,7 @@ type Settings struct {
 
 func Defaults() Settings {
 	return Settings{
-		Appearance: Appearance{Mode: "follow", Density: "comfortable"},
+		Appearance: Appearance{Mode: "dark", Density: "comfortable"},
 		Defaults: MachineDefaults{
 			Cores: 4, RAMGB: 8, DiskGB: 64, Display: "window",
 			Tools: []string{"git", "build", "cli", "spice"},
@@ -144,6 +147,14 @@ func splitTools(value string) []string {
 }
 
 func normalize(settings *Settings) {
+	// "follow" once meant the wallpaper's colours; following the desktop is
+	// now the Ryoku desktop's own choice, so elsewhere it reads as dark
+	if settings.Appearance.Mode != "light" {
+		settings.Appearance.Mode = "dark"
+	}
+	if settings.Appearance.Density != "compact" {
+		settings.Appearance.Density = "comfortable"
+	}
 	if settings.Pinned == nil {
 		settings.Pinned = []string{}
 	}

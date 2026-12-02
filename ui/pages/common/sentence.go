@@ -6,7 +6,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/x/richtext"
 
-	"github.com/ryoku-dev/ryoport/ui/theme"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 )
 
 // Sentence lays out a wrapping sentence while preserving mono data runs.

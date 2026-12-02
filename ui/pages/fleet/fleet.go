@@ -1,24 +1,24 @@
+// Package fleet is a section's list pane: its title and sentence, a search
+// scoped to the section, and its resources in groups.
 package fleet
 
 import (
 	"image"
-	"strconv"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
-	"github.com/ryoku-dev/ryoport/ui/anim"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
-
-var filterLabels = [...]string{"All", "Machines", "Servers", "Consoles"}
 
 type entryKind uint8
 
@@ -35,45 +35,39 @@ type listEntry struct {
 }
 
 type rowState struct {
-	row    kit.Row
-	action kit.Button
+	row    kit.Tablet
+	action kit.Plaque
 }
 
-// View is the fleet list pane.
+// View is one section's list pane. Each section keeps its own, so its search,
+// scroll and keyboard place survive a visit to another section.
 type View struct {
+	page    store.Page
 	search  kit.Search
-	filters kit.Filters
-	rows    kit.RowList
+	segment kit.Segmented
+	rows    appkit.RowList
 
-	moreButton kit.IconButton
-	more       kit.Popover
-	moreMenu   kit.Menu
-	menuItems  [1]kit.MenuItem
-
-	createMachine kit.Button
-	addServer     kit.Button
+	primary   kit.Plaque
+	secondary kit.Plaque
 
 	rowStates map[model.ID]*rowState
 	visible   []model.Resource
 	entries   []listEntry
 	cursor    model.ID
 	query     string
-	counts    [4]int
+	show      serverShow
 	rev       uint64
 	keyTag    struct{}
 }
 
-func New() *View {
-	return &View{rowStates: make(map[model.ID]*rowState)}
+// New makes the list pane of section page.
+func New(page store.Page) *View {
+	return &View{page: page, rowStates: make(map[model.ID]*rowState)}
 }
 
 func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if e == nil || e.Th == nil || e.Snap == nil || e.Nav == nil {
 		return layout.Dimensions{Size: gtx.Constraints.Min}
-	}
-	if v.query != e.Nav.Query {
-		v.query = e.Nav.Query
-		v.search.SetText(v.query)
 	}
 	if v.rev != e.Snap.Rev {
 		for id := range v.rowStates {
@@ -86,7 +80,6 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 
 	v.handleEvents(gtx, e)
 	focusSearch := e.Nav.TakeFocusSearch()
-	v.counts = fleetCounts(e.Snap.Resources)
 
 	return layout.Inset{Top: 16, Right: e.Th.Sp.S3, Bottom: e.Th.Sp.S3, Left: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -95,31 +88,18 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			}),
 			layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return v.layoutFleet(gtx, e)
+				return v.layoutRows(gtx, e)
 			}),
 		)
 	})
 }
 
 func (v *View) handleEvents(gtx layout.Context, e *env.Env) {
-	if index, ok := v.filters.Changed(gtx); ok {
-		e.Nav.Filter = filterForIndex(index)
+	if v.primary.Clicked(gtx) {
+		v.runEmpty(e, true)
 	}
-	if v.moreButton.Clicked(gtx) {
-		v.more.Open = !v.more.Open
-	}
-	if _, ok := v.moreMenu.Clicked(gtx); ok {
-		e.Nav.Filter = env.FilterConsoles
-		v.more.Open = false
-	}
-	if v.createMachine.Clicked(gtx) {
-		e.Nav.Go(store.PageCreate)
-		if e.Ops != nil {
-			e.Ops.LoadCatalog(false)
-		}
-	}
-	if v.addServer.Clicked(gtx) {
-		e.Nav.Open(env.Draft{Kind: env.DraftServer})
+	if v.secondary.Clicked(gtx) {
+		v.runEmpty(e, false)
 	}
 
 	for _, resource := range v.visible {
@@ -144,6 +124,27 @@ func (v *View) handleEvents(gtx layout.Context, e *env.Env) {
 		}
 	}
 	v.handleKeys(gtx, e)
+}
+
+// runEmpty runs one of the empty section's two offers.
+func (v *View) runEmpty(e *env.Env, primary bool) {
+	switch v.page {
+	case store.PageMachines:
+		if primary {
+			e.Nav.Go(store.PageCreate)
+			if e.Ops != nil {
+				e.Ops.LoadCatalog(false)
+			}
+			return
+		}
+		e.Nav.Open(env.Draft{Kind: env.DraftImport})
+	case store.PageServers:
+		if primary {
+			e.Nav.Open(env.Draft{Kind: env.DraftServer})
+			return
+		}
+		e.Nav.Open(env.Draft{Kind: env.DraftConsole})
+	}
 }
 
 func (v *View) handleKeys(gtx layout.Context, e *env.Env) {
@@ -227,7 +228,7 @@ func (v *View) activate(e *env.Env, resource model.Resource) {
 
 func (v *View) layoutTools(gtx layout.Context, e *env.Env, focusSearch bool) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(kit.Text(e.Th, e.Th.T.Section, e.Th.R.Fg, "Fleet")),
+		layout.Rigid(kit.Text(e.Th, e.Th.T.Section, e.Th.R.Fg, sectionTitle(v.page))),
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S1}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return v.layoutSentence(gtx, e)
@@ -237,102 +238,71 @@ func (v *View) layoutTools(gtx layout.Context, e *env.Env, focusSearch bool) lay
 			if focusSearch {
 				v.search.Focus(gtx)
 			}
-			dims := v.search.Layout(gtx, e.Th, "Search machines and servers", "Ctrl K")
-			if query := v.search.Text(); query != v.query {
-				v.query = query
-				e.Nav.Query = query
-			}
+			v.search.Placeholder, v.search.Hint = searchPlaceholder(v.page), "/"
+			dims := v.search.Layout(gtx, e.Th)
+			v.query = v.search.Text()
 			return dims
 		}),
-		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S2}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.layoutFilters(gtx, e)
+			if v.page != store.PageServers || !hasServersAndConsoles(e.Snap.Resources) {
+				v.show = showAll
+				return layout.Dimensions{}
+			}
+			return layout.Inset{Top: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				v.segment.Labels, v.segment.Selected = serverShowLabels[:], int(v.show)
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				dims := v.segment.Layout(gtx, e.Th)
+				// the library sets the choice during Layout, so it is read
+				// right after, or the list would follow a frame late
+				if index, ok := v.segment.Changed(); ok {
+					v.show = serverShow(index)
+				}
+				return dims
+			})
 		}),
 	)
 }
 
 func (v *View) layoutSentence(gtx layout.Context, e *env.Env) layout.Dimensions {
-	spans, attention := common.FleetSentence(e.Snap)
+	spans, attention := sectionSentence(v.page, e.Snap)
 	children := make([]layout.FlexChild, 0, len(spans))
 	for i, span := range spans {
-		span := span
+		ink := e.Th.R.Fg2
 		if i == attention {
-			span.Color = e.Th.R.Amber
+			ink = e.Th.R.Amber
 		}
+		text := span.Text
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			style := e.Th.T.Label
-			if span.Mono {
-				style = e.Th.T.MonoSm
-			}
-			ink := e.Th.R.Fg2
-			if span.Color.A != 0 {
-				ink = span.Color
-			}
-			return kit.Label{Style: style, Color: ink, MaxLines: 1}.Layout(gtx, e.Th, span.Text)
+			return kit.Label{Style: e.Th.T.Label, Color: ink, MaxLines: 1}.Layout(gtx, e.Th, text)
 		}))
 	}
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Baseline}.Layout(gtx, children...)
 }
 
-func (v *View) layoutFilters(gtx layout.Context, e *env.Env) layout.Dimensions {
-	selected := filterIndex(e.Nav.Filter)
-	if e.Class == env.Expanded {
-		return v.filters.Layout(gtx, e.Th, filterLabels[:], v.counts[:], selected)
-	}
-
-	visibleSelected := selected
-	if selected == 3 {
-		visibleSelected = -1
-	}
-	v.moreButton.Small = true
-	v.menuItems[0] = kit.MenuItem{Label: "Consoles " + strconv.Itoa(v.counts[3])}
-	kind := kit.Quiet
-	if selected == 3 {
-		kind = kit.On
-	}
-	return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S1)}.Layout(gtx,
-		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			return v.filters.Layout(gtx, e.Th, filterLabels[:3], v.counts[:3], visibleSelected)
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.more.Layout(gtx,
-				func(gtx layout.Context) layout.Dimensions {
-					return v.moreButton.Layout(gtx, e.Th, kind, icons.MoreHoriz, "More filters")
-				},
-				func(gtx layout.Context) layout.Dimensions {
-					return v.moreMenu.Layout(gtx, e.Th, v.menuItems[:])
-				},
-			)
-		}),
-	)
-}
-
-func (v *View) layoutFleet(gtx layout.Context, e *env.Env) layout.Dimensions {
+func (v *View) layoutRows(gtx layout.Context, e *env.Env) layout.Dimensions {
 	event.Op(gtx.Ops, &v.keyTag)
-	if !e.Snap.Loaded[store.SourceMachines] && !e.Snap.Loaded[store.SourceServers] {
-		v.visible = v.visible[:0]
-		v.entries = v.entries[:0]
-		return kit.Skeleton(e.Th, 6)(gtx)
+	v.visible = v.visible[:0]
+	v.entries = v.entries[:0]
+	// an engine that does not answer lists nothing: say why, as the pane does
+	if v.page == store.PageContainers && !e.Snap.Host.Containers.Reachable {
+		return v.layoutEmpty(gtx, e)
 	}
-	if len(e.Snap.Resources) == 0 {
-		v.visible = v.visible[:0]
-		v.entries = v.entries[:0]
-		return kit.Empty(e.Th, icons.DesktopWindows, "No machines yet", "Make one from the catalogue or add a server.",
-			kit.EmptyAction{Button: &v.createMachine, Kind: kit.Gold, Icon: icons.Add, Label: "Create a machine"},
-			kit.EmptyAction{Button: &v.addServer, Kind: kit.Line, Icon: icons.Dns, Label: "Add a server"},
-		)(gtx)
+	if !e.Snap.Loaded[sectionSource(v.page)] {
+		return kit.Skeleton{Active: true, Rows: 6}.Layout(gtx, e.Th)
+	}
+	if sectionCount(v.page, e.Snap.Resources) == 0 {
+		return v.layoutEmpty(gtx, e)
 	}
 
-	filtered := filterResources(e.Snap.Resources, e.Nav.Filter, e.Nav.Query)
+	filtered := filterResources(e.Snap.Resources, v.page, v.show, v.query)
 	if len(filtered) == 0 {
-		v.visible = v.visible[:0]
-		v.entries = v.entries[:0]
-		return kit.Empty(e.Th, icons.Search, "No matches", "Try another search or filter.")(gtx)
+		return kit.Empty{Icon: icons.Search, Title: "No matches", Body: "Try another search."}.Layout(gtx, e.Th)
 	}
 
 	groups := groupResources(filtered)
-	v.visible = v.visible[:0]
-	v.entries = v.entries[:0]
+	if v.page == store.PageContainers {
+		groups = groupByProject(filtered)
+	}
 	for _, group := range groups {
 		v.entries = append(v.entries, listEntry{kind: entryHeader, title: group.Title, count: len(group.Resources)})
 		for _, resource := range group.Resources {
@@ -356,9 +326,26 @@ func (v *View) layoutFleet(gtx layout.Context, e *env.Env) layout.Dimensions {
 	})
 }
 
+func (v *View) layoutEmpty(gtx layout.Context, e *env.Env) layout.Dimensions {
+	switch v.page {
+	case store.PageServers:
+		v.primary.Kind, v.primary.Icon, v.primary.Label = kit.PlaqueGold, icons.Dns, "Add a server"
+		v.secondary.Kind, v.secondary.Icon, v.secondary.Label = kit.PlaqueLine, icons.SettingsEthernet, "Add a console"
+		return kit.Empty{Icon: icons.Dns, Title: "No servers yet", Body: "Add a server you reach over SSH, or a serial, Telnet, RDP or VNC console.", Actions: []*kit.Plaque{&v.primary, &v.secondary}}.Layout(gtx, e.Th)
+	case store.PageContainers:
+		if !e.Snap.Host.Containers.Reachable {
+			title, body := engineProblem(e.Snap)
+			return kit.Empty{Icon: icons.DeployedCode, Title: title, Body: body}.Layout(gtx, e.Th)
+		}
+		return kit.Empty{Icon: icons.DeployedCode, Title: "No containers yet", Body: "Containers you run with Docker or Podman show here as soon as the engine reports them."}.Layout(gtx, e.Th)
+	}
+	v.primary.Kind, v.primary.Icon, v.primary.Label = kit.PlaqueGold, icons.Add, "Create a machine"
+	v.secondary.Kind, v.secondary.Icon, v.secondary.Label = kit.PlaqueLine, icons.Upload, "Import an ISO"
+	return kit.Empty{Icon: icons.Computer, Title: "No machines yet", Body: "Make one from the catalogue or import an ISO.", Actions: []*kit.Plaque{&v.primary, &v.secondary}}.Layout(gtx, e.Th)
+}
+
 func (v *View) layoutEntry(gtx layout.Context, e *env.Env, entry listEntry) layout.Dimensions {
-	switch entry.kind {
-	case entryHeader:
+	if entry.kind == entryHeader {
 		return kit.GroupHeader(e.Th, entry.title, entry.count)(gtx)
 	}
 
@@ -366,9 +353,9 @@ func (v *View) layoutEntry(gtx layout.Context, e *env.Env, entry listEntry) layo
 	state := v.rowStates[resource.ID]
 	selected := e.Nav.Shows(resource.ID)
 	focused := resource.ID == v.cursor && gtx.Focused(&v.keyTag)
-	ink := e.Th.R.Fg2
+	ink, factsInk := e.Th.R.Fg2, e.Th.R.Fg3
 	if selected {
-		ink = e.Th.R.OnSel
+		ink, factsInk = appkit.SelectionInks(e.Th)
 	}
 	facts := resource.Detail
 	claim, proof := common.StateWords(e, resource)
@@ -378,32 +365,29 @@ func (v *View) layoutEntry(gtx layout.Context, e *env.Env, entry listEntry) layo
 		facts, claim, proof = jobFacts, jobClaim, jobProof
 		progress, indeterminate = jobProgress, unknown
 	}
-	marks, _ := common.ResourceMarks(resource)
+	mono := resource.Kind == model.KindServer || resource.Kind == model.KindConsole || resource.Kind == model.KindContainer
+	marks := kit.ResourceMarks(resource.Disposable, resource.Instant, resource.Sealed)
 	var factsWidget layout.Widget
 	if len(marks) > 0 {
-		factsInk := e.Th.R.Fg3
-		if selected {
-			factsInk = e.Th.R.OnSel2
-		}
-		factsWidget = common.ResourceFactsWidget(e.Th, facts, resource.Kind == model.KindServer || resource.Kind == model.KindConsole, resource, factsInk)
+		factsWidget = kit.MarkedFacts(e.Th, facts, mono, marks, factsInk)
 	}
 	label, icon := common.PrimaryLabel(resource)
-	var action layout.Widget
+	var action *kit.Plaque
 	if label != "" {
-		action = func(gtx layout.Context) layout.Dimensions {
-			state.action.Small = true
-			return state.action.Layout(gtx, e.Th, kit.Gold, icon, label)
-		}
+		action = &state.action
+		action.Small = true
+		action.Kind, action.Icon, action.Label = kit.PlaqueGold, icon, label
 	}
-	dims := state.row.Layout(gtx, e.Th, kit.RowContent{
+	state.row.Listed = true
+	dims := state.row.Layout(gtx, e.Th, kit.TabletContent{
 		Mark:        common.Mark(e, resource, 32, ink),
 		Title:       resource.Name,
 		Facts:       facts,
-		FactsMono:   resource.Kind == model.KindServer || resource.Kind == model.KindConsole,
+		FactsMono:   mono,
 		FactsWidget: factsWidget,
 		Claim:       claim,
 		Proof:       proof,
-		Tone:        resource.State.Tone(),
+		Tone:        appkit.Tone(resource.State.Tone()),
 		Progress:    progress,
 		Action:      action,
 	}, selected, focused)
@@ -423,32 +407,6 @@ func (v *View) layoutIndeterminateBlade(gtx layout.Context, e *env.Env, size ima
 	}
 	track := image.Rect(0, size.Y-height, size.X, size.Y)
 	stack := clip.Rect(track).Push(gtx.Ops)
-	kit.Blade(gtx.Ops, image.Rect(start, track.Min.Y, start+segment, track.Max.Y), e.Th.R.Lapis)
+	kit.FillBlade(gtx, e.Th, image.Rect(start, track.Min.Y, start+segment, track.Max.Y), e.Th.R.Lapis)
 	stack.Pop()
-}
-
-func filterIndex(filter env.Filter) int {
-	switch filter {
-	case env.FilterMachines:
-		return 1
-	case env.FilterServers:
-		return 2
-	case env.FilterConsoles:
-		return 3
-	default:
-		return 0
-	}
-}
-
-func filterForIndex(index int) env.Filter {
-	switch index {
-	case 1:
-		return env.FilterMachines
-	case 2:
-		return env.FilterServers
-	case 3:
-		return env.FilterConsoles
-	default:
-		return env.FilterAll
-	}
 }

@@ -2,8 +2,9 @@
 
 Ryoport is the one place on a Ryoku desktop to reach the machines you work
 with: virtual machines on this computer, a guest with the GPU passed through,
-servers you SSH into, and serial, Telnet, RDP or VNC consoles. It starts them,
-connects to them, and tells you whether they are healthy.
+servers you SSH into, serial, Telnet, RDP or VNC consoles, and Docker or Podman
+containers. It starts them, connects to them, and tells you whether they are
+healthy.
 
 This page is the reasoning behind the layout and the look. The architecture is
 in `architecture.md`.
@@ -12,28 +13,33 @@ in `architecture.md`.
 
 | Moment | How often | Time in the window | What it needs |
 |---|---|---|---|
-| Connect to a server, VM or console | several times a day | under 10 s | find it in two keystrokes, one action |
+| Connect to a server, VM, console or container | several times a day | under 10 s | find it in two keystrokes, one action |
 | Check that things are up | daily | 10 to 30 s | state at a glance, what needs you first |
 | Start or stop a VM | a few times a week | seconds | the action on the row, progress you can see |
 | Watch a machine install or work | now and then, sometimes on a second screen | minutes | live charts that cost almost nothing |
 | Create a machine | monthly | minutes, mostly waiting | a guided flow, progress that survives navigation |
 | Add or change a server | rarely | a minute or two | a short form, the advanced part folded away |
 
-Most visits are short and purposeful. The window is a launcher first, a status
-board second, and a place for long flows a distant third.
+Most visits are short and purposeful. The window is a status board and a
+launcher first, and a place for long flows a distant third.
 
-1. **The fleet list is home.** Everything you can reach is one search away and
-   Enter does the obvious thing: connect to a server, start a stopped machine,
-   open a running one.
-2. **One primary action per resource.** The row shows it on hover and Enter
+1. **Home answers "is everything fine" in one look.** It takes the whole
+   window: what needs you, what runs, how this computer is doing, and a way
+   into every section. Everything you can reach is one search away (Ctrl K),
+   and Enter does the obvious thing: connect to a server, start a stopped
+   machine, open a terminal in a running container.
+2. **Each kind lives in its own section.** Machines, Servers and Containers
+   each have their own list and work pane, so you always know where to look.
+3. **One primary action per resource.** The row shows it on hover and Enter
    runs it. Everything else lives in the work pane.
-3. **State is a stone and a word together.** Never colour alone.
-4. **Long jobs stay where they belong.** A download shows on its row, in the
+4. **State is a stone and a word together.** Never colour alone.
+5. **Long jobs stay where they belong.** A download shows on its row, in the
    machine's work pane and in Activity, and keeps going while you look away.
-5. **Nothing moves or polls when nobody is looking.** An idle Ryoport draws no
+6. **Nothing moves or polls when nobody is looking.** An idle Ryoport draws no
    frames.
-6. **Creating is a flow you enter on purpose**, from New in the rail.
-7. **Forms open in the work pane, not in dialogs.** Adding a server or a
+7. **Creating is a flow you enter on purpose**, from New in the rail or the
+   section overview.
+8. **Forms open in the work pane, not in dialogs.** Adding a server or a
    console, importing an ISO or making an instant machine is a draft in the
    work pane. Dialogs are only for decisions you cannot undo.
 
@@ -75,17 +81,18 @@ Ryoku repository under `docs/lithic/`.
 6. **The blade marks progress and place.** A bar whose leading edge is cut at
    45 degrees: the current tab's underline, job progress, meters.
 7. **Engraved data.** Charts are a fine line over a 45 degree hatch; numbers in
-   Space Mono; no area fills in colour.
-8. **One family, set monumentally.** The selected thing's name in Space
-   Grotesk Bold at 52 dp is the one big line of a view; everything else at work
-   sizes.
+   Martian Mono; no area fills in colour.
+8. **One family, set monumentally.** The selected thing's name in Geologica
+   Bold at 52 dp is the one big line of a view; everything else at work sizes.
 9. **Becoming is shown, not drawn.** A machine being made shows its name in
    outline, the stage and its progress on a blade, the four steps with the
    current one carrying the tool's latest line, and the tool's last lines.
 
 ## Layout
 
-Three widths, in dp:
+Three widths, in dp. Home, Activity, Settings and the catalogue take the
+whole window beside the rail; Machines, Servers and Containers are a list and
+a work pane.
 
 | Width | Rail | List | Work pane |
 |---|---|---|---|
@@ -93,19 +100,30 @@ Three widths, in dp:
 | medium, 760 to 1279 | 72, icons only | 320 | the rest |
 | compact, under 760 | none, a bottom bar | full width | replaces the list, with back |
 
-Default window 1280 x 800, minimum 640 x 520. When the compositor does not draw
-decorations (GNOME), Ryoport draws its own window controls at the top right of
-the work pane and lets the empty top strip of each pane drag the window.
+Ryoku opens Ryoport maximized: a tiled window inside the gaps on Hyprland, a
+maximized column on niri. Elsewhere it asks to be maximized once as it first
+maps. Minimum 640 x 520. When the compositor does not draw decorations
+(GNOME), Ryoport draws its own window controls at the top right of the work
+pane and lets the empty top strip of each pane drag the window.
 
-**Rail.** The Ryoport mark at the top is Home: it returns to the view from
-above. Then Fleet, New (Ctrl N) and Activity, with Settings at the bottom. The
-current destination is a selection tile that moves to its new place. An
-update shows as a notch on the Settings tile and nowhere else.
+**Rail.** Home, then the gold New plaque (Ctrl N), Machines, Servers,
+Containers and Activity, with Settings at the foot. The Ryoport mark at the
+top also goes Home. Containers shows only when Docker or Podman is installed.
+The current destination is a selection tile that moves to its new place. An
+update shows as a notch on the Settings tile and nowhere else. The bottom bar
+labels the mark Home, so it has no second Home tile. Each section remembers
+what it had open while you visit the others; choosing the section you are
+already on returns it to its overview.
 
-**List pane.** A "Fleet" title over one line saying how the fleet is ("Three
-running. mika-server needs you."), the search field (Ctrl K opens the palette,
-/ focuses it), the filters with live counts (All, Machines, Servers, Consoles),
-then rows grouped in the order Needs you, Pinned, Running, Becoming, Stopped.
+**Sections.** Machines holds virtual machines and passthrough guests; Servers
+holds SSH servers and consoles, with an All, SSH, Consoles switch when it has
+both; Containers holds containers. The list pane is the section's title over
+one line saying how it is ("2 running, 1 needs you."), a search field scoped to
+the section (/ focuses it), then rows grouped in the order Needs you, Pinned,
+Running, Becoming, Stopped. Containers group by compose project instead, after
+Needs you and Pinned, running ones first, then "Not in a project": a stack is
+started and stopped together, and splitting it across Running and Stopped would
+hide that half of it is down.
 Pinned holds everything pinned whatever its state, except what needs you,
 which stays in Needs you. Every kind can be pinned from its menu.
 A row is a flat tablet, 56 dp (48 compact density): the notch, the engraved
@@ -124,34 +142,61 @@ rest). Destructive actions live in the overflow and confirm in a dialog. Under
 the header, tabs on a blade, at most five per kind, and the content on flat
 stone.
 
-**Nothing selected.** The work pane shows the Now board: the fleet sentence
-large with one line of proof under it (when it was checked and how many are
-up), pinned machines as tiles with their state and one action each, then two
-columns from 860 dp: Needs you (each with the action that fixes it) and
-Running now (live CPU, latency, uptime) on the left; This computer (CPU,
-memory and the free space on the disk that holds the VMs as quiet meters that
-turn amber when nearly full, the engine and passthrough lines) and Recent
-activity on the right. Host figures are read only while the board is on
-screen: every 3 s focused, 15 s unfocused, twice that on battery. No diagrams.
+**Home.** The fleet sentence large ("Four running. web-1 needs you.") with one
+line of proof under it, or "All good, nothing needs you", and a wide search
+field that opens the palette. Then one tile per section, each a single button:
+its count ("4 running of 6"), a CPU spark (servers show a row of state marks),
+and its top problem in amber or "Nothing here needs you". Then Pinned (hidden
+when nothing is pinned), Needs you with each fix, Running now across every
+kind with its spark and action, This computer (CPU and memory as engraved
+charts of the last minutes, the free space on the disk that holds the VMs as a
+meter that turns amber when nearly full, the VM engine, passthrough and
+container engine lines) and Recent activity. Three columns from 1280 dp, two
+from 860 dp, one below. Host figures are read only while Home or the Machines
+overview is on screen; the history grows only while Home is.
+
+**Nothing selected in a section.** The work pane shows the section overview.
+Machines: its sentence, New machine, Instant machine and Import an ISO, what
+needs you, the VM disk meter with the engine and passthrough lines, and each
+running machine with its CPU chart. Servers: its sentence, Add server and Add
+console, what needs you, how many answer, the five slowest and the ones not
+answering. Containers: the engine (name, version, API, socket), the running,
+stopped and failed counts, summed CPU and memory, each compose project as a
+card, and recent container events. When the engine does not answer it says
+why (not running, not in the docker group) and offers the fix where Ryoku can
+make it.
+
+**A container.** The header carries the name, the proof ("Running for 3 h,
+healthy.", "Exited with code 1, 2 min ago.") and the project and image. Running,
+the gold split plaque opens a terminal inside it, with Restart, Pause and Stop
+in its menu; stopped it is Start, paused Resume. Logs follows the log in a
+terminal, Open in browser opens a published port (a menu when there are
+several), and the overflow holds Kill, Remove and Remove with volumes, both
+confirmed. Tabs: Overview (CPU and memory charts, traffic, facts, ports,
+networks), Logs (the last 200 lines, refreshed every 2 s while the tab shows
+and the container runs) and Storage (mounts, and how many environment
+variables it has, never their values).
 
 **Activity.** Jobs with cancel, things that need you with their fix, and the
 history by day, filterable by resource. Jobs are drawn on one time scale, so a
 long install looks long.
 
-**Settings.** Appearance, new machine defaults, the VM engine, GPU
+**Settings.** Appearance (on a Ryoku desktop only density, with a line
+pointing to Ryoku Settings › Appearance), new machine defaults, the VM engine, GPU
 passthrough, SSH keys, updates and about. At full width a section index sits
-beside one 760 dp column; at medium width the index becomes a row of chips.
+beside one 760 dp column; at medium width the index becomes a section picker.
 
 **New.** New (Ctrl N) opens a menu: a machine from the catalogue, an instant
 cloud machine, a machine from an ISO, a machine from a template, a passthrough
 machine (when the host supports it), a server, a console. The catalogue takes
-the work pane: a searchable grid of systems across its full width; choosing a
+the whole window: a searchable grid of systems across its full width; choosing a
 system (a click, or Enter in the search) opens it in a 720 dp dialog with its
 releases, editions, the size it will get and Create. Its logo is fetched while
 the tile is hovered, so the dialog opens complete. Everything else is a draft
-in the work pane under the same header as a resource (its mark, the title at
-the big size, one sentence, Make it or Save in gold): the form in a column of
-at most 600 dp and, from 820 dp of width, an aside beside it that shows what
+in the work pane of its section, under the same header as a resource (its
+mark, the title at the big size, one sentence, Make it or Save in gold): the
+form in a column of at most 600 dp and, from 820 dp of width, an aside beside
+it that shows what
 saving will make or write as you type. A server shows the exact stanza for
 its SSH config, a console the command it runs, a machine its image, size,
 key and folder. Narrower, the aside follows the form. The advanced part stays
@@ -161,40 +206,22 @@ folded shut, and no field complains before it was edited and left.
 menu or a dialog only closes it; it never also presses what was underneath.
 
 **Escape** closes the topmost thing: an open menu or dialog, then the
-palette, a draft, the catalogue, and finally the open detail, which returns
-to the Now board.
+palette, a draft, then the catalogue goes back to Machines and Activity or
+Settings go back Home, and finally the open detail closes to the section
+overview.
 
 ## Tokens
 
-On a Ryoku desktop every role but the state stones comes from the live Ryoku
-palette (matugen), so Ryoport matches the desktop and changes with the
-wallpaper. Forcing Dark or Light in Settings keeps Lithic's own neutrals for
-that mode but still takes the accents from the palette, re-toned for it.
+On a Ryoku desktop Ryoport wears what Ryoku Settings › Appearance chooses: the
+design (Lithic, Material, Adwaita or Fluent), Ryoku's colours or the
+wallpaper's, light or dark, contrast, tint and reduced motion. It follows a
+change while it runs. The roles, the planes and the corners come from the
+Lithic Go library, which maps them the same way for every Ryoku app; its
+palette documentation holds the mapping. In Material, Adwaita and Fluent the
+cuts above become that design's radii and pills.
 
-| Role | From the palette (dark) | Used for |
-|---|---|---|
-| ground | surfaceContainerLowest | behind the panes |
-| stone 1 | surface | the list pane, the rail |
-| stone 2 | surfaceContainerLow | the work pane, row tablets |
-| stone 3 | surfaceContainer | hover, fields, tracks |
-| stone 4 | surfaceContainerHigh | menus, dialogs |
-| vein | surfaceContainerHighest | hairlines, quiet outlines |
-| fg, fg 2, fg 3 | onSurface, onSurfaceVariant, outline | type from strong to faint |
-| sel, on sel | secondaryContainer, onSecondaryContainer | where you are |
-| gold, on gold | primary, onPrimary | what you can do |
-| gold ink | primary, lightened or darkened to 4.5:1 on stone 2 | gold type and outlines |
-| jasper | error | failed |
-
-Light palettes map the same roles from the other end of the scale, so the
-ground is the darkest stone and the work pane the lightest. Without a Ryoku
-palette, Ryoport uses Lithic's signature stones: ground `#0e0e0e` to vein
-`#393939` with bone `#e3e3e3`, or warm marble `#e2ddd4` to `#f4f1eb` with ink
-`#1d1b18`.
-
-On another distro, with no Ryoku palette, the gold is the host distro's own
-colour from `/etc/os-release` (Arch `#1793d1`, CachyOS `#00b3a1`, Fedora
-`#51a2da`, Void `#478061`, NixOS `#7ebae4`, Ubuntu `#e95420`, and so on), and
-the selection stays bone. With neither, the signature gold below stands.
+Anywhere else Ryoport draws Lithic in its own dark or light signature, chosen
+in Settings, with the host distro's colour from `/etc/os-release` as gold.
 
 | Stone | Dark | Light | Means |
 |---|---|---|---|
@@ -209,9 +236,10 @@ Jade, lapis and amber never follow the palette: they carry meaning.
 Mineral fields mix the stone into the work pane tone (17 percent for jade, 15
 for the others); slate fields are stone 3.
 
-Type is Space Grotesk for everything a person reads and Space Mono for literal
-data. Sizes in sp: name 52, sentence 34, section 21, row 15, body 14, label 13,
-caption 12, group 12, mono 12 and 11. Sentence case, no all-caps.
+Type is Geologica for everything a person reads and Martian Mono for literal
+data, both embedded by the Lithic library. Sizes in sp: name 52, sentence 34,
+section 21, row 15, body 14, label 13, caption 12, group 12, mono 12 and 11.
+Sentence case, no all-caps.
 
 Spacing runs 4, 8, 13, 21, 34, 55.
 
@@ -243,12 +271,18 @@ Polling follows what is on screen.
 |---|---|---|---|
 | machine list | on file change, 10 s safety | same | 60 s |
 | stats of a running machine on screen | 2 s | 5 s | off |
-| row metrics in the list | 5 s | 10 s | off |
+| row metrics in the list, while Home or the Machines section shows them | 5 s | 10 s | off |
 | server reachability | 15 s | 30 s | off |
-| server probes | 30 s, 10 s for the selected one | 60 s | off |
+| server probes | 10 s for the open one; 30 s for the others while Home or Servers shows | 60 s | off |
 | web app checks | 60 s | off | off |
 | passthrough status | 10 s | 30 s | off |
-| this computer, while the Now board is on screen | 3 s | 15 s | off |
+| this computer, while Home or the Machines overview is on screen | 3 s | 15 s | off |
+| container list | on engine events while visible, 15 s safety | on events, 30 s safety | 60 s |
+| stats of the open running container | 2 s | 2 s | off |
+| stats of the other running containers, while Home or Containers shows them | 5 s | 10 s | off |
+
+An engine that does not answer is looked at less and less, up to every 10
+minutes, and again at once when the window comes back.
 
 On battery every interval doubles. Jobs report their own progress whatever is
 on screen.
@@ -265,13 +299,13 @@ Errors say what happened and what to do. Empty states offer the next step
 
 | Keys | Does |
 |---|---|
-| Ctrl K | command palette: every resource and action |
-| / | search the list |
+| Ctrl K | command palette: every destination, resource and action |
+| / | search the section's list (on Home, Activity and Settings it opens the palette) |
 | Up, Down | move through the list |
 | Enter | the row's primary action |
 | Ctrl Enter | open the selected row's work pane |
 | Ctrl N | the New menu |
-| Ctrl 1, 2, 3 | Fleet, Activity, Settings |
+| Ctrl 1 to 6 | Home, Machines, Servers, Containers, Activity, Settings |
 | Ctrl R | refresh now |
-| Esc | close the top overlay, then the draft, then clear the selection |
+| Esc | close the top overlay, then the draft, then leave the catalogue, Activity or Settings, then clear the selection |
 | Ctrl Q | quit |

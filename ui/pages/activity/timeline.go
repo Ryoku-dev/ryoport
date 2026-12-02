@@ -1,6 +1,7 @@
 package activity
 
 import (
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"image"
 	"math"
 	"sort"
@@ -10,9 +11,9 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/model"
-	"github.com/ryoku-dev/ryoport/ui/kit"
-	"github.com/ryoku-dev/ryoport/ui/theme"
 )
 
 const timelineWindow = time.Hour
@@ -137,7 +138,7 @@ func layoutTimelineBar(gtx layout.Context, th *theme.Theme, span timelineSpan) l
 		start = max(0, end-minimum)
 	}
 	if end > start {
-		kit.Blade(gtx.Ops, image.Rect(start, gtx.Dp(7), end, gtx.Dp(15)), th.R.Stone(jobTone(span.Job)))
+		kit.FillBlade(gtx, th, image.Rect(start, gtx.Dp(7), end, gtx.Dp(15)), th.R.Stone(appkit.Tone(jobTone(span.Job))))
 	}
 	return layout.Dimensions{Size: image.Pt(width, height)}
 }

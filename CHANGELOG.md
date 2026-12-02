@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Wears your Ryoku style.** Ryoport now draws in Lithic, Material, Adwaita or Fluent with Ryoku's colours or your wallpaper's, light or dark, as chosen in Ryoku Settings › Appearance, and follows a change at once. Type is Geologica and Martian Mono like the rest of Ryoku.
+- **A real Home.** Ryoport opens on a full-window dashboard: what needs you, what is running, a tile for each section, and how this computer is doing with CPU and memory graphs.
+- **Everything has its own place.** Machines, Servers and Containers are separate sections in the rail, each with its own list, search and overview. Ctrl 1 to 6 go to Home, Machines, Servers, Containers, Activity and Settings.
+- **Manage Docker and Podman containers.** See them grouped by compose project, start, stop, restart, pause, kill or remove them, open a terminal inside, follow their logs, open their published ports in the browser, and watch their CPU and memory.
+- When Docker isn't running or you aren't in the docker group yet, Ryoport says so and, on Ryoku, offers to fix it.
+
 ## v1.0.0
 
 - Brings machines, passthrough machines, servers and consoles into one window.

@@ -8,6 +8,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/build"
 	"github.com/ryoku-dev/ryoport/internal/config"
 	"github.com/ryoku-dev/ryoport/internal/console"
+	"github.com/ryoku-dev/ryoport/internal/docker"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/passthrough"
 	"github.com/ryoku-dev/ryoport/internal/qmp"
@@ -16,14 +17,49 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/vm"
 )
 
+// Page is where the window is: Home, one of the sections that list a kind
+// beside its work pane, or a page that takes the whole window.
 type Page string
 
 const (
-	PageFleet    Page = "fleet"
-	PageActivity Page = "activity"
-	PageSettings Page = "settings"
-	PageCreate   Page = "create"
+	PageHome       Page = "home"
+	PageMachines   Page = "machines"
+	PageServers    Page = "servers"
+	PageContainers Page = "containers"
+	PageActivity   Page = "activity"
+	PageSettings   Page = "settings"
+	PageCreate     Page = "create"
 )
+
+// PageFor is the section that lists resources of kind k.
+func PageFor(k model.Kind) Page {
+	switch k {
+	case model.KindServer, model.KindConsole:
+		return PageServers
+	case model.KindContainer:
+		return PageContainers
+	}
+	return PageMachines
+}
+
+// Section reports whether p lists its kinds beside a work pane.
+func (p Page) Section() bool {
+	return p == PageMachines || p == PageServers || p == PageContainers
+}
+
+// Lists reports whether the section p lists resources of kind k.
+func (p Page) Lists(k model.Kind) bool {
+	return p.Section() && PageFor(k) == p
+}
+
+// ParsePage reads a page name as the command line spells it.
+func ParsePage(name string) (Page, bool) {
+	switch page := Page(name); page {
+	case PageHome, PageMachines, PageServers, PageContainers, PageActivity, PageSettings, PageCreate:
+		return page, true
+	}
+	return "", false
+}
 
 // Focus is what the window shows. Pollers pick their cadence from it, so an
 // unwatched window costs nothing.
@@ -46,6 +82,7 @@ const (
 	SourceKeys        Source = "keys"
 	SourceCatalog     Source = "catalog"
 	SourceUpdate      Source = "update"
+	SourceContainers  Source = "containers"
 )
 
 // Host is what this computer can do. It decides which kinds and actions the
@@ -56,12 +93,14 @@ type Host struct {
 	Passthrough bool
 	Keyring     bool
 	Consoles    console.Caps
+	Containers  docker.Caps
 	Ryoku       bool
 	OnBattery   bool
 	Install     update.Install
 }
 
-// HostStats is the local computer sample shown by the fleet board.
+// HostStats is this computer's latest sample, shown on Home and in the
+// Machines overview, with its CPU and memory history for Home's charts.
 type HostStats struct {
 	CPUFraction float64
 	CPUValid    bool
@@ -71,7 +110,15 @@ type HostStats struct {
 	VMDiskFree  uint64
 	VMDiskTotal uint64
 	SampledAt   time.Time
+	// CPUHistory and MemoryHistory hold the last HostHistorySamples
+	// fractions, oldest first, collected only while host figures are read.
+	CPUHistory    *model.Series
+	MemoryHistory *model.Series
 }
+
+// HostHistorySamples is how many host samples the charts keep: six minutes
+// at the focused cadence.
+const HostHistorySamples = 120
 
 type Machine struct {
 	vm.Detail
@@ -121,7 +168,7 @@ type Notice struct {
 // Snapshot is never mutated after it is published; a frame reads it without
 // locks. Every map, slice and pointed-to value is immutable and may be shared
 // with later snapshots. UI code must never modify any of them. Maps are keyed
-// by the resource key (machine name, alias, console id).
+// by the resource key (machine name, alias, console id, container name).
 type Snapshot struct {
 	Rev         uint64
 	At          time.Time
@@ -134,6 +181,7 @@ type Snapshot struct {
 	GPU         passthrough.Readiness
 	Servers     map[string]*Server
 	Consoles    map[string]*Console
+	Containers  map[string]*Container
 	Keys        remote.Keys
 	Metrics     map[model.ID]map[model.Metric]*model.Series
 	Jobs        []model.Job
@@ -249,6 +297,20 @@ type Ops interface {
 	RemoveConsole(id string)
 	SetConsolePassword(id, password string)
 	ClearConsolePassword(id string)
+
+	StartContainer(name string)
+	StopContainer(name string, timeout time.Duration)
+	RestartContainer(name string)
+	PauseContainer(name string)
+	ResumeContainer(name string)
+	KillContainer(name string)
+	RemoveContainer(name string, force, volumes bool)
+	RefreshContainerLogs(name string, tail int)
+	OpenContainerShell(name string)
+	OpenContainerLogs(name string)
+	OpenContainerPort(name string, port docker.Port)
+	StartContainerEngine()
+	GrantContainerAccess()
 
 	UpdateSettings(change func(*config.Settings))
 	CheckUpdate()

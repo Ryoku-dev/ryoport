@@ -2,11 +2,11 @@ package machine
 
 import (
 	"gioui.org/layout"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -21,8 +21,8 @@ type View struct {
 	snapshots         snapshotState
 	sharing           sharingState
 	net               networkState
-	install           kit.Button
-	overviewSnapshots kit.Button
+	install           kit.Plaque
+	overviewSnapshots kit.Plaque
 	machineKey        string
 }
 
@@ -113,12 +113,10 @@ func (v *View) engineMissing(e *env.Env) layout.Widget {
 		if v.install.Clicked(gtx) {
 			e.Ops.InstallEngine()
 		}
-		empty := kit.Empty(e.Th, icons.Settings, "The machine engine is not ready", "Install Quickemu and its display tools before starting or changing local machines.", kit.EmptyAction{
-			Button: &v.install,
-			Kind:   kit.Gold,
-			Icon:   icons.Settings,
-			Label:  "Install the engine",
-		})
+		v.install.Kind, v.install.Icon, v.install.Label = kit.PlaqueGold, icons.Settings, "Install the engine"
+		empty := func(gtx layout.Context) layout.Dimensions {
+			return kit.Empty{Icon: icons.Settings, Title: "The machine engine is not ready", Body: "Install Quickemu and its display tools before starting or changing local machines.", Actions: []*kit.Plaque{&v.install}}.Layout(gtx, e.Th)
+		}
 		return empty(gtx)
 	}
 }

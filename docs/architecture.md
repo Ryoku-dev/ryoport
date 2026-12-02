@@ -23,17 +23,24 @@ keep working.
 | `internal/passthrough` | Looking Glass machines through `ryoku-hub gpu vm` and `virsh` |
 | `internal/remote` | SSH servers: ssh config with the managed include and sidecar, ping, probe, web app checks, Proxmox, connect, keys, tunnels |
 | `internal/console` | serial, Telnet, RDP and VNC profiles |
+| `internal/docker` | containers through the Docker Engine API on a unix socket (Docker or Podman): discovery, list, inspect, stats, logs, events, start, stop, restart, pause, kill, remove |
 | `internal/keyring` | Secret Service through `secret-tool` |
 | `internal/launch` | terminals, viewers, file managers, URLs, detached processes |
-| `internal/palette` | the live Ryoku palette: load, watch, fall back to the signature palette |
 | `internal/update` | the release check and self-update |
 | `internal/events` | the activity log, kept as JSON lines |
 | `internal/store` | the app state the UI reads: one snapshot, pollers, actions, jobs, alerts |
 | `internal/cli` | the `ryoport`, `ryovm`, `ryossh`, `ryovm-mon` and `ryovm-fetch` verbs and their JSON |
-| `ui/theme` | tokens, embedded fonts, generated icons, motion |
-| `ui/kit` | components |
+| `ui/icons` | every symbol the window draws, built once: the Lithic library's, plus the few it lacks |
+| `ui/kit` | the pieces the Lithic library does not carry: OS logos, a steerable list, the fleet's row list, a column grid, cards |
 | `ui/app` | window, rail, routing, overlays, keyboard, adaptive layout |
-| `ui/pages/...` | fleet, harbour overview, machine, server, console, passthrough, create, activity, settings |
+| `ui/pages/...` | Home and the section overviews, the section lists, machine, server, console, passthrough, container, create, activity, settings |
+
+The theme, the type, the motion and the components come from the Lithic Go
+library, `github.com/ryoku-dev/ryoku/docs/lithic/library/go`, pinned in
+`go.mod`. On a Ryoku desktop the window reads the desktop's style, colours and
+reduced motion with `palette.ReadDesktop` and follows them with
+`palette.WatchDesktop`; anywhere else it draws Lithic in the dark or light
+signature chosen in Settings.
 
 Backends never import `ui`. The UI never runs a backend function on its event
 loop goroutine: it asks the store, the store does the work on a worker and
@@ -84,9 +91,10 @@ Ryoport runs on any Linux desktop. What Ryoku adds is detected, never assumed:
 
 | Ryoku piece | When present | When missing |
 |---|---|---|
-| `~/.cache/ryoku/colors.json` | follows the live palette | signature palette |
+| `~/.config/ryoku/shell.json`, `~/.cache/ryoku/colors.json` | wears the desktop's style and colours, live | Lithic in the dark or light signature |
 | `ryoku-hub gpu vm` | passthrough machines | the kind is hidden |
 | `ryoku-pkg-add`, `ryoku-pkg-aur-add` | one-click engine install in a terminal (quickemu from the AUR on Arch) | the distro command to run |
+| `ryoku-host svc`, `ryoku-host users` | one-click Start Docker, and joining the docker group | the plain sentence of what is wrong |
 | `ryoku-summon` | used by Ryoku's keybind to focus the window | not needed |
 
 ## Window identity

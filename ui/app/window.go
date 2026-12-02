@@ -2,23 +2,29 @@ package app
 
 import (
 	"context"
+	"os"
 	"sync"
 
 	gioapp "gioui.org/app"
 	"gioui.org/io/system"
 	"gioui.org/op"
 	"gioui.org/op/paint"
+	"gioui.org/text"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/cli"
 	"github.com/ryoku-dev/ryoport/internal/instance"
 	"github.com/ryoku-dev/ryoport/internal/model"
-	internalpalette "github.com/ryoku-dev/ryoport/internal/palette"
 	"github.com/ryoku-dev/ryoport/internal/store"
-	"github.com/ryoku-dev/ryoport/ui/anim"
+	"github.com/ryoku-dev/ryoport/internal/xdg"
 	"github.com/ryoku-dev/ryoport/ui/env"
-	"github.com/ryoku-dev/ryoport/ui/kit"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/activity"
 	"github.com/ryoku-dev/ryoport/ui/pages/console"
+	"github.com/ryoku-dev/ryoport/ui/pages/container"
 	"github.com/ryoku-dev/ryoport/ui/pages/create"
 	"github.com/ryoku-dev/ryoport/ui/pages/fleet"
 	"github.com/ryoku-dev/ryoport/ui/pages/machine"
@@ -27,7 +33,6 @@ import (
 	passthroughpage "github.com/ryoku-dev/ryoport/ui/pages/passthrough"
 	"github.com/ryoku-dev/ryoport/ui/pages/server"
 	"github.com/ryoku-dev/ryoport/ui/pages/settings"
-	"github.com/ryoku-dev/ryoport/ui/theme"
 )
 
 type shell struct {
@@ -39,81 +44,107 @@ type shell struct {
 	theme *theme.Theme
 	files env.Files
 	nav   env.Nav
-	logos *kit.Logos
+	logos *appkit.Logos
 
 	rail        rail
 	keys        keys
 	decorations decorations
 	overlays    overlays
-	compactBack kit.Button
+	compactBack kit.Plaque
 
-	fleet            *fleet.View
-	overview         *overview.View
-	server           *server.View
-	serverDraft      *server.Draft
-	machine          *machine.View
-	console          *console.View
-	consoleDraft     *console.Draft
-	passthrough      *passthroughpage.View
-	passthroughDraft *passthroughpage.Draft
-	catalog          *create.Catalog
-	instant          *create.Instant
-	importISO        *create.Import
-	spawn            *create.Spawn
-	activity         *activity.View
-	settings         *settings.View
-	palette          *palettepage.Palette
+	home               *overview.Home
+	machines           *fleet.View
+	servers            *fleet.View
+	containers         *fleet.View
+	machinesOverview   *overview.Machines
+	serversOverview    *overview.Servers
+	containersOverview *container.Overview
+	container          *container.View
+	server             *server.View
+	serverDraft        *server.Draft
+	machine            *machine.View
+	console            *console.View
+	consoleDraft       *console.Draft
+	passthrough        *passthroughpage.View
+	passthroughDraft   *passthroughpage.Draft
+	catalog            *create.Catalog
+	instant            *create.Instant
+	importISO          *create.Import
+	spawn              *create.Spawn
+	activity           *activity.View
+	settings           *settings.View
+	palette            *palettepage.Palette
 
-	config         gioapp.Config
-	lastFocus      store.Focus
-	haveFocus      bool
-	appearanceMode string
+	config    gioapp.Config
+	lastFocus store.Focus
+	haveFocus bool
+	// desktop is the latest reading of the Ryoku desktop's style; the
+	// window wears it whenever it runs on a Ryoku desktop
+	desktop        palette.Desktop
+	shellJSON      bool
+	shaper         *text.Shaper
+	appearance     appearance
 	density        string
-	reduceMotion   bool
-	haveMotion     bool
 	workStamp      workNavStamp
 	workStampReady bool
 	workEnter      anim.Tween
 }
 
-func newShell(window *gioapp.Window, state *store.Store, post func(func()), th *theme.Theme) *shell {
+func newShell(window *gioapp.Window, state *store.Store, post func(func()), desktop palette.Desktop) *shell {
+	th := theme.NewFor(desktop)
 	s := &shell{
-		window:           window,
-		store:            state,
-		post:             post,
-		theme:            th,
-		fleet:            fleet.New(),
-		overview:         overview.New(),
-		server:           server.New(),
-		serverDraft:      server.NewDraft(),
-		machine:          machine.New(),
-		console:          console.New(),
-		consoleDraft:     console.NewDraft(),
-		passthrough:      passthroughpage.New(),
-		passthroughDraft: passthroughpage.NewDraft(),
-		catalog:          create.New(),
-		instant:          create.NewInstant(),
-		importISO:        create.NewImport(),
-		spawn:            create.NewSpawn(),
-		activity:         activity.New(),
-		settings:         settings.New(),
-		palette:          palettepage.New(),
+		window:             window,
+		store:              state,
+		post:               post,
+		theme:              th,
+		desktop:            desktop,
+		shellJSON:          shellSettingsExist(),
+		shaper:             th.Shaper,
+		home:               overview.NewHome(),
+		machines:           fleet.New(store.PageMachines),
+		servers:            fleet.New(store.PageServers),
+		containers:         fleet.New(store.PageContainers),
+		machinesOverview:   overview.NewMachines(),
+		serversOverview:    overview.NewServers(),
+		containersOverview: container.NewOverview(),
+		container:          container.New(),
+		server:             server.New(),
+		serverDraft:        server.NewDraft(),
+		machine:            machine.New(),
+		console:            console.New(),
+		consoleDraft:       console.NewDraft(),
+		passthrough:        passthroughpage.New(),
+		passthroughDraft:   passthroughpage.NewDraft(),
+		catalog:            create.New(),
+		instant:            create.NewInstant(),
+		importISO:          create.NewImport(),
+		spawn:              create.NewSpawn(),
+		activity:           activity.New(),
+		settings:           settings.New(),
+		palette:            palettepage.New(),
 	}
-	s.nav.Page = store.PageFleet
-	s.logos = kit.NewLogos(window.Invalidate)
+	s.nav.Page = store.PageHome
+	s.logos = appkit.NewLogos(window.Invalidate, th)
 	s.decorations.window = window
 	return s
 }
 
+// route opens the window where a launch asked: the resource --select names,
+// in its section, and then the page --page names.
 func (s *shell) route(selected model.ID, page store.Page) {
 	if page == "" {
-		page = store.PageFleet
+		page = store.PageHome
 	}
-	s.nav.Page = page
-	s.nav.Selected = selected
-	s.nav.Draft = env.Draft{}
-	s.nav.Palette = false
 	s.nav.Confirm = nil
+	if selected != "" {
+		s.nav.Select(selected)
+	} else if page == s.nav.Page {
+		s.nav.Clear()
+	}
+	if page != s.nav.Page {
+		s.nav.Go(page)
+	}
+	s.nav.Palette = false
 	if page == store.PageCreate {
 		s.store.LoadCatalog(false)
 	}
@@ -142,10 +173,43 @@ func (s *shell) listen(ctx context.Context, messages <-chan instance.Message, po
 	}()
 }
 
-func (s *shell) setPalette(p internalpalette.Palette) {
-	density := s.theme.Density
-	s.theme = theme.New(theme.FromPalette(p), theme.Shaper())
-	s.theme.Density = density
+// appearance is everything the window's theme is built from.
+type appearance struct {
+	ready   bool
+	desktop bool
+	mode    string
+	reduce  bool
+}
+
+func shellSettingsExist() bool {
+	_, err := os.Stat(xdg.RyokuShellSettings())
+	return err == nil
+}
+
+// setDesktop takes a new reading of the desktop's style and colours.
+func (s *shell) setDesktop(d palette.Desktop) {
+	s.desktop = d
+	s.shellJSON = shellSettingsExist()
+	if s.appearance.desktop {
+		s.buildTheme()
+	}
+}
+
+// buildTheme makes the theme for the current appearance. On a Ryoku desktop
+// the window wears the desktop's design, colours and reduced motion; anywhere
+// else it draws Lithic in the dark or light signature the reader chose.
+func (s *shell) buildTheme() {
+	if s.appearance.desktop {
+		s.theme = theme.NewFor(s.desktop, theme.WithShaper(s.shaper))
+	} else {
+		mode := palette.Dark
+		if s.appearance.mode == "light" {
+			mode = palette.Light
+		}
+		s.theme = theme.New(palette.FromPalette(palette.Load(mode), palette.Look{}), theme.WithShaper(s.shaper))
+		anim.SetReduce(s.appearance.reduce)
+	}
+	s.density = ""
 }
 
 func (s *shell) Frame(frame gioapp.FrameEvent, ops *op.Ops, snapshot *store.Snapshot) {
@@ -158,6 +222,8 @@ func (s *shell) Frame(frame gioapp.FrameEvent, ops *op.Ops, snapshot *store.Snap
 
 	e := &env.Env{
 		Th:       s.theme,
+		Desktop:  s.appearance.desktop,
+		Visible:  s.config.Mode != gioapp.Minimized,
 		Snap:     snapshot,
 		Ops:      s.store,
 		Nav:      &s.nav,
@@ -172,7 +238,7 @@ func (s *shell) Frame(frame gioapp.FrameEvent, ops *op.Ops, snapshot *store.Snap
 
 	beforeNavigation := navigationStamp(s.nav)
 	s.prepareWorkTransition(gtx, beforeNavigation)
-	paint.Fill(gtx.Ops, e.Th.R.Ground)
+	paint.Fill(gtx.Ops, e.Th.Planes().Side)
 	s.Layout(gtx, e)
 	s.overlays.Layout(gtx, e, s)
 	// Gio hands a key to the first caller that asks for it in a frame, so the
@@ -189,8 +255,6 @@ type navStamp struct {
 	page     store.Page
 	selected model.ID
 	draft    env.Draft
-	filter   env.Filter
-	query    string
 	palette  bool
 	confirm  *env.Confirm
 }
@@ -198,42 +262,35 @@ type navStamp struct {
 func navigationStamp(nav env.Nav) navStamp {
 	return navStamp{
 		page: nav.Page, selected: nav.Selected, draft: nav.Draft,
-		filter: nav.Filter, query: nav.Query, palette: nav.Palette, confirm: nav.Confirm,
+		palette: nav.Palette, confirm: nav.Confirm,
 	}
 }
 
 func (s *shell) applySettings(snapshot *store.Snapshot) {
-	mode := snapshot.Settings.Appearance.Mode
-	if mode != s.appearanceMode {
-		s.appearanceMode = mode
-		s.reloadPalette(mode)
+	settings := snapshot.Settings.Appearance
+	want := appearance{ready: true, desktop: s.onDesktop(snapshot), mode: settings.Mode, reduce: settings.ReduceMotion}
+	if want.desktop {
+		// the desktop decides both; the app's own choice is kept for elsewhere
+		want.mode, want.reduce = "", false
 	}
-	density := snapshot.Settings.Appearance.Density
-	if density != s.density {
-		s.density = density
-		if density == "compact" {
+	if want != s.appearance {
+		s.appearance = want
+		s.buildTheme()
+	}
+	if settings.Density != s.density {
+		s.density = settings.Density
+		if s.density == "compact" {
 			s.theme.Density = theme.Compact
 		} else {
 			s.theme.Density = theme.Comfortable
 		}
 	}
-	reduce := snapshot.Settings.Appearance.ReduceMotion
-	if !s.haveMotion || reduce != s.reduceMotion {
-		s.haveMotion = true
-		s.reduceMotion = reduce
-		anim.SetReduce(reduce)
-	}
 }
 
-func (s *shell) reloadPalette(mode string) {
-	go func() {
-		p := internalpalette.Load(paletteModeValue(mode))
-		s.post(func() {
-			if s.appearanceMode == mode {
-				s.setPalette(p)
-			}
-		})
-	}()
+// onDesktop reports whether Ryoport runs on a Ryoku desktop, whose style the
+// window then wears.
+func (s *shell) onDesktop(snapshot *store.Snapshot) bool {
+	return s.shellJSON || snapshot.Host.Ryoku
 }
 
 type postQueue struct {
@@ -254,6 +311,13 @@ func (q *postQueue) Post(f func()) {
 	q.pending = append(q.pending, f)
 	q.mu.Unlock()
 	q.invalidate()
+}
+
+// Pending reports work posted since the last Drain.
+func (q *postQueue) Pending() bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return len(q.pending) > 0
 }
 
 func (q *postQueue) Drain() {

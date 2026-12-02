@@ -15,8 +15,8 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/vm"
 )
 
-func deriveResources(snap *Snapshot, starting map[string]bool) []model.Resource {
-	resources := make([]model.Resource, 0, len(snap.Machines)+len(snap.Passthrough)+len(snap.Servers)+len(snap.Consoles)+len(snap.Jobs))
+func deriveResources(snap *Snapshot, starting map[string]bool, containerPending map[string]model.State) []model.Resource {
+	resources := make([]model.Resource, 0, len(snap.Machines)+len(snap.Passthrough)+len(snap.Servers)+len(snap.Consoles)+len(snap.Containers)+len(snap.Jobs))
 	for name, machine := range snap.Machines {
 		id := model.NewID(model.KindMachine, name)
 		state := machineState(machine.Machine, starting[name], hasCreateJob(snap.Jobs, id))
@@ -72,6 +72,18 @@ func deriveResources(snap *Snapshot, starting map[string]bool) []model.Resource 
 			ID: id, Kind: model.KindConsole, Name: profile.Name, State: state,
 			Detail: consoleDetail(profile), Icon: profile.Kind,
 			Pinned: isPinned(snap.Settings.Pinned, id), Primary: consolePrimary(state), Updated: snap.At,
+		})
+	}
+	for name, entry := range snap.Containers {
+		id := model.NewID(model.KindContainer, name)
+		state, primary := containerState(entry.Container), containerPrimary(entry.Container)
+		if pending := containerPending[name]; pending != "" {
+			state, primary = pending, model.VerbNone
+		}
+		resources = append(resources, model.Resource{
+			ID: id, Kind: model.KindContainer, Name: name, State: state,
+			Detail: containerDetail(entry.Container), Icon: "container", Group: entry.Compose.Project,
+			Pinned: isPinned(snap.Settings.Pinned, id), Primary: primary, Updated: snap.At,
 		})
 	}
 	sortResources(resources)
@@ -240,7 +252,7 @@ func isPinned(pinned []string, id model.ID) bool {
 
 func sortResources(resources []model.Resource) {
 	rank := map[model.Kind]int{
-		model.KindMachine: 0, model.KindPassthrough: 1, model.KindServer: 2, model.KindConsole: 3,
+		model.KindMachine: 0, model.KindPassthrough: 1, model.KindServer: 2, model.KindConsole: 3, model.KindContainer: 4,
 	}
 	sort.SliceStable(resources, func(i, j int) bool {
 		left, right := resources[i], resources[j]
@@ -289,6 +301,7 @@ func deriveAlerts(snap *Snapshot) []model.Alert {
 			alerts = append(alerts, model.Alert{ID: "job:" + job.ID, Target: job.Target, Severity: model.SeverityBad, Title: job.Title + " failed", Body: job.Err})
 		}
 	}
+	alerts = append(alerts, containerAlerts(snap)...)
 	if snap.Update.Available {
 		alerts = append(alerts, model.Alert{ID: "update-available", Severity: model.SeverityWarn, Title: "Ryoport " + snap.Update.Latest + " is available", Body: "Open settings to review the update.", Fix: model.FixOpenSettings})
 	}

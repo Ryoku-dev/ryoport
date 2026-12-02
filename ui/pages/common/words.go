@@ -79,9 +79,34 @@ func StateWords(e *env.Env, r model.Resource) (claim, proof string) {
 			return "Running", ""
 		}
 		return "Stopped", ""
+	case model.KindContainer:
+		return containerWords(s.Containers[r.ID.Key()], s.Series(r.ID, model.MetricCPU), r.State)
 	default:
 		return r.State.Label(), ""
 	}
+}
+
+// containerWords is a container's claim and its proof: its share of this
+// computer's CPU while it runs, as its work pane and chart show it, and the
+// exit code it stopped with when it failed.
+func containerWords(c *store.Container, cpu *model.Series, state model.State) (claim, proof string) {
+	switch state {
+	case model.StateRunning:
+		if cpu != nil {
+			if share, _, ok := cpu.Last(); ok {
+				return "Running", wholePercent(share * 100)
+			}
+		}
+		return "Running", ""
+	case model.StateDegraded:
+		return "Unhealthy", ""
+	case model.StateError:
+		if c != nil && c.State != "dead" {
+			return "Failed", "exit " + strconv.Itoa(c.ExitCode)
+		}
+		return "Failed", ""
+	}
+	return state.Label(), ""
 }
 
 // BecomingWords returns the live row copy and progress for a machine job.
@@ -149,6 +174,9 @@ func wholePercent(value float64) string {
 func PrimaryLabel(r model.Resource) (label string, icon *widget.Icon) {
 	switch r.Primary {
 	case model.VerbConnect:
+		if r.Kind == model.KindContainer {
+			return "Terminal", icons.Terminal
+		}
 		return "Connect", icons.Terminal
 	case model.VerbStart:
 		return "Start", icons.PlayArrow
@@ -172,6 +200,10 @@ func FleetSentence(s *store.Snapshot) (spans []Span, attention int) {
 		switch r.Kind {
 		case model.KindMachine, model.KindPassthrough:
 			if r.State == model.StateRunning {
+				running++
+			}
+		case model.KindContainer:
+			if r.State == model.StateRunning || r.State == model.StateDegraded {
 				running++
 			}
 		case model.KindServer, model.KindConsole:

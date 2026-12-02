@@ -1,4 +1,6 @@
-// Package kit provides Ryoport's Lithic Gio components.
+// Package kit holds the pieces Ryoport draws that the Lithic library does not
+// carry: OS logos, a scrolling pane its page can steer, the fleet's row list,
+// a column grid, and the card a page sets a group of facts on.
 package kit
 
 import (
@@ -7,53 +9,63 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
-	"gioui.org/widget"
-	"github.com/ryoku-dev/ryoport/ui/theme"
+
+	lithic "github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
+	"github.com/ryoku-dev/ryoport/internal/model"
 )
 
-func exact(gtx layout.Context, size image.Point) layout.Context {
-	size.X = min(max(0, size.X), gtx.Constraints.Max.X)
-	size.Y = min(max(0, size.Y), gtx.Constraints.Max.Y)
-	gtx.Constraints = layout.Exact(size)
-	return gtx
-}
-
-func constrainMax(gtx layout.Context, size image.Point) image.Point {
-	size.X = min(max(0, size.X), gtx.Constraints.Max.X)
-	size.Y = min(max(0, size.Y), gtx.Constraints.Max.Y)
-	return size
-}
-
-func iconWidget(icon *widget.Icon, size unit.Dp, ink color.NRGBA) layout.Widget {
-	return func(gtx layout.Context) layout.Dimensions {
-		if icon == nil {
-			return layout.Dimensions{}
-		}
-		sz := gtx.Dp(size)
-		return icon.Layout(exact(gtx, image.Pt(sz, sz)), ink)
+// Tone is the library's word for a resource state's tone. The backend keeps
+// its own type so it never imports the UI library.
+func Tone(t model.Tone) palette.Tone {
+	switch t {
+	case model.ToneAlive:
+		return palette.Alive
+	case model.ToneBusy:
+		return palette.Becoming
+	case model.ToneAttention:
+		return palette.Attention
+	case model.TonePaused:
+		return palette.Paused
+	case model.ToneBad:
+		return palette.Failed
 	}
+	return palette.Idle
 }
 
-func textMaterial(ops *op.Ops, c color.NRGBA) op.CallOp {
-	m := op.Record(ops)
-	paint.ColorOp{Color: c}.Add(ops)
-	return m.Stop()
-}
-
-// disabledAlpha keeps a disabled control readable on light stone and on a
-// mineral field while still reading as unavailable; Material's 38 percent
-// left grey type on a pale field below 2:1.
-const disabledAlpha = 0.5
-
-func disabledInk(gtx layout.Context, c color.NRGBA) color.NRGBA {
-	if !gtx.Source.Enabled() {
-		return theme.WithAlpha(c, disabledAlpha)
+// RowCut is the corner of a row in th's design, as the library's tablets
+// and row list draw it: square in Lithic, the small radius in a round design.
+func RowCut(th *theme.Theme) unit.Dp {
+	if th.Design.Profile().Round {
+		return th.Cut.Small
 	}
-	return c
+	return 0
 }
 
-func lerp(a, b, t float32) float32 {
-	return a + (b-a)*t
+// SelectionInks are the inks on a chosen row: its title and its quiet second
+// line, as the library's tablet sets them over the selection wash.
+func SelectionInks(th *theme.Theme) (ink, quiet color.NRGBA) {
+	ink, quiet = th.R.OnContainer, th.R.Fg3
+	if ink.A == 0 {
+		ink = th.R.Fg
+	}
+	if wash := th.R.Select(); wash.A == 255 {
+		quiet = palette.Mix(ink, wash, tokens.AlphaOnSel2)
+	}
+	return ink, quiet
+}
+
+// Card lays body on the design's card plane with the Lithic cut, which a
+// round design turns into its own corner. Unlike lithic.SlabContent it adds
+// no inset, so a page keeps its own spacing.
+func Card(gtx layout.Context, th *theme.Theme, cut unit.Dp, body layout.Widget) layout.Dimensions {
+	record := op.Record(gtx.Ops)
+	dims := body(gtx)
+	call := record.Stop()
+	lithic.SlabSurface(gtx, th, image.Rectangle{Max: dims.Size}, gtx.Dp(cut), th.R.Slab)
+	call.Add(gtx.Ops)
+	return dims
 }

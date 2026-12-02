@@ -9,9 +9,9 @@ import (
 	"gioui.org/unit"
 	"gioui.org/x/explorer"
 
-	internalpalette "github.com/ryoku-dev/ryoport/internal/palette"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoport/internal/store"
-	"github.com/ryoku-dev/ryoport/ui/theme"
 )
 
 const applicationID = "dev.ryoku.ryoport"
@@ -29,6 +29,12 @@ func Run(l Launch) error {
 		gioapp.MinSize(unit.Dp(640), unit.Dp(520)),
 		gioapp.Decorated(false),
 	)
+	// Ryoport is a workspace and opens maximized. On Ryoku the compositor's
+	// rule does that, and niri's tamer undoes a client's own request, so
+	// only elsewhere does the window ask for it, once, before it maps.
+	if !shellSettingsExist() {
+		window.Option(gioapp.Maximized.Option())
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -40,22 +46,15 @@ func Run(l Launch) error {
 	})
 	state.Run(ctx)
 
-	initialSnapshot := state.Snapshot()
-	initialPalette := internalpalette.Load(paletteMode(initialSnapshot))
-	sh := newShell(&window, state, posts.Post, theme.New(theme.FromPalette(initialPalette), theme.Shaper()))
-	if initialSnapshot != nil {
-		sh.appearanceMode = initialSnapshot.Settings.Appearance.Mode
-	}
+	sh := newShell(&window, state, posts.Post, palette.ReadDesktop())
 	sh.route(l.Select, l.Page)
 
 	fileExplorer := explorer.NewExplorer(&window)
 	sh.files = newFileChooser(fileExplorer, posts.Post)
 
 	go func() {
-		_ = internalpalette.Watch(ctx, func() internalpalette.Mode {
-			return paletteMode(state.Snapshot())
-		}, func(p internalpalette.Palette) {
-			posts.Post(func() { sh.setPalette(p) })
+		_ = palette.WatchDesktop(ctx, func(d palette.Desktop) {
+			posts.Post(func() { sh.setDesktop(d) })
 		})
 	}()
 	sh.listen(ctx, l.Messages, posts.Post)
@@ -66,32 +65,20 @@ func Run(l Launch) error {
 		fileExplorer.ListenEvents(event)
 		switch event := event.(type) {
 		case gioapp.ConfigEvent:
+			kit.SetFocused(event.Config.Focused)
 			sh.Config(event.Config)
 		case gioapp.FrameEvent:
 			posts.Drain()
 			sh.Frame(event, &ops, state.Snapshot())
 			event.Frame(&ops)
+			// Gio drops an Invalidate made while a frame is being drawn, so
+			// work posted during this one (a new desktop reading) asks again
+			if posts.Pending() {
+				window.Invalidate()
+			}
 		case gioapp.DestroyEvent:
 			cancel()
 			return nil
 		}
-	}
-}
-
-func paletteMode(snapshot *store.Snapshot) internalpalette.Mode {
-	if snapshot == nil {
-		return internalpalette.Follow
-	}
-	return paletteModeValue(snapshot.Settings.Appearance.Mode)
-}
-
-func paletteModeValue(mode string) internalpalette.Mode {
-	switch mode {
-	case "dark":
-		return internalpalette.Dark
-	case "light":
-		return internalpalette.Light
-	default:
-		return internalpalette.Follow
 	}
 }

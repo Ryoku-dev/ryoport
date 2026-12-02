@@ -20,7 +20,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/version"
 )
 
-const ryoportUsage = "usage: ryoport [--select <id>] [--page fleet|activity|settings|create] | version | list|create|start|stop|remove|status [args] | <machine>"
+const ryoportUsage = "usage: ryoport [--select <id>] [--page home|machines|servers|containers|activity|settings|create] | version | containers | list|create|start|stop|remove|status [args] | <machine>"
 
 // Main dispatches one compatibility tool. gui is true only when the Ryoport
 // window should be opened.
@@ -75,6 +75,9 @@ func mainRyoport(args []string, stdout, stderr io.Writer) (int, bool) {
 		fmt.Fprintln(stderr, ryoportUsage)
 		return 2, false
 	}
+	if args[0] == "containers" && len(args) == 1 {
+		return mainContainers(stdout, stderr), false
+	}
 	ctx := context.Background()
 	switch args[0] {
 	case "list", "create", "start", "stop", "remove", "status":
@@ -100,18 +103,19 @@ func mainRyoport(args []string, stdout, stderr io.Writer) (int, bool) {
 	}
 }
 
-// ParseWindow extracts the initial window route. Invalid input yields zero
-// values; Main rejects it before asking the window to open.
+// ParseWindow extracts the initial window route. Without --page the window
+// opens Home, or the section of the resource --select names. Invalid input
+// yields zero values; Main rejects it before asking the window to open.
 func ParseWindow(argv []string) (selectID model.ID, page store.Page) {
 	if len(argv) == 2 && argv[0] == "--wait-pid" {
-		return "", store.PageFleet
+		return "", store.PageHome
 	}
 	selectID, page, _ = parseWindow(argv)
 	return selectID, page
 }
 
 func parseWindow(argv []string) (model.ID, store.Page, bool) {
-	page := store.PageFleet
+	var page store.Page
 	var selectID model.ID
 	for i := 0; i < len(argv); i++ {
 		switch argv[i] {
@@ -126,14 +130,19 @@ func parseWindow(argv []string) (model.ID, store.Page, bool) {
 				return "", "", false
 			}
 			i++
-			page = store.Page(argv[i])
-			switch page {
-			case store.PageFleet, store.PageActivity, store.PageSettings, store.PageCreate:
-			default:
+			parsed, ok := store.ParsePage(argv[i])
+			if !ok {
 				return "", "", false
 			}
+			page = parsed
 		default:
 			return "", "", false
+		}
+	}
+	if page == "" {
+		page = store.PageHome
+		if selectID != "" {
+			page = store.PageFor(selectID.Kind())
 		}
 	}
 	return selectID, page, true

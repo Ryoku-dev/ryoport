@@ -124,36 +124,6 @@ func TestBecomingWords(t *testing.T) {
 	}
 }
 
-func TestResourceMarks(t *testing.T) {
-	tests := []struct {
-		name          string
-		resource      model.Resource
-		want          string
-		wantAttention int
-	}{
-		{name: "none", resource: model.Resource{}, wantAttention: -1},
-		{name: "instant", resource: model.Resource{Instant: true}, want: "Instant", wantAttention: -1},
-		{name: "disposable", resource: model.Resource{Disposable: true}, want: "Disposable", wantAttention: 0},
-		{
-			name:          "all",
-			resource:      model.Resource{Instant: true, Disposable: true, Sealed: true},
-			want:          "Disposable · Instant · Sealed",
-			wantAttention: 0,
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			spans, attention := ResourceMarks(test.resource)
-			if got := spanText(spans); got != test.want {
-				t.Fatalf("ResourceMarks() text = %q, want %q", got, test.want)
-			}
-			if attention != test.wantAttention {
-				t.Fatalf("ResourceMarks() attention = %d, want %d", attention, test.wantAttention)
-			}
-		})
-	}
-}
-
 func TestFleetSentence(t *testing.T) {
 	machine := func(name string, state model.State) model.Resource {
 		return model.Resource{ID: model.NewID(model.KindMachine, name), Kind: model.KindMachine, Name: name, State: state}

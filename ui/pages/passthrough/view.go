@@ -7,13 +7,13 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/unit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	backend "github.com/ryoku-dev/ryoport/internal/passthrough"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -24,15 +24,15 @@ type View struct {
 	pane   common.Pane
 	header common.Header
 
-	primary kit.Button
-	stop    kit.Button
-	gpu     kit.Button
-	more    kit.IconButton
+	primary kit.Plaque
+	stop    kit.Plaque
+	gpu     kit.Plaque
+	more    kit.IconPlaque
 
 	overflow kit.Popover
 	menu     kit.Menu
 
-	blockerGPU kit.Button
+	blockerGPU kit.Plaque
 }
 
 func New() *View { return &View{} }
@@ -77,7 +77,9 @@ func (v *View) missing(gtx layout.Context, e *env.Env) layout.Dimensions {
 			Proof:   []common.Span{{Text: "This machine is no longer in the fleet."}},
 		})
 	}
-	body := kit.Empty(e.Th, icons.ScreenShare, "Machine unavailable", "Choose another machine from the fleet.")
+	body := func(gtx layout.Context) layout.Dimensions {
+		return kit.Empty{Icon: icons.ScreenShare, Title: "Machine unavailable", Body: "Choose another machine from the fleet."}.Layout(gtx, e.Th)
+	}
 	return v.pane.Layout(gtx, e, header, nil, 0, body)
 }
 
@@ -139,21 +141,25 @@ func (v *View) actions(gtx layout.Context, e *env.Env, resource model.Resource, 
 			if !e.Snap.GPU.Ready {
 				buttonGTX = gtx.Disabled()
 			}
-			return v.primary.Layout(buttonGTX, e.Th, kit.Gold, primaryIcon, primaryLabel)
+			v.primary.Kind, v.primary.Icon, v.primary.Label = kit.PlaqueGold, primaryIcon, primaryLabel
+			return v.primary.Layout(buttonGTX, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if !running {
 				return layout.Dimensions{}
 			}
-			return v.stop.Layout(gtx, e.Th, kit.Line, icons.Stop, "Stop")
+			v.stop.Kind, v.stop.Icon, v.stop.Label = kit.PlaqueLine, icons.Stop, "Stop"
+			return v.stop.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.gpu.Layout(gtx, e.Th, kit.Line, icons.Tune, "Open GPU settings")
+			v.gpu.Kind, v.gpu.Icon, v.gpu.Label = kit.PlaqueLine, icons.Tune, "Open GPU settings"
+			return v.gpu.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return v.overflow.Layout(gtx,
 				func(gtx layout.Context) layout.Dimensions {
-					return v.more.Layout(gtx, e.Th, kit.Line, icons.MoreHoriz, "More actions")
+					v.more.Kind, v.more.Icon, v.more.Description = kit.PlaqueLine, icons.MoreHoriz, "More actions"
+					return v.more.Layout(gtx, e.Th)
 				},
 				func(gtx layout.Context) layout.Dimensions {
 					return v.menu.Layout(gtx, e.Th, items)
@@ -171,9 +177,8 @@ func (v *View) blocker(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if message == "" {
 		message = "Finish GPU passthrough setup in Ryoku Hub, then refresh the fleet."
 	}
-	return kit.Empty(e.Th, icons.Tune, "GPU passthrough needs setup", message,
-		kit.EmptyAction{Button: &v.blockerGPU, Kind: kit.Gold, Icon: icons.Tune, Label: "Open GPU settings"},
-	)(gtx)
+	v.blockerGPU.Kind, v.blockerGPU.Icon, v.blockerGPU.Label = kit.PlaqueGold, icons.Tune, "Open GPU settings"
+	return kit.Empty{Icon: icons.Tune, Title: "GPU passthrough needs setup", Body: message, Actions: []*kit.Plaque{&v.blockerGPU}}.Layout(gtx, e.Th)
 }
 
 func (v *View) body(gtx layout.Context, e *env.Env, id model.ID, resource model.Resource, stored *store.Passthrough) layout.Dimensions {
@@ -198,7 +203,7 @@ func (v *View) body(gtx layout.Context, e *env.Env, id model.ID, resource model.
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(common.SectionTitle(e.Th, "Processor", nil)),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return kit.EngravedChart(gtx, e.Th, values, 0, 1, unit.Dp(120), cpuTicks)
+					return kit.EngravedChart{Values: values, Min: 0, Max: 1, Height: unit.Dp(120), Ticks: cpuTicks}.Layout(gtx, e.Th)
 				}),
 				layout.Rigid(layout.Spacer{Height: e.Th.Sp.S5}.Layout),
 				layout.Rigid(common.SectionTitle(e.Th, "Memory", nil)),
@@ -215,7 +220,7 @@ func (v *View) body(gtx layout.Context, e *env.Env, id model.ID, resource model.
 						}),
 						layout.Rigid(layout.Spacer{Height: e.Th.Sp.S2}.Layout),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return kit.BladeMeter(gtx, e.Th, frac, e.Th.R.Fg2)
+							return kit.BladeMeter{Fraction: frac, Ink: e.Th.R.Fg2}.Layout(gtx, e.Th)
 						}),
 					)
 				}),

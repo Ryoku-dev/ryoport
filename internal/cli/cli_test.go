@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ryoku-dev/ryoport/internal/model"
+	"github.com/ryoku-dev/ryoport/internal/store"
 )
 
 func cliEnvironment(t *testing.T) (string, string) {
@@ -85,17 +88,25 @@ func TestRyoportDispatch(t *testing.T) {
 }
 
 func TestParseWindow(t *testing.T) {
-	selected, page := ParseWindow([]string{"--select", "machine:debian", "--page", "settings"})
-	if selected != "machine:debian" || page != "settings" {
-		t.Fatalf("ParseWindow = %q, %q", selected, page)
+	tests := []struct {
+		argv         []string
+		wantSelected model.ID
+		wantPage     store.Page
+	}{
+		{argv: []string{"--select", "machine:debian", "--page", "settings"}, wantSelected: "machine:debian", wantPage: store.PageSettings},
+		{argv: nil, wantPage: store.PageHome},
+		{argv: []string{"--wait-pid", "2147483647"}, wantPage: store.PageHome},
+		{argv: []string{"--page", "containers"}, wantPage: store.PageContainers},
+		{argv: []string{"--select", "console:router"}, wantSelected: "console:router", wantPage: store.PageServers},
+		{argv: []string{"--select", "passthrough:gpu"}, wantSelected: "passthrough:gpu", wantPage: store.PageMachines},
+		{argv: []string{"--select", "container:web"}, wantSelected: "container:web", wantPage: store.PageContainers},
+		{argv: []string{"--page", "fleet"}},
 	}
-	selected, page = ParseWindow(nil)
-	if selected != "" || page != "fleet" {
-		t.Fatalf("ParseWindow defaults = %q, %q", selected, page)
-	}
-	selected, page = ParseWindow([]string{"--wait-pid", "2147483647"})
-	if selected != "" || page != "fleet" {
-		t.Fatalf("ParseWindow wait defaults = %q, %q", selected, page)
+	for _, test := range tests {
+		selected, page := ParseWindow(test.argv)
+		if selected != test.wantSelected || page != test.wantPage {
+			t.Errorf("ParseWindow(%q) = %q, %q; want %q, %q", test.argv, selected, page, test.wantSelected, test.wantPage)
+		}
 	}
 }
 

@@ -2,8 +2,10 @@ package palette
 
 import (
 	"image"
+	"image/color"
 	"strconv"
 	"strings"
+	"time"
 
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -15,11 +17,13 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 	"github.com/ryoku-dev/ryoport/internal/model"
-	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 	"github.com/ryoku-dev/ryoport/ui/pages/create"
 )
@@ -28,7 +32,7 @@ const maxVisibleResults = 6
 
 type Palette struct {
 	search   kit.Search
-	list     kit.List
+	list     appkit.List
 	scrim    kit.Click
 	clicks   map[string]*kit.Click
 	selected int
@@ -170,15 +174,17 @@ func (p *Palette) overlay(gtx layout.Context, e *env.Env, entries []entry, resul
 	y = max(margin, min(y, window.Y-margin-height))
 	offset := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
 	slabRect := image.Rect(0, 0, width, height)
-	kit.FillCut(gtx.Ops, slabRect, gtx.Dp(e.Th.Cut.Large), e.Th.R.Stone4)
-	kit.StrokeCut(gtx.Ops, slabRect, gtx.Dp(e.Th.Cut.Large), max(1, gtx.Dp(1)), e.Th.R.Vein)
+	// the overlay plane the library's dialogs and menus stand on
+	kit.Fill(gtx, e.Th, slabRect, gtx.Dp(e.Th.Cut.Large), e.Th.R.Stone4)
+	kit.Stroke(gtx, e.Th, slabRect, gtx.Dp(e.Th.Cut.Large), max(1, gtx.Dp(1)), e.Th.R.Vein)
 
 	slabGTX := gtx
 	slabGTX.Constraints = layout.Exact(slabRect.Size())
 	layout.Inset{Top: 21, Bottom: 21, Left: 21, Right: 21}.Layout(slabGTX, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return p.search.Layout(gtx, e.Th, "Find a machine or action", "Esc")
+				p.search.Placeholder, p.search.Hint = "Find a machine or action", "Esc"
+				return p.search.Layout(gtx, e.Th)
 			}),
 			layout.Rigid(layout.Spacer{Height: 13}.Layout),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -216,12 +222,13 @@ func (p *Palette) resultRow(gtx layout.Context, e *env.Env, item entry, selected
 		semantic.SelectedOp(selected).Add(gtx.Ops)
 
 		ink, quiet := e.Th.R.Fg, e.Th.R.Fg3
-		fill := e.Th.R.Stone4
+		var fill color.NRGBA
 		if selected {
-			ink, quiet = e.Th.R.OnSel, e.Th.R.OnSel2
-			fill = e.Th.R.Sel
+			ink, quiet = appkit.SelectionInks(e.Th)
+			fill = e.Th.R.Select()
 		} else if click.Hovered() {
-			fill = e.Th.R.Stone3
+			// rows on the overlay lift toward the ink, as the library's menu rows do
+			fill = palette.Mix(e.Th.R.Stone4, e.Th.R.Fg, tokens.AlphaHoverPlane)
 		}
 
 		record := op.Record(gtx.Ops)
@@ -252,7 +259,7 @@ func (p *Palette) resultRow(gtx layout.Context, e *env.Env, item entry, selected
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, children...)
 		})
 		call := record.Stop()
-		kit.FillCut(gtx.Ops, image.Rectangle{Max: dims.Size}, gtx.Dp(e.Th.Cut.Mid), fill)
+		kit.Fill(gtx, e.Th, image.Rectangle{Max: dims.Size}, gtx.Dp(e.Th.Cut.Mid), fill)
 		call.Add(gtx.Ops)
 		return dims
 	})
@@ -338,6 +345,9 @@ func (p *Palette) entries(e *env.Env) []entry {
 					run:      func() { e.Ops.Primary(r.ID) },
 				})
 			}
+			if r.Kind == model.KindContainer {
+				entries = append(entries, containerEntries(e, r)...)
+			}
 		}
 	}
 
@@ -352,17 +362,19 @@ func (p *Palette) entries(e *env.Env) []entry {
 			run:    func() { item.Do(e) },
 		})
 	}
+	for _, d := range env.Destinations {
+		if !env.Offers(d.Page, e.Snap) {
+			continue
+		}
+		page := d.Page
+		entries = append(entries, entry{
+			key: "page:" + string(page), label: "Go to " + d.Label, detail: d.Detail, shortcut: d.Shortcut,
+			search: "go " + d.Label + " " + d.Detail, icon: d.Icon, run: func() { e.Nav.Go(page) },
+		})
+	}
 	entries = append(entries,
 		entry{
-			key: "page:activity", label: "Go to Activity", detail: "Show jobs, alerts and recent events", shortcut: "Ctrl 2",
-			search: "activity jobs alerts history events", icon: icons.History, run: func() { e.Nav.Go(store.PageActivity) },
-		},
-		entry{
-			key: "page:settings", label: "Go to Settings", detail: "Change Ryoport and machine defaults", shortcut: "Ctrl 3",
-			search: "settings preferences defaults", icon: icons.Settings, run: func() { e.Nav.Go(store.PageSettings) },
-		},
-		entry{
-			key: "action:refresh", label: "Refresh now", detail: "Refresh machines, servers and consoles", shortcut: "Ctrl R",
+			key: "action:refresh", label: "Refresh now", detail: "Refresh machines, servers, consoles and containers", shortcut: "Ctrl R",
 			search: "refresh reload update fleet", icon: icons.Refresh, run: e.Ops.Refresh,
 		},
 		entry{
@@ -377,6 +389,33 @@ func (p *Palette) entries(e *env.Env) []entry {
 		}
 	}
 	return entries
+}
+
+// containerStopGrace is how long a container gets to stop before the engine
+// kills it, the same ten seconds docker stop gives.
+const containerStopGrace = 10 * time.Second
+
+// containerEntries are the actions on a container worth reaching from
+// anywhere: its primary entry already opens a terminal into a running one
+// or starts a stopped one, so these are the rest.
+func containerEntries(e *env.Env, r model.Resource) []entry {
+	name := r.ID.Key()
+	add := func(key, label, detail string, icon *widget.Icon, run func()) entry {
+		return entry{
+			key: "container:" + string(r.ID) + ":" + key, label: label + " " + r.Name, detail: detail,
+			search: label + " " + r.Name + " " + r.Group + " container", icon: icon, resource: true, run: run,
+		}
+	}
+	logs := add("logs", "Follow logs of", "Open the container's log in a terminal", icons.History, func() { e.Ops.OpenContainerLogs(name) })
+	switch r.State {
+	case model.StateRunning, model.StateDegraded, model.StateStarting:
+		return []entry{
+			add("stop", "Stop", "Stop this container", icons.Stop, func() { e.Ops.StopContainer(name, containerStopGrace) }),
+			add("restart", "Restart", "Stop and start this container", icons.RestartAlt, func() { e.Ops.RestartContainer(name) }),
+			logs,
+		}
+	}
+	return []entry{logs}
 }
 
 func selectedEntries(e *env.Env, r model.Resource) []entry {
@@ -438,6 +477,8 @@ func kindLabel(kind model.Kind) string {
 		return "server"
 	case model.KindConsole:
 		return "console"
+	case model.KindContainer:
+		return "container"
 	default:
 		return "resource"
 	}

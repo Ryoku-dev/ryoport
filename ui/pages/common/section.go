@@ -3,8 +3,8 @@ package common
 import (
 	"gioui.org/layout"
 
-	"github.com/ryoku-dev/ryoport/ui/kit"
-	"github.com/ryoku-dev/ryoport/ui/theme"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 )
 
 func SectionTitle(th *theme.Theme, title string, trailing layout.Widget) layout.Widget {

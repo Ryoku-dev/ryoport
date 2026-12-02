@@ -1,11 +1,13 @@
 package store
 
 import (
+	"context"
 	"os/exec"
 	"time"
 
 	"github.com/ryoku-dev/ryoport/internal/build"
 	"github.com/ryoku-dev/ryoport/internal/console"
+	"github.com/ryoku-dev/ryoport/internal/docker"
 	"github.com/ryoku-dev/ryoport/internal/remote"
 	"github.com/ryoku-dev/ryoport/internal/update"
 	"github.com/ryoku-dev/ryoport/internal/vm"
@@ -22,6 +24,8 @@ type Options struct {
 	Console    *console.Manager
 	Update     *update.Client
 	EventsPath string
+	// Containers finds the container engine; tests point it at a fake.
+	Containers func(context.Context) (docker.Caps, *docker.Client)
 }
 
 func normalizeOptions(o Options) Options {
@@ -51,6 +55,9 @@ func normalizeOptions(o Options) Options {
 	}
 	if o.EventsPath == "" {
 		o.EventsPath = xdg.EventsFile()
+	}
+	if o.Containers == nil {
+		o.Containers = docker.Detect
 	}
 	return o
 }

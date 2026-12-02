@@ -2,6 +2,7 @@ package create
 
 import (
 	"image"
+	"image/color"
 	"sort"
 	"strconv"
 	"strings"
@@ -11,29 +12,30 @@ import (
 	"gioui.org/op"
 	"gioui.org/widget"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/build"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
-	"github.com/ryoku-dev/ryoport/ui/anim"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 )
 
 // Catalog is the operating-system catalogue used to make a local machine.
 type Catalog struct {
 	search        kit.Search
-	list, grid    kit.List
+	list, grid    appkit.List
 	tiles         map[string]*kit.Click
 	focus         map[string]*anim.Tween
 	prefetched    map[string]struct{}
 	dialog        kit.Dialog
 	releases      kit.Picker
 	editions      kit.Picker
-	create        kit.Button
-	cancel        kit.Button
-	install       kit.Button
-	retry         kit.Button
+	create        kit.Plaque
+	cancel        kit.Plaque
+	install       kit.Plaque
+	retry         kit.Plaque
 	selected      string
 	release       string
 	edition       string
@@ -125,20 +127,21 @@ func (c *Catalog) layoutPage(gtx layout.Context, e *env.Env) layout.Dimensions {
 		e.Ops.LoadCatalog(true)
 	}
 	if !e.Snap.Host.Engine.Ready {
-		return pageLayout(gtx, e, &c.list, "Make a machine", kit.Empty(e.Th, icons.Computer,
-			"The machine engine is not ready",
-			"Install the local virtual-machine engine before making a machine.",
-			kit.EmptyAction{Button: &c.install, Kind: kit.Gold, Icon: icons.PlayArrow, Label: "Install the engine"},
-		))
+		c.install.Kind, c.install.Icon, c.install.Label = kit.PlaqueGold, icons.PlayArrow, "Install the engine"
+		return pageLayout(gtx, e, &c.list, "Make a machine", func(gtx layout.Context) layout.Dimensions {
+			return kit.Empty{Icon: icons.Computer, Title: "The machine engine is not ready", Body: "Install the local virtual-machine engine before making a machine.", Actions: []*kit.Plaque{&c.install}}.Layout(gtx, e.Th)
+		})
 	}
 	if message := e.Snap.Errors[store.SourceCatalog]; message != "" {
-		return pageLayout(gtx, e, &c.list, "Make a machine", kit.Empty(e.Th, icons.DesktopWindows,
-			"The catalogue could not be loaded", message,
-			kit.EmptyAction{Button: &c.retry, Kind: kit.Line, Label: "Try again"},
-		))
+		c.retry.Kind, c.retry.Label = kit.PlaqueLine, "Try again"
+		return pageLayout(gtx, e, &c.list, "Make a machine", func(gtx layout.Context) layout.Dimensions {
+			return kit.Empty{Icon: icons.DesktopWindows, Title: "The catalogue could not be loaded", Body: message, Actions: []*kit.Plaque{&c.retry}}.Layout(gtx, e.Th)
+		})
 	}
 	if !e.Snap.Loaded[store.SourceCatalog] {
-		return pageLayout(gtx, e, &c.list, "Make a machine", kit.Skeleton(e.Th, 5))
+		return pageLayout(gtx, e, &c.list, "Make a machine", func(gtx layout.Context) layout.Dimensions {
+			return kit.Skeleton{Active: true, Rows: 5}.Layout(gtx, e.Th)
+		})
 	}
 	if !c.searchFocused {
 		c.search.Focus(gtx)
@@ -171,7 +174,7 @@ func (c *Catalog) followPending(e *env.Env) {
 			c.pendingJob = ""
 			c.dialog.Open = false
 			c.selected = ""
-			e.Nav.Go(store.PageFleet)
+			e.Nav.Go(store.PageMachines)
 		}
 		return
 	}
@@ -189,7 +192,8 @@ func (c *Catalog) gridColumn(gtx layout.Context, e *env.Env) layout.Dimensions {
 	searchGTX := gtx
 	searchGTX.Constraints.Min.Y = 0
 	record := op.Record(gtx.Ops)
-	search := c.search.Layout(searchGTX, e.Th, "Search systems", "")
+	c.search.Placeholder, c.search.Hint = "Search systems", ""
+	search := c.search.Layout(searchGTX, e.Th)
 	searchCall := record.Stop()
 	query := c.search.Text()
 	filtered := filterCatalog(e.Snap.Catalog.OS, query)
@@ -260,7 +264,7 @@ func (c *Catalog) handleKeys(gtx layout.Context, e *env.Env, systems []build.OS,
 				c.cursor = 0
 				c.grid.ScrollTo(0)
 			} else {
-				e.Nav.Go(store.PageFleet)
+				e.Nav.Go(store.PageMachines)
 			}
 		case key.NameReturn, key.NameEnter:
 			if len(systems) > 0 {
@@ -311,7 +315,7 @@ func (c *Catalog) moveCursor(delta int, systems []build.OS, columns int) {
 
 func (c *Catalog) layoutGrid(gtx layout.Context, e *env.Env, systems []build.OS, columns int) layout.Dimensions {
 	if len(systems) == 0 {
-		return kit.Empty(e.Th, icons.DesktopWindows, "No systems found", "Try a name or catalogue slug.")(gtx)
+		return kit.Empty{Icon: icons.DesktopWindows, Title: "No systems found", Body: "Try a name or catalogue slug."}.Layout(gtx, e.Th)
 	}
 	rows := (len(systems) + columns - 1) / columns
 	gap := gtx.Dp(e.Th.Sp.S1)
@@ -358,48 +362,59 @@ func (c *Catalog) tile(gtx layout.Context, e *env.Env, system build.OS, index in
 	if click.Hovered() || keyboard {
 		c.prefetchLogo(gtx, e, system)
 	}
-	background := e.Th.R.Stone3
 	nameInk := e.Th.R.Fg
 	logoInk := e.Th.R.Fg2
 	releaseInk := e.Th.R.Fg3
-	if click.Hovered() {
-		background = e.Th.R.Stone4
-	}
 	if selected {
-		background = e.Th.R.Sel
-		nameInk = e.Th.R.OnSel
-		logoInk = e.Th.R.OnSel
-		releaseInk = e.Th.R.OnSel
+		nameInk, releaseInk = appkit.SelectionInks(e.Th)
+		logoInk = nameInk
 	}
 	dims := click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.Y = gtx.Dp(128)
-		return kit.Slab(gtx, background, e.Th.Cut.Mid, inset(13, 13, 13, 13, func(gtx layout.Context) layout.Dimensions {
-			logo := e.Logos.Widget(e.Snap.Catalog.Logos[system.OS], 40, system.Name, logoInk)
-			return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints.Min.X = 0
-					return logo(gtx)
-				}),
-				layout.Rigid(kit.Text(e.Th, e.Th.T.Row, nameInk, system.Name)),
-				layout.Rigid(kit.Text(e.Th, e.Th.T.MonoSm, releaseInk, build.DefaultRelease(system))),
-			)
-		}))
+		return appkit.Card(gtx, e.Th, e.Th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
+			record := op.Record(gtx.Ops)
+			dims := c.layoutTileBody(gtx, e, system, logoInk, nameInk, releaseInk)
+			body := record.Stop()
+			bounds := image.Rectangle{Max: dims.Size}
+			switch {
+			case selected:
+				kit.Fill(gtx, e.Th, bounds, gtx.Dp(e.Th.Cut.Mid), e.Th.R.Select())
+			case click.Hovered():
+				kit.Fill(gtx, e.Th, bounds, gtx.Dp(e.Th.Cut.Mid), e.Th.R.Hover())
+			}
+			body.Add(gtx.Ops)
+			return dims
+		})
 	})
 	focus := c.focus[system.OS]
 	if focus == nil {
-		focus = &anim.Tween{Duration: e.Th.Motion.Hover * 3 / 4, Ease: anim.EaseChisel}
+		focus = &anim.Tween{Duration: e.Th.Motion.HoverIn * 3 / 4, Ease: anim.EaseChisel}
 		focus.Set(gtx, 0)
 		c.focus[system.OS] = focus
 	}
 	if keyboard {
-		focus.Duration = e.Th.Motion.Hover * 3 / 4
+		focus.Duration = e.Th.Motion.HoverIn * 3 / 4
 		focus.Set(gtx, 1)
 	} else {
-		focus.Duration = e.Th.Motion.Hover * 5 / 8
+		focus.Duration = e.Th.Motion.HoverIn * 5 / 8
 		focus.Set(gtx, 0)
 	}
 	kit.FocusRingAlpha(gtx, e.Th, image.Rectangle{Max: dims.Size}, gtx.Dp(e.Th.Cut.Mid), focus.Value(gtx))
 	return dims
+}
+
+func (c *Catalog) layoutTileBody(gtx layout.Context, e *env.Env, system build.OS, logoInk, nameInk, releaseInk color.NRGBA) layout.Dimensions {
+	return inset(13, 13, 13, 13, func(gtx layout.Context) layout.Dimensions {
+		logo := e.Logos.Widget(e.Snap.Catalog.Logos[system.OS], 40, system.Name, logoInk)
+		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = 0
+				return logo(gtx)
+			}),
+			layout.Rigid(kit.Text(e.Th, e.Th.T.Row, nameInk, system.Name)),
+			layout.Rigid(kit.Text(e.Th, e.Th.T.MonoSm, releaseInk, build.DefaultRelease(system))),
+		)
+	})(gtx)
 }
 
 func (c *Catalog) selectSystem(system build.OS) {
@@ -426,7 +441,7 @@ func (c *Catalog) layoutDialog(gtx layout.Context, e *env.Env) {
 		c.dialog.Layout(gtx, e.Th, "", func(layout.Context) layout.Dimensions {
 			return layout.Dimensions{}
 		})
-		if c.dialog.Closed(gtx) {
+		if c.dialog.Closed() {
 			c.focusRelease = false
 			c.search.Focus(gtx)
 			c.searchFocused = true
@@ -448,7 +463,7 @@ func (c *Catalog) layoutDialog(gtx layout.Context, e *env.Env) {
 		if c.pendingJob == "" {
 			c.dialog.Open = false
 			c.selected = ""
-			e.Nav.Go(store.PageFleet)
+			e.Nav.Go(store.PageMachines)
 		}
 	}
 	c.create.Busy = c.pendingJob != ""
@@ -508,13 +523,15 @@ func (c *Catalog) layoutDialog(gtx layout.Context, e *env.Env) {
 		)
 	}
 	create := func(gtx layout.Context) layout.Dimensions {
-		return c.create.Layout(gtx, e.Th, kit.Gold, icons.PlayArrow, "Create")
+		c.create.Kind, c.create.Icon, c.create.Label = kit.PlaqueGold, icons.PlayArrow, "Create"
+		return c.create.Layout(gtx, e.Th)
 	}
 	cancel := func(gtx layout.Context) layout.Dimensions {
-		return c.cancel.Layout(gtx, e.Th, kit.Line, nil, "Cancel")
+		c.cancel.Kind, c.cancel.Icon, c.cancel.Label = kit.PlaqueLine, nil, "Cancel"
+		return c.cancel.Layout(gtx, e.Th)
 	}
 	c.dialog.Layout(gtx, e.Th, "", body, create, cancel)
-	if c.dialog.Closed(gtx) {
+	if c.dialog.Closed() {
 		c.selected = ""
 		c.focusRelease = false
 		c.search.Focus(gtx)

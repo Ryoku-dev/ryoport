@@ -5,24 +5,24 @@ import (
 	"time"
 
 	"gioui.org/layout"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/remote"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 type tunnelsTab struct {
-	close []kit.Button
+	close []kit.Plaque
 	spec  kit.TextField
-	open  kit.Button
+	open  kit.Plaque
 }
 
 func (t *tunnelsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server) layout.Dimensions {
 	if len(t.close) < len(server.Tunnels) {
-		t.close = append(t.close, make([]kit.Button, len(server.Tunnels)-len(t.close))...)
+		t.close = append(t.close, make([]kit.Plaque, len(server.Tunnels)-len(t.close))...)
 	}
 	children := make([]layout.FlexChild, 0, len(server.Tunnels)+4)
 	children = append(children, layout.Rigid(common.SectionTitle(e.Th, "Open tunnels", nil)))
@@ -49,7 +49,8 @@ func (t *tunnelsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server
 						)
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return t.close[i].Layout(gtx, e.Th, kit.Line, icons.Close, "Close")
+						t.close[i].Kind, t.close[i].Icon, t.close[i].Label = kit.PlaqueLine, icons.Close, "Close"
+						return t.close[i].Layout(gtx, e.Th)
 					}),
 				)
 			})
@@ -73,7 +74,8 @@ func (t *tunnelsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			t.spec.Mono = true
 			return cappedField(gtx, func(gtx layout.Context) layout.Dimensions {
-				return t.spec.Layout(gtx, e.Th, "Tunnel", "L:8080:127.0.0.1:80", "Local L:port:host:port, remote R:port:host:port, or dynamic D:port.", errText)
+				t.spec.Label, t.spec.Placeholder, t.spec.Help, t.spec.Error = "Tunnel", "L:8080:127.0.0.1:80", "Local L:port:host:port, remote R:port:host:port, or dynamic D:port.", errText
+				return t.spec.Layout(gtx, e.Th)
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -83,7 +85,8 @@ func (t *tunnelsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server
 						if value == "" || errText != "" {
 							gtx = gtx.Disabled()
 						}
-						return t.open.Layout(gtx, e.Th, kit.Gold, icons.Link, "Open")
+						t.open.Kind, t.open.Icon, t.open.Label = kit.PlaqueGold, icons.Link, "Open"
+						return t.open.Layout(gtx, e.Th)
 					}),
 				)
 			})

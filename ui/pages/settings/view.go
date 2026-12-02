@@ -4,20 +4,18 @@ import (
 	"image"
 	"image/color"
 
-	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/config"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
-	"github.com/ryoku-dev/ryoport/ui/theme"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 )
 
 const repositoryURL = "https://github.com/ryoku-dev/ryoport"
@@ -34,10 +32,8 @@ var settingsSections = [...]string{
 
 // View is the full Settings page.
 type View struct {
-	list         kit.List
-	sectionStrip layout.List
-	sectionLinks [len(settingsSections)]kit.Click
-	sectionChips [len(settingsSections)]kit.Button
+	list         appkit.List
+	sectionIndex kit.SectionIndex
 	// Heights of the sections as last drawn, the list's height, and the
 	// section the index showed, so the index follows scrolling. A section
 	// picked from the index stays shown until the list is scrolled away from
@@ -53,8 +49,8 @@ type View struct {
 	catalogRequested bool
 	mode             int
 	density          int
-	modeFilters      kit.Filters
-	densityMode      kit.Filters
+	modeChoice       kit.Segmented
+	densityMode      kit.Segmented
 	reduce           kit.Toggle
 
 	cores           kit.Stepper
@@ -68,23 +64,24 @@ type View struct {
 	extraPending    string
 	extraPendingRev uint64
 	extraPendingSet bool
-	savePackages    kit.Button
+	savePackages    kit.Plaque
 
 	daily kit.Toggle
 
-	installEngine kit.Button
-	openGPU       kit.Button
-	makeKey       kit.Button
-	checkUpdate   kit.Button
-	applyUpdate   kit.Button
-	relaunch      kit.Button
-	openRepo      kit.Button
+	rows map[string]*kit.SettingRow
+
+	installEngine kit.Plaque
+	openGPU       kit.Plaque
+	makeKey       kit.Plaque
+	checkUpdate   kit.Plaque
+	applyUpdate   kit.Plaque
+	relaunch      kit.Plaque
+	openRepo      kit.Plaque
 }
 
 func New() *View {
-	view := &View{tools: make(map[string]*kit.Toggle), picked: -1}
+	view := &View{tools: make(map[string]*kit.Toggle), rows: make(map[string]*kit.SettingRow), picked: -1}
 	view.list.Axis = layout.Vertical
-	view.sectionStrip.Axis = layout.Horizontal
 	return view
 }
 
@@ -106,7 +103,6 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	v.handleButtons(gtx, e)
 	current := v.handleSectionNavigation(gtx, e.Class)
-	paint.FillShape(gtx.Ops, e.Th.R.Stone2, clip.Rect{Max: gtx.Constraints.Max}.Op())
 	return layout.Inset{Top: 34, Bottom: 34, Left: 36, Right: 36}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		switch e.Class {
 		case env.Expanded:
@@ -120,18 +116,9 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 }
 
 func (v *View) handleSectionNavigation(gtx layout.Context, class env.Class) int {
-	for index := range settingsSections {
-		clicked := false
-		switch class {
-		case env.Expanded:
-			clicked = v.sectionLinks[index].Clicked(gtx)
-		case env.Medium:
-			clicked = v.sectionChips[index].Clicked(gtx)
-		}
-		if clicked {
-			v.list.ScrollTo(index)
-			v.picked, v.pickedSettled = index, false
-		}
+	if index, ok := v.sectionIndex.Selected(); ok && class != env.Compact {
+		v.list.ScrollTo(index)
+		v.picked, v.pickedSettled = index, false
 	}
 	current := v.picked
 	if current < 0 {
@@ -181,7 +168,9 @@ func (v *View) layoutMedium(gtx layout.Context, e *env.Env, current int) layout.
 				return layout.Inset{Bottom: 13}.Layout(gtx, kit.Text(e.Th, e.Th.T.Section, e.Th.R.Fg, "Settings"))
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return v.layoutSectionStrip(gtx, e, current)
+				return layout.Inset{Bottom: 21}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return v.layoutSectionIndex(gtx, e, current, kit.FrameMedium)
+				})
 			}),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				return v.layoutList(gtx, e)
@@ -203,7 +192,7 @@ func (v *View) layoutExpanded(gtx layout.Context, e *env.Env, current int) layou
 						gtx.Constraints.Min.X = min(gtx.Constraints.Max.X, gtx.Dp(200))
 						gtx.Constraints.Max.X = gtx.Constraints.Min.X
 						return layout.N.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							return v.layoutSectionIndex(gtx, e, current)
+							return v.layoutSectionIndex(gtx, e, current, kit.FrameExpanded)
 						})
 					}),
 					layout.Rigid(layout.Spacer{Width: 34}.Layout),
@@ -216,54 +205,10 @@ func (v *View) layoutExpanded(gtx layout.Context, e *env.Env, current int) layou
 	})
 }
 
-func (v *View) layoutSectionStrip(gtx layout.Context, e *env.Env, current int) layout.Dimensions {
-	return layout.Inset{Bottom: 21}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return v.sectionStrip.Layout(gtx, len(settingsSections), func(gtx layout.Context, index int) layout.Dimensions {
-			return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				button := &v.sectionChips[index]
-				button.Small = true
-				kind := kit.Quiet
-				if index == current {
-					kind = kit.On
-				}
-				return button.Layout(gtx, e.Th, kind, nil, settingsSections[index])
-			})
-		})
-	})
-}
-
-func (v *View) layoutSectionIndex(gtx layout.Context, e *env.Env, current int) layout.Dimensions {
-	return layout.Inset{Top: 1, Right: 1, Bottom: 1, Left: 1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return column(gtx, len(settingsSections), 4, func(gtx layout.Context, index int) layout.Dimensions {
-			link := &v.sectionLinks[index]
-			return link.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(48))
-				ink := e.Th.R.Fg2
-				if index == current {
-					kit.FillCut(gtx.Ops, image.Rectangle{Max: size}, gtx.Dp(e.Th.Cut.Mid), e.Th.R.Sel)
-					ink = e.Th.R.OnSel
-				} else if link.Hovered() {
-					kit.FillCut(gtx.Ops, image.Rectangle{Max: size}, gtx.Dp(e.Th.Cut.Mid), e.Th.R.Stone3)
-				}
-				semantic.Button.Add(gtx.Ops)
-				semantic.LabelOp(settingsSections[index]).Add(gtx.Ops)
-				semantic.SelectedOp(index == current).Add(gtx.Ops)
-
-				labelGTX := gtx
-				labelGTX.Constraints.Min = image.Point{}
-				labelGTX.Constraints.Max = image.Pt(max(0, size.X-gtx.Dp(26)), size.Y)
-				macro := op.Record(gtx.Ops)
-				labelDims := kit.Text(e.Th, e.Th.T.Row, ink, settingsSections[index])(labelGTX)
-				labelCall := macro.Stop()
-				x := gtx.Dp(13)
-				y := max(0, (size.Y-labelDims.Size.Y)/2)
-				offset := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
-				labelCall.Add(gtx.Ops)
-				offset.Pop()
-				return layout.Dimensions{Size: size, Baseline: y + labelDims.Baseline}
-			})
-		})
-	})
+// layoutSectionIndex is the index at full width and the section picker at
+// the top of the column when narrower.
+func (v *View) layoutSectionIndex(gtx layout.Context, e *env.Env, current int, class kit.FrameClass) layout.Dimensions {
+	return v.sectionIndex.Layout(gtx, e.Th, settingsSections[:], current, class)
 }
 
 func centeredPane(gtx layout.Context, width int, body layout.Widget) layout.Dimensions {
@@ -311,7 +256,7 @@ func (v *View) layoutList(gtx layout.Context, e *env.Env) layout.Dimensions {
 }
 
 func (v *View) initialize(settings config.Settings) {
-	v.mode = stringIndex([]string{"follow", "dark", "light"}, settings.Appearance.Mode)
+	v.mode = stringIndex(appearanceValues, settings.Appearance.Mode)
 	v.density = stringIndex([]string{"comfortable", "compact"}, settings.Appearance.Density)
 	v.reduce.Value = settings.Appearance.ReduceMotion
 	v.cores = kit.Stepper{Value: settings.Defaults.Cores, Min: 1, Max: 32, Step: 1}
@@ -325,16 +270,6 @@ func (v *View) initialize(settings config.Settings) {
 }
 
 func (v *View) handleSelections(gtx layout.Context, e *env.Env) {
-	if selected, changed := v.modeFilters.Changed(gtx); changed && selected >= 0 && selected < len(appearanceValues) {
-		v.mode = selected
-		value := appearanceValues[selected]
-		e.Ops.UpdateSettings(func(settings *config.Settings) { settings.Appearance.Mode = value })
-	}
-	if selected, changed := v.densityMode.Changed(gtx); changed && selected >= 0 && selected < len(densityValues) {
-		v.density = selected
-		value := densityValues[selected]
-		e.Ops.UpdateSettings(func(settings *config.Settings) { settings.Appearance.Density = value })
-	}
 	if selected, changed := v.displayPick.Changed(gtx); changed && selected >= 0 && selected < len(displayValues) {
 		v.display = selected
 		value := displayValues[selected]
@@ -389,16 +324,17 @@ func (v *View) layoutEngine(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return settingRow(gtx, e.Th, "Quickemu", detail, func(gtx layout.Context) layout.Dimensions {
-				return kit.Claim(e.Th, tone, status)(gtx)
+			return v.settingRow(gtx, e.Th, "Quickemu", detail, true, func(gtx layout.Context) layout.Dimensions {
+				return kit.Claim(e.Th, appkit.Tone(tone), status)(gtx)
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if engine.Ready {
 				return layout.Dimensions{}
 			}
-			return sectionAction(gtx, func(gtx layout.Context) layout.Dimensions {
-				return v.installEngine.Layout(gtx, e.Th, kit.Gold, icons.InstallDesktop, "Install the engine")
+			return sectionAction(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
+				v.installEngine.Kind, v.installEngine.Icon, v.installEngine.Label = kit.PlaqueGold, icons.InstallDesktop, "Install the engine"
+				return v.installEngine.Layout(gtx, e.Th)
 			})
 		}),
 	)
@@ -417,14 +353,15 @@ func (v *View) layoutGPU(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return settingRow(gtx, e.Th, status, detail, func(gtx layout.Context) layout.Dimensions {
-				return kit.Flake(gtx, e.Th, tone, 1, 10)
+			return v.settingRow(gtx, e.Th, status, detail, true, func(gtx layout.Context) layout.Dimensions {
+				return kit.Flake(gtx, e.Th, appkit.Tone(tone), 1, 10)
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return sectionAction(gtx, func(gtx layout.Context) layout.Dimensions {
+			return sectionAction(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
 				v.openGPU.Small = true
-				return v.openGPU.Layout(gtx, e.Th, kit.Line, icons.Hub, "Open GPU settings")
+				v.openGPU.Kind, v.openGPU.Icon, v.openGPU.Label = kit.PlaqueLine, icons.Hub, "Open GPU settings"
+				return v.openGPU.Layout(gtx, e.Th)
 			})
 		}),
 	)
@@ -432,10 +369,6 @@ func (v *View) layoutGPU(gtx layout.Context, e *env.Env) layout.Dimensions {
 
 func (v *View) layoutKeys(gtx layout.Context, e *env.Env) layout.Dimensions {
 	count := len(e.Snap.Keys.Files) + len(e.Snap.Keys.Agent)
-	actionTop := unit.Dp(13)
-	if count > 0 {
-		actionTop = 0
-	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if count == 0 {
@@ -444,86 +377,53 @@ func (v *View) layoutKeys(gtx layout.Context, e *env.Env) layout.Dimensions {
 			return column(gtx, count, 0, func(gtx layout.Context, index int) layout.Dimensions {
 				if index < len(e.Snap.Keys.Files) {
 					key := e.Snap.Keys.Files[index]
-					return settingRow(gtx, e.Th, key.Comment, key.Path, kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, key.Fingerprint))
+					return v.settingRow(gtx, e.Th, key.Comment, key.Path, index == 0, kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, key.Fingerprint))
 				}
 				key := e.Snap.Keys.Agent[index-len(e.Snap.Keys.Files)]
 				title := key.Comment
 				if title == "" {
 					title = "Key in the SSH agent"
 				}
-				return settingRow(gtx, e.Th, title, key.Type, kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, key.Fingerprint))
+				return v.settingRow(gtx, e.Th, title, key.Type, index == 0, kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, key.Fingerprint))
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: actionTop}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return sectionAction(gtx, func(gtx layout.Context) layout.Dimensions {
-					v.makeKey.Small = true
-					return v.makeKey.Layout(gtx, e.Th, kit.Line, icons.Key, "Make a key")
-				})
+			return sectionAction(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
+				v.makeKey.Small = true
+				v.makeKey.Kind, v.makeKey.Icon, v.makeKey.Label = kit.PlaqueLine, icons.Key, "Make a key"
+				return v.makeKey.Layout(gtx, e.Th)
 			})
 		}),
 	)
 }
 
+// settingsSection is one ruled, titled section with its rows on a slab.
 func settingsSection(gtx layout.Context, th *theme.Theme, title string, body layout.Widget) layout.Dimensions {
-	return layout.Inset{Bottom: 21}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Bottom: 13}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(13)}.Layout(gtx,
-						layout.Rigid(kit.Text(th, th.T.Section, th.R.Fg, title)),
-						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-							size := image.Pt(gtx.Constraints.Max.X, max(1, gtx.Dp(1)))
-							paint.FillShape(gtx.Ops, th.R.Vein, clip.Rect{Max: size}.Op())
-							return layout.Dimensions{Size: size}
-						}),
-					)
-				})
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return kit.Slab(gtx, th.R.Stone1, th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
-					return layout.UniformInset(21).Layout(gtx, body)
-				})
-			}),
-		)
+	return kit.SectionStyle{Title: title, Ruled: true}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		return kit.SlabContent(gtx, th, body)
 	})
 }
 
-func sectionAction(gtx layout.Context, action layout.Widget) layout.Dimensions {
-	return layout.Flex{Axis: layout.Horizontal}.Layout(gtx, layout.Rigid(action))
+// sectionAction sets a section's action apart from the rows above it.
+func sectionAction(gtx layout.Context, th *theme.Theme, action layout.Widget) layout.Dimensions {
+	return layout.Inset{Top: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Horizontal}.Layout(gtx, layout.Rigid(action))
+	})
 }
 
-func settingRow(gtx layout.Context, th *theme.Theme, title, detail string, control layout.Widget) layout.Dimensions {
-	return layout.Inset{Bottom: 13}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(21)}.Layout(gtx,
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						if title == "" {
-							return layout.Dimensions{}
-						}
-						return wrapText(gtx, th, th.T.Row, th.R.Fg, title)
-					}),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						if detail == "" {
-							return layout.Dimensions{}
-						}
-						return layout.Inset{Top: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							return wrapText(gtx, th, th.T.Caption, th.R.Fg3, detail)
-						})
-					}),
-				)
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if control == nil {
-					return layout.Dimensions{}
-				}
-				gtx.Constraints.Min.X = 0
-				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(320))
-				return control(gtx)
-			}),
-		)
-	})
+// settingRow lays one setting in its slab. Rows keep their own hover and
+// focus state, so each title and detail keeps the same row from frame to
+// frame; first leaves out the line a row draws above itself.
+func (v *View) settingRow(gtx layout.Context, th *theme.Theme, title, detail string, first bool, control layout.Widget) layout.Dimensions {
+	key := title + "\x00" + detail
+	row := v.rows[key]
+	if row == nil {
+		row = new(kit.SettingRow)
+		v.rows[key] = row
+	}
+	row.Title, row.Detail, row.First = title, detail, first
+	return row.Layout(gtx, th, control)
 }
 
 func wrapText(gtx layout.Context, th *theme.Theme, style theme.TextStyle, color color.NRGBA, text string) layout.Dimensions {

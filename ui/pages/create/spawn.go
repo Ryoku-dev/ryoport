@@ -3,11 +3,11 @@ package create
 import (
 	"gioui.org/layout"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/build"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -18,8 +18,8 @@ type Spawn struct {
 	template       kit.Picker
 	name           kit.TextField
 	disposable     kit.Toggle
-	make           kit.Button
-	cancel         kit.Button
+	make           kit.Plaque
+	cancel         kit.Plaque
 	templateName   string
 	templateFile   filePreview
 	initialized    bool
@@ -48,7 +48,7 @@ func (p *Spawn) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		})
 	}
 	body := func(gtx layout.Context) layout.Dimensions {
-		return common.DraftColumns(gtx, e.Th, p.body(e), p.aside(e))
+		return kit.DraftColumns(gtx, e.Th, p.body(e), p.aside(e))
 	}
 	return p.pane.Layout(gtx, e, header, nil, 0, body)
 }
@@ -71,7 +71,7 @@ func (p *Spawn) body(e *env.Env) layout.Widget {
 		p.nameValidation.update(gtx, &p.name)
 		templates := e.Snap.Catalog.Templates
 		if len(templates) == 0 {
-			return kit.Empty(e.Th, icons.ContentCopy, "No templates yet", "Make a template from a stopped machine first.")(gtx)
+			return kit.Empty{Icon: icons.ContentCopy, Title: "No templates yet", Body: "Make a template from a stopped machine first."}.Layout(gtx, e.Th)
 		}
 		options := make([]string, len(templates))
 		selected := 0
@@ -101,13 +101,15 @@ func (p *Spawn) body(e *env.Env) layout.Widget {
 			nameErr = nameError(p.name.Text())
 		}
 		nameField := func(gtx layout.Context) layout.Dimensions {
-			return p.name.Layout(gtx, e.Th, "Name", "template-copy", "The template stays unchanged.", nameErr)
+			p.name.Label, p.name.Placeholder, p.name.Help, p.name.Error = "Name", "template-copy", "The template stays unchanged.", nameErr
+			return p.name.Layout(gtx, e.Th)
 		}
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
 			layout.Rigid(fullWidth(templatePicker)),
 			layout.Rigid(nameField),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return p.disposable.Layout(gtx, e.Th, "Disposable")
+				p.disposable.Label = "Disposable"
+				return p.disposable.Layout(gtx, e.Th)
 			}),
 		)
 	}
@@ -135,10 +137,12 @@ func (p *Spawn) actions(gtx layout.Context, e *env.Env, submitted bool) layout.D
 	}
 	return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return p.make.Layout(gtx, e.Th, kit.Gold, icons.ContentCopy, "Make it")
+			p.make.Kind, p.make.Icon, p.make.Label = kit.PlaqueGold, icons.ContentCopy, "Make it"
+			return p.make.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return p.cancel.Layout(gtx, e.Th, kit.Quiet, icons.Close, "Cancel")
+			p.cancel.Kind, p.cancel.Icon, p.cancel.Label = kit.PlaqueQuiet, icons.Close, "Cancel"
+			return p.cancel.Layout(gtx, e.Th)
 		}),
 	)
 }
@@ -177,11 +181,11 @@ func (p *Spawn) aside(e *env.Env) layout.Widget {
 		if p.disposable.Value {
 			disposable = "Yes"
 		}
-		return common.Aside(gtx, e.Th, "What you will get",
-			common.AsideFact(e.Th, "Template", templateName),
-			common.AsideFact(e.Th, "OS", templateOS),
-			common.AsideFact(e.Th, "Size", templateSize),
-			common.AsideFact(e.Th, "Disposable", disposable),
+		return kit.Aside(gtx, e.Th, "What you will get",
+			kit.AsideFact(e.Th, "Template", templateName),
+			kit.AsideFact(e.Th, "OS", templateOS),
+			kit.AsideFact(e.Th, "Size", templateSize),
+			kit.AsideFact(e.Th, "Disposable", disposable),
 		)
 	}
 }

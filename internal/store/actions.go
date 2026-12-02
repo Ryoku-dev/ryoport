@@ -125,6 +125,13 @@ func (s *Store) Primary(id model.ID) {
 		}
 	case model.KindConsole:
 		s.OpenConsole(id.Key())
+	case model.KindContainer:
+		switch resource.Primary {
+		case model.VerbConnect:
+			s.OpenContainerShell(id.Key())
+		case model.VerbStart:
+			s.StartContainer(id.Key())
+		}
 	}
 }
 

@@ -1,14 +1,15 @@
 package common
 
 import (
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"image"
 
 	"gioui.org/layout"
 	"gioui.org/unit"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/ui/env"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 )
 
 type HeaderContent struct {
@@ -23,22 +24,23 @@ type HeaderContent struct {
 }
 
 type Header struct {
-	field kit.Field
+	field kit.MineralField
 }
 
 func (h *Header) Layout(gtx layout.Context, e *env.Env, c HeaderContent) layout.Dimensions {
 	th := e.Th
-	return h.field.Layout(gtx, th, c.Tone, func(gtx layout.Context) layout.Dimensions {
+	return h.field.Layout(gtx, th, appkit.Tone(c.Tone), func(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Top: 30, Right: 36, Bottom: 26, Left: 36}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			children := make([]layout.FlexChild, 0, 5)
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				compact := gtx.Constraints.Max.X < gtx.Dp(unit.Dp(640))
 				style := th.T.Name
-				if gtx.Constraints.Max.X < gtx.Dp(unit.Dp(640)) {
+				if compact {
 					style = th.T.Sentence
 				}
 				name := func(gtx layout.Context) layout.Dimensions {
 					if c.Outline >= 0 {
-						return kit.OutlineText(gtx, th, style, c.Name, float32(c.Outline), th.R.Fg, th.R.Stone(c.Tone))
+						return kit.BecomingName{Name: c.Name, Fraction: c.Outline, Tone: appkit.Tone(c.Tone), Compact: compact}.Layout(gtx, th)
 					}
 					return kit.Label{Style: style, Color: th.R.Fg, MaxLines: 1}.Layout(gtx, th, c.Name)
 				}
@@ -67,15 +69,9 @@ func (h *Header) Layout(gtx layout.Context, e *env.Env, c HeaderContent) layout.
 			}
 			if e.Nav != nil && e.Snap != nil && e.Nav.Shows(e.Nav.Selected) {
 				if resource, ok := e.Snap.Resource(e.Nav.Selected); ok {
-					marks, attention := ResourceMarks(resource)
-					if len(marks) > 0 {
-						if attention >= 0 {
-							marks[attention].Color = th.R.Amber
-						}
+					if marks := kit.ResourceMarks(resource.Disposable, resource.Instant, resource.Sealed); len(marks) > 0 {
 						children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return layout.Inset{Top: th.Sp.S1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								return Sentence(gtx, th, th.T.MonoSm, th.R.Fg3, marks)
-							})
+							return layout.Inset{Top: th.Sp.S1}.Layout(gtx, kit.Marks(th, marks))
 						}))
 					}
 				}

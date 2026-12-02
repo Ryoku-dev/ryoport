@@ -29,8 +29,8 @@ type icon struct {
 var pathToken = regexp.MustCompile(`[MLHVCSQTZmlhvcsqtz]|[-+]?(?:[0-9]*\.[0-9]+|[0-9]+\.?)(?:[eE][-+]?[0-9]+)?`)
 
 func main() {
-	if len(os.Args) != 4 {
-		fmt.Fprintln(os.Stderr, "usage: encode manifest.json icons_gen.go icons.go")
+	if len(os.Args) != 3 {
+		fmt.Fprintln(os.Stderr, "usage: encode manifest.json icons_gen.go")
 		os.Exit(2)
 	}
 	data, err := os.ReadFile(os.Args[1])
@@ -60,7 +60,6 @@ func main() {
 		generated.WriteString("})\n\n")
 	}
 	check(writeAtomic(os.Args[2], []byte(generated.String())))
-	check(writeAtomic(os.Args[3], []byte(lookupSource(source.Icons))))
 }
 
 func encodePath(path string) ([]byte, error) {
@@ -162,20 +161,6 @@ func argumentCount(command byte) (int, bool) {
 	default:
 		return 0, false
 	}
-}
-
-func lookupSource(icons []icon) string {
-	var source strings.Builder
-	source.WriteString("// Package icons contains Ryoport's embedded Material Symbols.\npackage icons\n\nimport \"gioui.org/widget\"\n\nfunc mustIcon(data []byte) *widget.Icon {\n\ticon, err := widget.NewIcon(data)\n\tif err != nil {\n\t\tpanic(err)\n\t}\n\treturn icon\n}\n\nfunc ByName(name string) *widget.Icon {\n\tswitch name {\n")
-	for _, entry := range icons {
-		name := entry.Name
-		if entry.Fill != 0 {
-			name += "_fill"
-		}
-		fmt.Fprintf(&source, "\tcase %q:\n\t\treturn %s\n", name, entry.Export)
-	}
-	source.WriteString("\tdefault:\n\t\treturn nil\n\t}\n}\n")
-	return source.String()
 }
 
 func writeAtomic(path string, data []byte) error {

@@ -13,8 +13,9 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/widget"
 
-	"github.com/ryoku-dev/ryoport/ui/anim"
-	"github.com/ryoku-dev/ryoport/ui/theme"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
+	lithic "github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 )
 
 const (
@@ -27,11 +28,14 @@ const (
 
 var scrollOnX11 = os.Getenv("WAYLAND_DISPLAY") == ""
 
-// List is a vertical widget.List with Lithic's thin scroll thumb. It owns
+// List is a vertical widget.List with the library's scroll rail. It owns
 // wheel and touchpad scroll events so Wayland surface-pixel deltas can be
-// converted to the buffer-pixel offsets used by Gio's list.
+// converted to the buffer-pixel offsets used by Gio's list. The library's own
+// list keeps its position private, and pages here jump to a row they choose.
 type List struct {
 	widget.List
+
+	rail lithic.ScrollRail
 
 	scrollTag  uint8
 	pending    float32
@@ -152,22 +156,6 @@ func sameListPosition(a, b layout.Position) bool {
 	return a.First == b.First && a.Offset == b.Offset
 }
 
-func scrollThumb(viewport, content, first, offset, count int) (top, height int, ok bool) {
-	if viewport <= 0 || content <= viewport || count <= 0 {
-		return 0, 0, false
-	}
-	height = max(12, viewport*viewport/content)
-	height = min(viewport, height)
-	travel := viewport - height
-	average := float64(content) / float64(count)
-	scrolled := float64(first)*average + float64(offset)
-	maxScroll := float64(content - viewport)
-	if maxScroll > 0 {
-		top = int(math.Round(float64(travel) * max(0, min(1, scrolled/maxScroll))))
-	}
-	return top, height, true
-}
-
 func (l *List) Layout(gtx layout.Context, th *theme.Theme, n int, el layout.ListElement) layout.Dimensions {
 	l.Axis = layout.Vertical
 	before, applied := l.updateScroll(gtx)
@@ -188,13 +176,8 @@ func (l *List) Layout(gtx layout.Context, th *theme.Theme, n int, el layout.List
 		l.fraction = 0
 	}
 
-	top, thumbH, ok := scrollThumb(dims.Size.Y, l.Position.Length, l.Position.First, l.Position.Offset, n)
-	if !ok {
-		return dims
-	}
-	width := max(1, gtx.Dp(3))
-	x := dims.Size.X - width
-	cut := min(width/2, thumbH/2)
-	FillCut(gtx.Ops, image.Rect(x, top, x+width, top+thumbH), cut, th.R.Vein)
+	rail := gtx
+	rail.Constraints = layout.Exact(dims.Size)
+	l.rail.Layout(rail, th, &l.List.List, n)
 	return dims
 }

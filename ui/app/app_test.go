@@ -6,6 +6,10 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/unit"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/design"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
+
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
@@ -35,32 +39,39 @@ func TestChooseWork(t *testing.T) {
 	machineID := model.NewID(model.KindMachine, "debian")
 	consoleID := model.NewID(model.KindConsole, "router")
 	passthroughID := model.NewID(model.KindPassthrough, "gpu")
+	containerID := model.NewID(model.KindContainer, "web")
 	snapshot := &store.Snapshot{Resources: []model.Resource{
 		{ID: serverID, Kind: model.KindServer},
 		{ID: machineID, Kind: model.KindMachine},
 		{ID: consoleID, Kind: model.KindConsole},
 		{ID: passthroughID, Kind: model.KindPassthrough},
+		{ID: containerID, Kind: model.KindContainer},
 	}}
 	tests := []struct {
 		name string
 		nav  env.Nav
 		want workView
 	}{
-		{name: "overview", nav: env.Nav{Page: store.PageFleet}, want: workOverview},
-		{name: "server", nav: env.Nav{Page: store.PageFleet, Selected: serverID}, want: workServer},
-		{name: "machine", nav: env.Nav{Page: store.PageFleet, Selected: machineID}, want: workMachine},
-		{name: "console", nav: env.Nav{Page: store.PageFleet, Selected: consoleID}, want: workConsole},
-		{name: "passthrough", nav: env.Nav{Page: store.PageFleet, Selected: passthroughID}, want: workPassthrough},
-		{name: "missing selection", nav: env.Nav{Page: store.PageFleet, Selected: "server:missing"}, want: workOverview},
+		{name: "home", nav: env.Nav{Page: store.PageHome}, want: workHome},
+		{name: "machines overview", nav: env.Nav{Page: store.PageMachines}, want: workMachinesOverview},
+		{name: "servers overview", nav: env.Nav{Page: store.PageServers}, want: workServersOverview},
+		{name: "containers overview", nav: env.Nav{Page: store.PageContainers}, want: workContainersOverview},
+		{name: "server", nav: env.Nav{Page: store.PageServers, Selected: serverID}, want: workServer},
+		{name: "console", nav: env.Nav{Page: store.PageServers, Selected: consoleID}, want: workConsole},
+		{name: "machine", nav: env.Nav{Page: store.PageMachines, Selected: machineID}, want: workMachine},
+		{name: "passthrough", nav: env.Nav{Page: store.PageMachines, Selected: passthroughID}, want: workPassthrough},
+		{name: "container", nav: env.Nav{Page: store.PageContainers, Selected: containerID}, want: workContainer},
+		{name: "selection of another section", nav: env.Nav{Page: store.PageServers, Selected: machineID}, want: workServersOverview},
+		{name: "missing selection", nav: env.Nav{Page: store.PageServers, Selected: "server:missing"}, want: workServersOverview},
 		{name: "catalog", nav: env.Nav{Page: store.PageCreate}, want: workCatalog},
 		{name: "activity", nav: env.Nav{Page: store.PageActivity, Draft: env.Draft{Kind: env.DraftServer}}, want: workActivity},
-		{name: "settings", nav: env.Nav{Page: store.PageSettings, Selected: serverID}, want: workSettings},
-		{name: "server draft", nav: env.Nav{Page: store.PageCreate, Draft: env.Draft{Kind: env.DraftServer}}, want: workServerDraft},
-		{name: "console draft", nav: env.Nav{Draft: env.Draft{Kind: env.DraftConsole}}, want: workConsoleDraft},
-		{name: "passthrough draft", nav: env.Nav{Draft: env.Draft{Kind: env.DraftPassthrough}}, want: workPassthroughDraft},
-		{name: "instant draft", nav: env.Nav{Draft: env.Draft{Kind: env.DraftInstant}}, want: workInstantDraft},
-		{name: "import draft", nav: env.Nav{Draft: env.Draft{Kind: env.DraftImport}}, want: workImportDraft},
-		{name: "spawn draft", nav: env.Nav{Draft: env.Draft{Kind: env.DraftSpawn}}, want: workSpawnDraft},
+		{name: "settings", nav: env.Nav{Page: store.PageSettings}, want: workSettings},
+		{name: "server draft", nav: env.Nav{Page: store.PageServers, Draft: env.Draft{Kind: env.DraftServer}}, want: workServerDraft},
+		{name: "console draft", nav: env.Nav{Page: store.PageServers, Draft: env.Draft{Kind: env.DraftConsole}}, want: workConsoleDraft},
+		{name: "passthrough draft", nav: env.Nav{Page: store.PageMachines, Draft: env.Draft{Kind: env.DraftPassthrough}}, want: workPassthroughDraft},
+		{name: "instant draft", nav: env.Nav{Page: store.PageMachines, Draft: env.Draft{Kind: env.DraftInstant}}, want: workInstantDraft},
+		{name: "import draft", nav: env.Nav{Page: store.PageMachines, Draft: env.Draft{Kind: env.DraftImport}}, want: workImportDraft},
+		{name: "spawn draft", nav: env.Nav{Page: store.PageMachines, Draft: env.Draft{Kind: env.DraftSpawn}}, want: workSpawnDraft},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -81,11 +92,11 @@ func TestCompactShowsWork(t *testing.T) {
 		nav  env.Nav
 		want bool
 	}{
-		{name: "fleet list", nav: env.Nav{Page: store.PageFleet}},
-		{name: "selected resource", nav: env.Nav{Page: store.PageFleet, Selected: machineID}, want: true},
-		{name: "missing resource", nav: env.Nav{Page: store.PageFleet, Selected: "machine:missing"}},
-		{name: "draft", nav: env.Nav{Page: store.PageFleet, Draft: env.Draft{Kind: env.DraftInstant}}, want: true},
-		{name: "create catalogue", nav: env.Nav{Page: store.PageCreate}, want: true},
+		{name: "section list", nav: env.Nav{Page: store.PageMachines}},
+		{name: "selected resource", nav: env.Nav{Page: store.PageMachines, Selected: machineID}, want: true},
+		{name: "missing resource", nav: env.Nav{Page: store.PageMachines, Selected: "machine:missing"}},
+		{name: "draft", nav: env.Nav{Page: store.PageMachines, Draft: env.Draft{Kind: env.DraftInstant}}, want: true},
+		{name: "home is not a section", nav: env.Nav{Page: store.PageHome}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -101,28 +112,83 @@ func TestShortcutTable(t *testing.T) {
 		name  key.Name
 		mods  key.Modifiers
 		want  shortcutAction
+		page  store.Page
 		found bool
 	}{
 		{name: "K", mods: key.ModShortcut, want: shortcutPalette, found: true},
 		{name: "/", want: shortcutSearch, found: true},
 		{name: "N", mods: key.ModShortcut, want: shortcutNew, found: true},
-		{name: "1", mods: key.ModShortcut, want: shortcutFleet, found: true},
-		{name: "2", mods: key.ModShortcut, want: shortcutActivity, found: true},
-		{name: "3", mods: key.ModShortcut, want: shortcutSettings, found: true},
+		{name: "1", mods: key.ModShortcut, want: shortcutDestination, page: store.PageHome, found: true},
+		{name: "2", mods: key.ModShortcut, want: shortcutDestination, page: store.PageMachines, found: true},
+		{name: "3", mods: key.ModShortcut, want: shortcutDestination, page: store.PageServers, found: true},
+		{name: "4", mods: key.ModShortcut, want: shortcutDestination, page: store.PageContainers, found: true},
+		{name: "5", mods: key.ModShortcut, want: shortcutDestination, page: store.PageActivity, found: true},
+		{name: "6", mods: key.ModShortcut, want: shortcutDestination, page: store.PageSettings, found: true},
 		{name: "R", mods: key.ModShortcut, want: shortcutRefresh, found: true},
 		{name: key.NameEscape, want: shortcutBack, found: true},
 		{name: "Q", mods: key.ModShortcut, want: shortcutQuit, found: true},
 		{name: "K", found: false},
 		{name: "/", mods: key.ModShortcut, found: false},
+		{name: "7", mods: key.ModShortcut, found: false},
 	}
 	for _, test := range tests {
 		event := key.Event{Name: test.name, Modifiers: test.mods, State: key.Press}
 		got, found := shortcutFor(event)
-		if found != test.found || found && got != test.want {
-			t.Errorf("shortcutFor(%q, %v) = (%v, %v), want (%v, %v)", test.name, test.mods, got, found, test.want, test.found)
+		if found != test.found || found && got.Action != test.want {
+			t.Errorf("shortcutFor(%q, %v) = (%v, %v), want (%v, %v)", test.name, test.mods, got.Action, found, test.want, test.found)
+		}
+		if found && got.Action == shortcutDestination && env.Destinations[got.Index].Page != test.page {
+			t.Errorf("Ctrl %s goes to %s, want %s", test.name, env.Destinations[got.Index].Page, test.page)
 		}
 	}
 	if _, found := shortcutFor(key.Event{Name: "K", Modifiers: key.ModShortcut, State: key.Release}); found {
 		t.Error("key release matched a shortcut")
+	}
+}
+
+// A launch with --select lands in the resource's section with it open; one
+// with only --page lands on that page.
+func TestRouteOpensTheSectionOfTheSelection(t *testing.T) {
+	s := &shell{}
+	s.nav.Page = store.PageHome
+	s.route("container:web", store.PageContainers)
+	if s.nav.Page != store.PageContainers || s.nav.Selected != "container:web" {
+		t.Fatalf("route(--select container:web) = %s, %q", s.nav.Page, s.nav.Selected)
+	}
+	s.route("", store.PageActivity)
+	if s.nav.Page != store.PageActivity || s.nav.Selected != "" {
+		t.Fatalf("route(--page activity) = %s, %q", s.nav.Page, s.nav.Selected)
+	}
+	s.route("", store.PageContainers)
+	if s.nav.Selected != "container:web" {
+		t.Fatalf("Containers lost its open container: %q", s.nav.Selected)
+	}
+}
+
+// On a Ryoku desktop the window wears the desktop's design and colours and
+// ignores the app's own dark or light choice; elsewhere that choice decides.
+func TestAppearanceFollowsTheDesktopOnlyOnRyoku(t *testing.T) {
+	desktop := palette.ReadDesktop(palette.WithEnv(false), palette.WithDirs(t.TempDir(), t.TempDir(), ""))
+	desktop.Design = design.Material
+	s := &shell{desktop: desktop, shaper: theme.NewShaper(nil)}
+	snapshot := &store.Snapshot{}
+	snapshot.Settings.Appearance.Mode = "light"
+	snapshot.Settings.Appearance.Density = "compact"
+
+	s.applySettings(snapshot)
+	if s.theme.Design != design.Lithic || s.theme.R.Dark {
+		t.Fatalf("off Ryoku: design %v dark %v, want Lithic light", s.theme.Design, s.theme.R.Dark)
+	}
+	if s.theme.Density != theme.Compact {
+		t.Fatal("density was not applied")
+	}
+
+	snapshot.Host.Ryoku = true
+	s.applySettings(snapshot)
+	if s.theme.Design != design.Material || s.theme.R.Dark != desktop.Roles.Dark {
+		t.Fatalf("on Ryoku: design %v dark %v, want the desktop's", s.theme.Design, s.theme.R.Dark)
+	}
+	if s.theme.Density != theme.Compact {
+		t.Fatal("density did not survive the desktop's theme")
 	}
 }

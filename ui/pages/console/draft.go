@@ -9,11 +9,11 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	backend "github.com/ryoku-dev/ryoport/internal/console"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -33,11 +33,11 @@ type Draft struct {
 	full    kit.Toggle
 
 	advanced           bool
-	advancedOpen       kit.Button
+	advancedOpen       kit.Plaque
 	advancedDisclosure kit.Disclosure
 
-	save   kit.Button
-	cancel kit.Button
+	save   kit.Plaque
+	cancel kit.Plaque
 
 	loaded       bool
 	loadedTarget model.ID
@@ -113,16 +113,16 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	aside := func(gtx layout.Context) layout.Dimensions {
 		previewProfile, _ := d.profile()
 		rows := []layout.Widget{
-			common.AsidePreview(e.Th, consoleDraftPreview(previewProfile)),
-			common.AsideNote(e.Th, consoleReachabilityNote(previewProfile.Kind)),
+			kit.AsidePreview(e.Th, consoleDraftPreview(previewProfile)),
+			kit.AsideNote(e.Th, consoleReachabilityNote(previewProfile.Kind)),
 		}
 		if previewProfile.Auth == "password" && (previewProfile.Kind == "rdp" || previewProfile.Kind == "vnc") {
-			rows = append(rows, common.AsideNote(e.Th, "The password stays in the system keyring and is never added to this command line."))
+			rows = append(rows, kit.AsideNote(e.Th, "The password stays in the system keyring and is never added to this command line."))
 		}
-		return common.Aside(gtx, e.Th, "How Ryoport connects", rows...)
+		return kit.Aside(gtx, e.Th, "How Ryoport connects", rows...)
 	}
 	body := func(gtx layout.Context) layout.Dimensions {
-		return common.DraftColumns(gtx, e.Th, form, aside)
+		return kit.DraftColumns(gtx, e.Th, form, aside)
 	}
 	return d.pane.Layout(gtx, e, header, nil, 0, body)
 }
@@ -216,17 +216,19 @@ func (d *Draft) actions(gtx layout.Context, e *env.Env, profile backend.Profile,
 			if errs.Any() {
 				buttonGTX = gtx.Disabled()
 			}
-			return d.save.Layout(buttonGTX, e.Th, kit.Gold, icons.Save, label)
+			d.save.Kind, d.save.Icon, d.save.Label = kit.PlaqueGold, icons.Save, label
+			return d.save.Layout(buttonGTX, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return d.cancel.Layout(gtx, e.Th, kit.Line, icons.Close, "Cancel")
+			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueLine, icons.Close, "Cancel"
+			return d.cancel.Layout(gtx, e.Th)
 		}),
 	)
 }
 
 func (d *Draft) form(gtx layout.Context, e *env.Env, errs consoleDraftErrors) layout.Dimensions {
 	labels := []string{"Serial", "Telnet", "RDP", "VNC"}
-	if changed, ok := d.kinds.Changed(gtx); ok {
+	if changed, ok := d.kinds.Changed(); ok {
 		d.kind = []string{"serial", "telnet", "rdp", "vnc"}[changed]
 		d.advanced = false
 		switch d.kind {
@@ -243,12 +245,14 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs consoleDraftErrors) la
 		children := []layout.FlexChild{
 			layout.Rigid(common.SectionTitle(e.Th, "Connection", nil)),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return d.kinds.Layout(gtx, e.Th, labels, nil, selected)
+				d.kinds.Labels, d.kinds.Counts, d.kinds.Selected = labels, nil, selected
+				return d.kinds.Layout(gtx, e.Th)
 			}),
 			layout.Rigid(layout.Spacer{Height: e.Th.Sp.S4}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				dims := layoutConsoleField(gtx, &d.validation.name, &d.name, errs.Name, func(errText string) layout.Dimensions {
-					return d.name.Layout(gtx, e.Th, "Name", "Router console", "Shown in the fleet.", errText)
+					d.name.Label, d.name.Placeholder, d.name.Help, d.name.Error = "Name", "Router console", "Shown in the fleet.", errText
+					return d.name.Layout(gtx, e.Th)
 				})
 				if d.focusFirst {
 					gtx.Execute(key.FocusCmd{Tag: &d.name.Editor})
@@ -272,12 +276,14 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs consoleDraftErrors) la
 				return consoleFieldPair(gtx, e,
 					func(gtx layout.Context) layout.Dimensions {
 						return layoutConsoleField(gtx, &d.validation.device, &d.device, errs.Device, func(errText string) layout.Dimensions {
-							return d.device.Layout(gtx, e.Th, "Device", "/dev/ttyUSB0", "Use the device path reported by the system.", errText)
+							d.device.Label, d.device.Placeholder, d.device.Help, d.device.Error = "Device", "/dev/ttyUSB0", "Use the device path reported by the system.", errText
+							return d.device.Layout(gtx, e.Th)
 						})
 					},
 					func(gtx layout.Context) layout.Dimensions {
 						return layoutConsoleField(gtx, &d.validation.baud, &d.baud, errs.Baud, func(errText string) layout.Dimensions {
-							return d.baud.Layout(gtx, e.Th, "Baud", "115200", "30 to 4000000.", errText)
+							d.baud.Label, d.baud.Placeholder, d.baud.Help, d.baud.Error = "Baud", "115200", "30 to 4000000.", errText
+							return d.baud.Layout(gtx, e.Th)
 						})
 					},
 				)
@@ -287,12 +293,14 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs consoleDraftErrors) la
 				return consoleFieldPair(gtx, e,
 					func(gtx layout.Context) layout.Dimensions {
 						return layoutConsoleField(gtx, &d.validation.address, &d.address, errs.Address, func(errText string) layout.Dimensions {
-							return d.address.Layout(gtx, e.Th, "Address", "10.0.0.5", "A host name or IP address without a scheme.", errText)
+							d.address.Label, d.address.Placeholder, d.address.Help, d.address.Error = "Address", "10.0.0.5", "A host name or IP address without a scheme.", errText
+							return d.address.Layout(gtx, e.Th)
 						})
 					},
 					func(gtx layout.Context) layout.Dimensions {
 						return layoutConsoleField(gtx, &d.validation.port, &d.port, errs.Port, func(errText string) layout.Dimensions {
-							return d.port.Layout(gtx, e.Th, "Port", defaultPort(d.kind), "1 to 65535.", errText)
+							d.port.Label, d.port.Placeholder, d.port.Help, d.port.Error = "Port", defaultPort(d.kind), "1 to 65535.", errText
+							return d.port.Layout(gtx, e.Th)
 						})
 					},
 				)
@@ -306,12 +314,14 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs consoleDraftErrors) la
 					return consoleFieldPair(gtx, e,
 						func(gtx layout.Context) layout.Dimensions {
 							return layoutConsoleField(gtx, &d.validation.user, &d.user, errs.User, func(errText string) layout.Dimensions {
-								return d.user.Layout(gtx, e.Th, "User", "alice", "Optional account name.", errText)
+								d.user.Label, d.user.Placeholder, d.user.Help, d.user.Error = "User", "alice", "Optional account name.", errText
+								return d.user.Layout(gtx, e.Th)
 							})
 						},
 						func(gtx layout.Context) layout.Dimensions {
 							return layoutConsoleField(gtx, &d.validation.domain, &d.domain, errs.Domain, func(errText string) layout.Dimensions {
-								return d.domain.Layout(gtx, e.Th, "Domain", "WORKGROUP", "Optional Windows domain.", errText)
+								d.domain.Label, d.domain.Placeholder, d.domain.Help, d.domain.Error = "Domain", "WORKGROUP", "Optional Windows domain.", errText
+								return d.domain.Layout(gtx, e.Th)
 							})
 						},
 					)
@@ -330,14 +340,17 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs consoleDraftErrors) la
 					icon = icons.ExpandLess
 				}
 				d.advancedOpen.Small = true
-				return d.advancedOpen.Layout(gtx, e.Th, kit.Quiet, icon, label)
+				d.advancedOpen.Kind, d.advancedOpen.Icon, d.advancedOpen.Label = kit.PlaqueQuiet, icon, label
+				return d.advancedOpen.Layout(gtx, e.Th)
 			}
 			children = append(children,
 				layout.Rigid(layout.Spacer{Height: e.Th.Sp.S5}.Layout),
 				layout.Rigid(common.SectionTitle(e.Th, "Advanced", advancedAction)),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return d.advancedDisclosure.Layout(gtx, e.Th, d.advanced, func(gtx layout.Context) layout.Dimensions {
-						return d.full.Layout(gtx, e.Th, "Open fullscreen")
+					d.advancedDisclosure.Open = d.advanced
+					return d.advancedDisclosure.Layout(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
+						d.full.Label = "Open fullscreen"
+						return d.full.Layout(gtx, e.Th)
 					})
 				}),
 			)

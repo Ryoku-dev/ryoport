@@ -11,14 +11,15 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
-	"gioui.org/widget"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 type itemKind uint8
@@ -46,8 +47,8 @@ type activityItem struct {
 
 // View is the full Activity page.
 type View struct {
-	list         kit.List
-	wideList     kit.List
+	list         appkit.List
+	wideList     appkit.List
 	picker       kit.Picker
 	filter       model.ID
 	filterIDs    []model.ID
@@ -59,8 +60,8 @@ type View struct {
 	spans        []timelineSpan
 	jobs         []model.Job
 	alerts       []model.Alert
-	jobButtons   map[string]*kit.Button
-	fixButtons   map[string]*kit.Button
+	jobButtons   map[string]*kit.Plaque
+	fixButtons   map[string]*kit.Plaque
 	dataRev      uint64
 	dataFilter   model.ID
 	dataDay      int
@@ -70,8 +71,8 @@ type View struct {
 
 func New() *View {
 	view := &View{
-		jobButtons: make(map[string]*kit.Button),
-		fixButtons: make(map[string]*kit.Button),
+		jobButtons: make(map[string]*kit.Plaque),
+		fixButtons: make(map[string]*kit.Plaque),
 	}
 	view.list.Axis = layout.Vertical
 	view.wideList.Axis = layout.Vertical
@@ -79,7 +80,6 @@ func New() *View {
 }
 
 func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
-	paint.FillShape(gtx.Ops, e.Th.R.Stone2, clip.Rect{Max: gtx.Constraints.Max}.Op())
 	if !v.filtersBuilt || v.filterRev != e.Snap.Rev {
 		v.filterIDs, v.filterLabels, _ = activityFilters(e.Snap, v.filter)
 		v.filterRev = e.Snap.Rev
@@ -123,7 +123,9 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 				group := v.groups[item.index>>16]
 				return v.layoutEvent(gtx, e, group.Events[item.index&0xffff])
 			case itemEmpty:
-				return layout.Inset{Top: 21}.Layout(gtx, kit.Empty(e.Th, icons.History, "No activity yet", "Work on a machine or connect to a server and its history will appear here."))
+				return layout.Inset{Top: 21}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return kit.Empty{Icon: icons.History, Title: "No activity yet", Body: "Work on a machine or connect to a server and its history will appear here."}.Layout(gtx, e.Th)
+				})
 			default:
 				return layout.Dimensions{}
 			}
@@ -211,7 +213,7 @@ func (v *View) handleActions(gtx layout.Context, e *env.Env) {
 			continue
 		}
 		if v.fixButton(alert.ID).Clicked(gtx) {
-			applyFix(e, alert)
+			common.ApplyFix(e, alert)
 		}
 	}
 }
@@ -264,7 +266,7 @@ func (v *View) layoutExpanded(gtx layout.Context, e *env.Env, labels []string, s
 					case itemWideHistory:
 						return v.layoutWideHistory(gtx, e)
 					default:
-						return kit.Empty(e.Th, icons.History, "No activity yet", "Work on a machine or connect to a server and its history will appear here.")(gtx)
+						return kit.Empty{Icon: icons.History, Title: "No activity yet", Body: "Work on a machine or connect to a server and its history will appear here."}.Layout(gtx, e.Th)
 					}
 				})
 			}),
@@ -274,7 +276,7 @@ func (v *View) layoutExpanded(gtx layout.Context, e *env.Env, labels []string, s
 
 func (v *View) layoutWideJobs(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return activityWideSection(gtx, e, "In progress", func(gtx layout.Context) layout.Dimensions {
-		return kit.Columns(gtx, 520, 13, len(v.jobs), func(gtx layout.Context, index int) layout.Dimensions {
+		return appkit.Columns(gtx, 520, 13, len(v.jobs), func(gtx layout.Context, index int) layout.Dimensions {
 			return v.layoutJob(gtx, e, v.jobs[index])
 		})
 	})
@@ -312,7 +314,7 @@ func (v *View) layoutWideStatus(gtx layout.Context, e *env.Env) layout.Dimension
 
 func (v *View) layoutTimelinePanel(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return activityPanel(gtx, e, "Last hour", func(gtx layout.Context) layout.Dimensions {
-		return kit.Slab(gtx, e.Th.R.Stone1, e.Th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
+		return appkit.Card(gtx, e.Th, e.Th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
 			return layout.UniformInset(16).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return activityColumn(gtx, len(v.spans)+1, 0, func(gtx layout.Context, index int) layout.Dimensions {
 					if index == 0 {
@@ -337,7 +339,7 @@ func (v *View) layoutAlertPanel(gtx layout.Context, e *env.Env) layout.Dimension
 
 func (v *View) layoutWideHistory(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return activityWideSection(gtx, e, "History", func(gtx layout.Context) layout.Dimensions {
-		return kit.Slab(gtx, e.Th.R.Stone1, e.Th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
+		return appkit.Card(gtx, e.Th, e.Th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Left: 16, Right: 16, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				count := 0
 				if v.historyStart >= 0 {
@@ -417,7 +419,7 @@ func activityColumn(gtx layout.Context, count int, gap unit.Dp, cell func(layout
 func (v *View) layoutJob(gtx layout.Context, e *env.Env, job model.Job) layout.Dimensions {
 	button := v.jobButton(job.ID)
 	return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return kit.Slab(gtx, e.Th.R.Stone1, e.Th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
+		return appkit.Card(gtx, e.Th, e.Th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
 			return layout.UniformInset(16).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -428,7 +430,8 @@ func (v *View) layoutJob(gtx layout.Context, e *env.Env, job model.Job) layout.D
 									return layout.Dimensions{}
 								}
 								button.Small = true
-								return button.Layout(gtx, e.Th, kit.Quiet, icons.Cancel, "Cancel")
+								button.Kind, button.Icon, button.Label = kit.PlaqueQuiet, icons.Cancel, "Cancel"
+								return button.Layout(gtx, e.Th)
 							}),
 						)
 					}),
@@ -436,7 +439,7 @@ func (v *View) layoutJob(gtx layout.Context, e *env.Env, job model.Job) layout.D
 						return layout.Inset{Top: 4, Bottom: 8}.Layout(gtx, kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg2, jobDetails(job, e.Now)))
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return kit.BladeProgress(gtx, e.Th, job.Progress, job.State == model.JobRunning)
+						return kit.BladeProgress{Fraction: job.Progress, Active: job.State == model.JobRunning}.Layout(gtx, e.Th)
 					}),
 				)
 			})
@@ -467,12 +470,13 @@ func (v *View) layoutAlert(gtx layout.Context, e *env.Env, alert model.Alert) la
 		tone = model.ToneBad
 	}
 	button := v.fixButton(alert.ID)
-	label, icon, hasAction := fixAction(alert.Fix)
+	label, icon := common.FixAction(alert.Fix)
+	hasAction := label != ""
 	return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return kit.Slab(gtx, e.Th.R.Stone1, e.Th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
+		return appkit.Card(gtx, e.Th, e.Th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 13, Bottom: 13, Left: 16, Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(13)}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return kit.Flake(gtx, e.Th, tone, 1, 12) }),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return kit.Flake(gtx, e.Th, appkit.Tone(tone), 1, 12) }),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 							layout.Rigid(kit.Text(e.Th, e.Th.T.Row, e.Th.R.Fg, alert.Title)),
@@ -488,7 +492,8 @@ func (v *View) layoutAlert(gtx layout.Context, e *env.Env, alert model.Alert) la
 							return layout.Dimensions{}
 						}
 						button.Small = true
-						return button.Layout(gtx, e.Th, kit.Gold, icon, label)
+						button.Kind, button.Icon, button.Label = kit.PlaqueGold, icon, label
+						return button.Layout(gtx, e.Th)
 					}),
 				)
 			})
@@ -517,7 +522,7 @@ func (v *View) layoutEvent(gtx layout.Context, e *env.Env, event model.Event) la
 			layout.Stacked(func(gtx layout.Context) layout.Dimensions {
 				return layout.Inset{Top: 10, Bottom: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(13)}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return kit.Flake(gtx, e.Th, tone, 1, 10) }),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return kit.Flake(gtx, e.Th, appkit.Tone(tone), 1, 10) }),
 						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 							return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 								layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg, event.Text)),
@@ -537,19 +542,19 @@ func (v *View) layoutEvent(gtx layout.Context, e *env.Env, event model.Event) la
 	})
 }
 
-func (v *View) jobButton(id string) *kit.Button {
+func (v *View) jobButton(id string) *kit.Plaque {
 	button := v.jobButtons[id]
 	if button == nil {
-		button = new(kit.Button)
+		button = new(kit.Plaque)
 		v.jobButtons[id] = button
 	}
 	return button
 }
 
-func (v *View) fixButton(id string) *kit.Button {
+func (v *View) fixButton(id string) *kit.Plaque {
 	button := v.fixButtons[id]
 	if button == nil {
-		button = new(kit.Button)
+		button = new(kit.Plaque)
 		v.fixButtons[id] = button
 	}
 	return button
@@ -618,41 +623,6 @@ func eventTone(level model.EventLevel) model.Tone {
 		return model.ToneBad
 	default:
 		return model.ToneIdle
-	}
-}
-
-func fixAction(fix model.Fix) (string, *widget.Icon, bool) {
-	switch fix {
-	case model.FixSavePassword:
-		return "Enter password", icons.Key, true
-	case model.FixDeployKey:
-		return "Deploy a key", icons.VpnKey, true
-	case model.FixInstallEngine:
-		return "Install the engine", icons.InstallDesktop, true
-	case model.FixEnableKVM:
-		return "Review engine", icons.DeveloperBoard, true
-	case model.FixOpenHubGPU:
-		return "Open GPU settings", icons.Hub, true
-	case model.FixOpenSettings:
-		return "Open settings", icons.Settings, true
-	default:
-		return "", nil, false
-	}
-}
-
-func applyFix(e *env.Env, alert model.Alert) {
-	switch alert.Fix {
-	case model.FixSavePassword:
-		e.Nav.Select(alert.Target)
-	case model.FixDeployKey:
-		e.Nav.Select(alert.Target)
-		e.Nav.SetTab(model.KindServer, "Access")
-	case model.FixInstallEngine:
-		e.Ops.InstallEngine()
-	case model.FixOpenHubGPU:
-		e.Ops.OpenHubGPU()
-	case model.FixEnableKVM, model.FixOpenSettings:
-		e.Nav.Go(store.PageSettings)
 	}
 }
 

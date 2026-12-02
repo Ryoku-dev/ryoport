@@ -57,6 +57,8 @@ func KindIcon(k model.Kind) *widget.Icon {
 		return icons.SettingsEthernet
 	case model.KindServer:
 		return icons.Dns
+	case model.KindContainer:
+		return icons.DeployedCode
 	default:
 		return nil
 	}

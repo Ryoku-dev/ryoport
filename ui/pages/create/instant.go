@@ -6,13 +6,14 @@ import (
 
 	"gioui.org/layout"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/build"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/vm"
 	"github.com/ryoku-dev/ryoport/internal/xdg"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -26,8 +27,8 @@ type Instant struct {
 	tools          map[string]*kit.Toggle
 	disposable     kit.Toggle
 	sealed         kit.Toggle
-	make           kit.Button
-	cancel         kit.Button
+	make           kit.Plaque
+	cancel         kit.Plaque
 	imageOS        string
 	initialized    bool
 	focusFirst     bool
@@ -66,7 +67,7 @@ func (p *Instant) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		})
 	}
 	body := func(gtx layout.Context) layout.Dimensions {
-		return common.DraftColumns(gtx, e.Th, p.body(e), p.aside(e))
+		return kit.DraftColumns(gtx, e.Th, p.body(e), p.aside(e))
 	}
 	return p.pane.Layout(gtx, e, header, nil, 0, body)
 }
@@ -91,7 +92,7 @@ func (p *Instant) body(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		p.nameValidation.update(gtx, &p.name)
 		if len(e.Snap.Catalog.Cloud) == 0 {
-			return kit.Empty(e.Th, icons.Cloud, "No cloud images are available", "Refresh the catalogue, then try again.")(gtx)
+			return kit.Empty{Icon: icons.Cloud, Title: "No cloud images are available", Body: "Refresh the catalogue, then try again."}.Layout(gtx, e.Th)
 		}
 		images := make([]string, len(e.Snap.Catalog.Cloud))
 		selected := 0
@@ -121,10 +122,11 @@ func (p *Instant) body(e *env.Env) layout.Widget {
 			nameErr = nameError(p.name.Text())
 		}
 		nameField := func(gtx layout.Context) layout.Dimensions {
-			return p.name.Layout(gtx, e.Th, "Name", "ubuntu-instant", "Used for the machine and its files.", nameErr)
+			p.name.Label, p.name.Placeholder, p.name.Help, p.name.Error = "Name", "ubuntu-instant", "Used for the machine and its files.", nameErr
+			return p.name.Layout(gtx, e.Th)
 		}
 		toolGrid := func(gtx layout.Context) layout.Dimensions {
-			return kit.Columns(gtx, 180, e.Th.Sp.S2, len(e.Snap.Catalog.ToolSets), func(gtx layout.Context, index int) layout.Dimensions {
+			return appkit.Columns(gtx, 180, e.Th.Sp.S2, len(e.Snap.Catalog.ToolSets), func(gtx layout.Context, index int) layout.Dimensions {
 				tool := e.Snap.Catalog.ToolSets[index]
 				toggle := p.tools[tool.ID]
 				if toggle == nil {
@@ -135,19 +137,23 @@ func (p *Instant) body(e *env.Env) layout.Widget {
 				if tool.Heavy {
 					label += " (large)"
 				}
-				return toggle.Layout(gtx, e.Th, label)
+				toggle.Label = label
+				return toggle.Layout(gtx, e.Th)
 			})
 		}
 		packageField := func(gtx layout.Context) layout.Dimensions {
-			return p.packages.Layout(gtx, e.Th, "Extra packages", "ripgrep fd", "Separate package names with spaces.", "")
+			p.packages.Label, p.packages.Placeholder, p.packages.Help, p.packages.Error = "Extra packages", "ripgrep fd", "Separate package names with spaces.", ""
+			return p.packages.Layout(gtx, e.Th)
 		}
 		choices := func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return p.disposable.Layout(gtx, e.Th, "Disposable")
+					p.disposable.Label = "Disposable"
+					return p.disposable.Layout(gtx, e.Th)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return p.sealed.Layout(gtx, e.Th, "Sealed")
+					p.sealed.Label = "Sealed"
+					return p.sealed.Layout(gtx, e.Th)
 				}),
 			)
 		}
@@ -189,10 +195,12 @@ func (p *Instant) actions(gtx layout.Context, e *env.Env, submitted bool) layout
 			if p.imageOS == "" {
 				gtx = gtx.Disabled()
 			}
-			return p.make.Layout(gtx, e.Th, kit.Gold, icons.PlayArrow, "Make it")
+			p.make.Kind, p.make.Icon, p.make.Label = kit.PlaqueGold, icons.PlayArrow, "Make it"
+			return p.make.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return p.cancel.Layout(gtx, e.Th, kit.Quiet, icons.Close, "Cancel")
+			p.cancel.Kind, p.cancel.Icon, p.cancel.Label = kit.PlaqueQuiet, icons.Close, "Cancel"
+			return p.cancel.Layout(gtx, e.Th)
 		}),
 	)
 }
@@ -214,21 +222,21 @@ func (p *Instant) aside(e *env.Env) layout.Widget {
 		}
 		defaults := e.Snap.Settings.Defaults
 		rows := []layout.Widget{
-			common.AsideFact(e.Th, "Image", imageName),
-			common.AsideFact(e.Th, "Size", machineSize(defaults.Cores, defaults.RAMGB, defaults.DiskGB)),
-			common.AsideFact(e.Th, "SSH user", "ryoku"),
-			common.AsideFact(e.Th, "SSH key", xdg.BurnKey()),
-			common.AsideFact(e.Th, "Tools", tools),
-			common.AsideFact(e.Th, "Extra packages", packages),
-			common.AsideFact(e.Th, "Folder", machineFolder(p.name.Text())),
+			kit.AsideFact(e.Th, "Image", imageName),
+			kit.AsideFact(e.Th, "Size", machineSize(defaults.Cores, defaults.RAMGB, defaults.DiskGB)),
+			kit.AsideFact(e.Th, "SSH user", "ryoku"),
+			kit.AsideFact(e.Th, "SSH key", xdg.BurnKey()),
+			kit.AsideFact(e.Th, "Tools", tools),
+			kit.AsideFact(e.Th, "Extra packages", packages),
+			kit.AsideFact(e.Th, "Folder", machineFolder(p.name.Text())),
 		}
 		if p.disposable.Value {
-			rows = append(rows, common.AsideNote(e.Th, "Disposable deletes the machine when it stops."))
+			rows = append(rows, kit.AsideNote(e.Th, "Disposable deletes the machine when it stops."))
 		}
 		if p.sealed.Value {
-			rows = append(rows, common.AsideNote(e.Th, "Sealed lets you roll the machine back to its saved snapshot."))
+			rows = append(rows, kit.AsideNote(e.Th, "Sealed lets you roll the machine back to its saved snapshot."))
 		}
-		return common.Aside(gtx, e.Th, "What you will get", rows...)
+		return kit.Aside(gtx, e.Th, "What you will get", rows...)
 	}
 }
 

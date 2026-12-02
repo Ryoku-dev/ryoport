@@ -4,27 +4,27 @@ import (
 	"strings"
 
 	"gioui.org/layout"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/internal/vm"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 type usbControl struct {
 	toggle kit.Toggle
-	button kit.Button
+	button kit.Plaque
 	last   bool
 	init   bool
 }
 
 type sharingState struct {
 	usb                      map[string]*usbControl
-	remove                   []kit.Button
+	remove                   []kit.Plaque
 	forward                  kit.TextField
-	add, overviewAdd, folder kit.Button
+	add, overviewAdd, folder kit.Plaque
 	err                      string
 	addOpen                  bool
 }
@@ -59,7 +59,7 @@ func (s *sharingState) ensureForwards(n int) {
 	if len(s.remove) == n {
 		return
 	}
-	s.remove = make([]kit.Button, n)
+	s.remove = make([]kit.Plaque, n)
 	for i := range n {
 		s.remove[i].Small = true
 	}
@@ -134,7 +134,8 @@ func (v *View) layoutSharing(gtx layout.Context, e *env.Env, resource model.Reso
 				if machine.Dir == "" {
 					gtx = gtx.Disabled()
 				}
-				return v.sharing.folder.Layout(gtx, e.Th, kit.Line, icons.FolderOpen, "Open")
+				v.sharing.folder.Kind, v.sharing.folder.Icon, v.sharing.folder.Label = kit.PlaqueLine, icons.FolderOpen, "Open"
+				return v.sharing.folder.Layout(gtx, e.Th)
 			})(gtx)
 		}),
 	)
@@ -170,7 +171,8 @@ func (v *View) layoutOverviewSharing(gtx layout.Context, e *env.Env, resource mo
 		if !editable {
 			gtx = gtx.Disabled()
 		}
-		return v.sharing.overviewAdd.Layout(gtx, e.Th, kit.Line, icons.Add, "Add")
+		v.sharing.overviewAdd.Kind, v.sharing.overviewAdd.Icon, v.sharing.overviewAdd.Label = kit.PlaqueLine, icons.Add, "Add"
+		return v.sharing.overviewAdd.Layout(gtx, e.Th)
 	}
 	children := []layout.FlexChild{
 		layout.Rigid(common.SectionTitle(e.Th, "USB", nil)),
@@ -221,9 +223,9 @@ func (v *View) overviewUSBRow(gtx layout.Context, e *env.Env, name string, devic
 	if editable && control.button.Clicked(gtx) {
 		e.Ops.SetUSB(name, device.ID, !device.Assigned)
 	}
-	kind, icon, label := kit.Line, icons.Add, "Attach"
+	kind, icon, label := kit.PlaqueLine, icons.Add, "Attach"
 	if device.Assigned {
-		kind, icon, label = kit.Gold, icons.Check, "Attached"
+		kind, icon, label = kit.PlaqueGold, icons.Check, "Attached"
 	}
 	detail := "Available on this computer"
 	if device.Assigned {
@@ -233,7 +235,8 @@ func (v *View) overviewUSBRow(gtx layout.Context, e *env.Env, name string, devic
 		if !editable {
 			gtx = gtx.Disabled()
 		}
-		return control.button.Layout(gtx, e.Th, kind, icon, label)
+		control.button.Kind, control.button.Icon, control.button.Label = kind, icon, label
+		return control.button.Layout(gtx, e.Th)
 	})(gtx)
 }
 
@@ -244,7 +247,8 @@ func (v *View) usbRow(gtx layout.Context, e *env.Env, name string, device vm.USB
 		if !editable {
 			gtx = gtx.Disabled()
 		}
-		return control.toggle.Layout(gtx, e.Th, "Attached")
+		control.toggle.Label = "Attached"
+		return control.toggle.Layout(gtx, e.Th)
 	})(gtx)
 	if editable && control.toggle.Value != before {
 		e.Ops.SetUSB(name, device.ID, control.toggle.Value)
@@ -252,12 +256,13 @@ func (v *View) usbRow(gtx layout.Context, e *env.Env, name string, device vm.USB
 	return dims
 }
 
-func forwardRow(gtx layout.Context, e *env.Env, forward vm.PortForward, remove *kit.Button, editable bool) layout.Dimensions {
+func forwardRow(gtx layout.Context, e *env.Env, forward vm.PortForward, remove *kit.Plaque, editable bool) layout.Dimensions {
 	return hardwareRow(e, forward.Host+" to "+forward.Guest, "TCP port forward", func(gtx layout.Context) layout.Dimensions {
 		if !editable {
 			gtx = gtx.Disabled()
 		}
-		return remove.Layout(gtx, e.Th, kit.Line, icons.Close, "Remove")
+		remove.Kind, remove.Icon, remove.Label = kit.PlaqueLine, icons.Close, "Remove"
+		return remove.Layout(gtx, e.Th)
 	})(gtx)
 }
 
@@ -268,20 +273,23 @@ func (v *View) forwardEditor(gtx layout.Context, e *env.Env, editable bool) layo
 	field := func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(420))
 		v.sharing.forward.Mono = true
-		return v.sharing.forward.Layout(gtx, e.Th, "Add a port forward", "2222:22", "Host port first, guest port second.", v.sharing.err)
+		v.sharing.forward.Label, v.sharing.forward.Placeholder, v.sharing.forward.Help, v.sharing.forward.Error = "Add a port forward", "2222:22", "Host port first, guest port second.", v.sharing.err
+		return v.sharing.forward.Layout(gtx, e.Th)
 	}
 	if gtx.Constraints.Max.X < gtx.Dp(520) {
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(8)}.Layout(gtx,
 			layout.Rigid(field),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return v.sharing.add.Layout(gtx, e.Th, kit.Gold, icons.Add, "Add")
+				v.sharing.add.Kind, v.sharing.add.Icon, v.sharing.add.Label = kit.PlaqueGold, icons.Add, "Add"
+				return v.sharing.add.Layout(gtx, e.Th)
 			}),
 		)
 	}
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.End, Gap: gtx.Dp(13)}.Layout(gtx,
 		layout.Flexed(1, field),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.sharing.add.Layout(gtx, e.Th, kit.Gold, icons.Add, "Add")
+			v.sharing.add.Kind, v.sharing.add.Icon, v.sharing.add.Label = kit.PlaqueGold, icons.Add, "Add"
+			return v.sharing.add.Layout(gtx, e.Th)
 		}),
 	)
 }

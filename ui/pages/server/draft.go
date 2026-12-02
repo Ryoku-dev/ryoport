@@ -9,11 +9,11 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/remote"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -34,7 +34,7 @@ type Draft struct {
 	authSelected int
 
 	advanced           bool
-	advancedOpen       kit.Button
+	advancedOpen       kit.Plaque
 	advancedDisclosure kit.Disclosure
 	identity           kit.TextField
 	proxy              kit.TextField
@@ -51,8 +51,8 @@ type Draft struct {
 		port  fieldValidation
 	}
 
-	save   kit.Button
-	cancel kit.Button
+	save   kit.Plaque
+	cancel kit.Plaque
 }
 
 type validationInput struct {
@@ -176,19 +176,19 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	aside := func(gtx layout.Context) layout.Dimensions {
 		rows := []layout.Widget{
-			common.AsidePreview(e.Th, serverDraftPreview(d.hostInput())),
-			common.AsideNote(e.Th, "Ryoport writes this stanza to ~/.ssh/config.d/ryoport. ~/.ssh/config includes it through Include config.d/*."),
+			kit.AsidePreview(e.Th, serverDraftPreview(d.hostInput())),
+			kit.AsideNote(e.Th, "Ryoport writes this stanza to ~/.ssh/config.d/ryoport. ~/.ssh/config includes it through Include config.d/*."),
 		}
 		if d.authSelected == 1 {
-			rows = append(rows, common.AsideNote(e.Th, "The password stays in the system keyring and is never written to this file."))
+			rows = append(rows, kit.AsideNote(e.Th, "The password stays in the system keyring and is never written to this file."))
 		}
 		if editing {
-			rows = append(rows, common.AsideNote(e.Th, "Saving replaces the current stanza."))
+			rows = append(rows, kit.AsideNote(e.Th, "Saving replaces the current stanza."))
 		}
-		return common.Aside(gtx, e.Th, "Saved to your SSH config", rows...)
+		return kit.Aside(gtx, e.Th, "Saved to your SSH config", rows...)
 	}
 	body := func(gtx layout.Context) layout.Dimensions {
-		return common.DraftColumns(gtx, e.Th, form, aside)
+		return kit.DraftColumns(gtx, e.Th, form, aside)
 	}
 	return d.pane.Layout(gtx, e, header, nil, 0, body)
 }
@@ -270,10 +270,12 @@ func (d *Draft) layoutActions(gtx layout.Context, e *env.Env, errors validationE
 			if errors.Any() {
 				saveGTX = gtx.Disabled()
 			}
-			return d.save.Layout(saveGTX, e.Th, kit.Gold, icons.Save, "Save")
+			d.save.Kind, d.save.Icon, d.save.Label = kit.PlaqueGold, icons.Save, "Save"
+			return d.save.Layout(saveGTX, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return d.cancel.Layout(gtx, e.Th, kit.Line, icons.Close, "Cancel")
+			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueLine, icons.Close, "Cancel"
+			return d.cancel.Layout(gtx, e.Th)
 		}),
 	)
 }
@@ -290,13 +292,15 @@ func (d *Draft) layoutForm(gtx layout.Context, e *env.Env, errors validationErro
 			icon = icons.ExpandLess
 		}
 		d.advancedOpen.Small = true
-		return d.advancedOpen.Layout(gtx, e.Th, kit.Quiet, icon, label)
+		d.advancedOpen.Kind, d.advancedOpen.Icon, d.advancedOpen.Label = kit.PlaqueQuiet, icon, label
+		return d.advancedOpen.Layout(gtx, e.Th)
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(common.SectionTitle(e.Th, "Connection", nil)),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			dims := layoutValidatedField(gtx, &d.validation.alias, &d.alias, errors.Alias, func(errText string) layout.Dimensions {
-				return d.alias.Layout(gtx, e.Th, "Alias", "ally", "The short name used by SSH and Ryoport.", errText)
+				d.alias.Label, d.alias.Placeholder, d.alias.Help, d.alias.Error = "Alias", "ally", "The short name used by SSH and Ryoport.", errText
+				return d.alias.Layout(gtx, e.Th)
 			})
 			if d.focusFirst {
 				gtx.Execute(key.FocusCmd{Tag: &d.alias.Editor})
@@ -307,19 +311,22 @@ func (d *Draft) layoutForm(gtx layout.Context, e *env.Env, errors validationErro
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layoutValidatedField(gtx, &d.validation.host, &d.host, errors.Host, func(errText string) layout.Dimensions {
-				return d.host.Layout(gtx, e.Th, "Host", "192.168.1.10 or server.example.com", "A host name or address.", errText)
+				d.host.Label, d.host.Placeholder, d.host.Help, d.host.Error = "Host", "192.168.1.10 or server.example.com", "A host name or address.", errText
+				return d.host.Layout(gtx, e.Th)
 			})
 		}),
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return draftFieldPair(gtx, e,
 				func(gtx layout.Context) layout.Dimensions {
-					return d.user.Layout(gtx, e.Th, "User", "root", "Leave empty to use your local user.", "")
+					d.user.Label, d.user.Placeholder, d.user.Help, d.user.Error = "User", "root", "Leave empty to use your local user.", ""
+					return d.user.Layout(gtx, e.Th)
 				},
 				func(gtx layout.Context) layout.Dimensions {
 					d.port.Mono = true
 					return layoutValidatedField(gtx, &d.validation.port, &d.port, errors.Port, func(errText string) layout.Dimensions {
-						return d.port.Layout(gtx, e.Th, "Port", "22", "SSH usually listens on port 22.", errText)
+						d.port.Label, d.port.Placeholder, d.port.Help, d.port.Error = "Port", "22", "SSH usually listens on port 22.", errText
+						return d.port.Layout(gtx, e.Th)
 					})
 				},
 			)
@@ -327,8 +334,9 @@ func (d *Draft) layoutForm(gtx layout.Context, e *env.Env, errors validationErro
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S5}.Layout),
 		layout.Rigid(common.SectionTitle(e.Th, "Authentication", nil)),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			dims := d.auth.Layout(gtx, e.Th, []string{"Key", "Password"}, nil, d.authSelected)
-			if selected, changed := d.auth.Changed(gtx); changed {
+			d.auth.Labels, d.auth.Counts, d.auth.Selected = []string{"Key", "Password"}, nil, d.authSelected
+			dims := d.auth.Layout(gtx, e.Th)
+			if selected, changed := d.auth.Changed(); changed {
 				d.authSelected = selected
 			}
 			return dims
@@ -336,7 +344,8 @@ func (d *Draft) layoutForm(gtx layout.Context, e *env.Env, errors validationErro
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S5}.Layout),
 		layout.Rigid(common.SectionTitle(e.Th, "Advanced", advancedAction)),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return d.advancedDisclosure.Layout(gtx, e.Th, d.advanced, func(gtx layout.Context) layout.Dimensions {
+			d.advancedDisclosure.Open = d.advanced
+			return d.advancedDisclosure.Layout(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
 				return d.layoutAdvanced(gtx, e)
 			})
 		}),
@@ -349,11 +358,13 @@ func (d *Draft) layoutAdvanced(gtx layout.Context, e *env.Env) layout.Dimensions
 			return draftFieldPair(gtx, e,
 				func(gtx layout.Context) layout.Dimensions {
 					d.identity.Mono = true
-					return d.identity.Layout(gtx, e.Th, "Identity file", "~/.ssh/id_ed25519", "The private key SSH should use.", "")
+					d.identity.Label, d.identity.Placeholder, d.identity.Help, d.identity.Error = "Identity file", "~/.ssh/id_ed25519", "The private key SSH should use.", ""
+					return d.identity.Layout(gtx, e.Th)
 				},
 				func(gtx layout.Context) layout.Dimensions {
 					d.proxy.Mono = true
-					return d.proxy.Layout(gtx, e.Th, "Proxy jump", "bastion", "An SSH alias used to reach this server.", "")
+					d.proxy.Label, d.proxy.Placeholder, d.proxy.Help, d.proxy.Error = "Proxy jump", "bastion", "An SSH alias used to reach this server.", ""
+					return d.proxy.Layout(gtx, e.Th)
 				},
 			)
 		}),
@@ -361,27 +372,32 @@ func (d *Draft) layoutAdvanced(gtx layout.Context, e *env.Env) layout.Dimensions
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return draftFieldPair(gtx, e,
 				func(gtx layout.Context) layout.Dimensions {
-					return d.group.Layout(gtx, e.Th, "Group", "Home lab", "Groups keep related servers together.", "")
+					d.group.Label, d.group.Placeholder, d.group.Help, d.group.Error = "Group", "Home lab", "Groups keep related servers together.", ""
+					return d.group.Layout(gtx, e.Th)
 				},
 				func(gtx layout.Context) layout.Dimensions {
-					return d.tags.Layout(gtx, e.Th, "Tags", "gpu, build", "Separate tags with commas.", "")
+					d.tags.Label, d.tags.Placeholder, d.tags.Help, d.tags.Error = "Tags", "gpu, build", "Separate tags with commas.", ""
+					return d.tags.Layout(gtx, e.Th)
 				},
 			)
 		}),
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return d.notes.Layout(gtx, e.Th, "Notes", "What this server is for", "Shown under the server name.", "")
+			d.notes.Label, d.notes.Placeholder, d.notes.Help, d.notes.Error = "Notes", "What this server is for", "Shown under the server name.", ""
+			return d.notes.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return draftFieldPair(gtx, e,
 				func(gtx layout.Context) layout.Dimensions {
 					d.pveURL.Mono = true
-					return d.pveURL.Layout(gtx, e.Th, "Proxmox URL", "https://host:8006", "Leave empty when this is not a Proxmox host.", "")
+					d.pveURL.Label, d.pveURL.Placeholder, d.pveURL.Help, d.pveURL.Error = "Proxmox URL", "https://host:8006", "Leave empty when this is not a Proxmox host.", ""
+					return d.pveURL.Layout(gtx, e.Th)
 				},
 				func(gtx layout.Context) layout.Dimensions {
 					d.pveToken.Secret = true
-					return d.pveToken.Layout(gtx, e.Th, "Proxmox token", "user@realm!token=secret", "An API token used to list and control guests.", "")
+					d.pveToken.Label, d.pveToken.Placeholder, d.pveToken.Help, d.pveToken.Error = "Proxmox token", "user@realm!token=secret", "An API token used to list and control guests.", ""
+					return d.pveToken.Layout(gtx, e.Th)
 				},
 			)
 		}),

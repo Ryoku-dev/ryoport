@@ -14,10 +14,12 @@ const (
 	KindPassthrough Kind = "passthrough"
 	KindServer      Kind = "server"
 	KindConsole     Kind = "console"
+	KindContainer   Kind = "container"
 )
 
 // ID is "<kind>:<key>", for example "machine:ubuntu-24.04" or "server:ally".
-// The key is the machine name, the SSH alias or the console profile id.
+// The key is the machine name, the SSH alias, the console profile id or the
+// container name; a name survives a compose recreate where an id would not.
 type ID string
 
 func NewID(k Kind, key string) ID { return ID(string(k) + ":" + key) }
@@ -132,7 +134,7 @@ type Resource struct {
 	Name    string
 	State   State
 	Detail  string // the row's one line of facts
-	Icon    string // an OS slug for machines ("ubuntu"), otherwise "server", "serial", "telnet", "rdp", "vnc"
+	Icon    string // an OS slug for machines ("ubuntu"), otherwise "server", "serial", "telnet", "rdp", "vnc", "container"
 	Group   string
 	Tags    []string
 	Pinned  bool
@@ -260,6 +262,10 @@ const (
 	FixEnableKVM     Fix = "enable-kvm"
 	FixOpenHubGPU    Fix = "open-hub-gpu"
 	FixOpenSettings  Fix = "open-settings"
+	// FixStartContainers starts the stopped container engine through
+	// ryoku-host; FixJoinDockerGroup adds the user to the docker group.
+	FixStartContainers Fix = "start-containers"
+	FixJoinDockerGroup Fix = "join-docker-group"
 )
 
 type Severity string

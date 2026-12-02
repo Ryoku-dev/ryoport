@@ -7,19 +7,19 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/internal/vm"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 type snapshotState struct {
 	name            kit.TextField
-	take            kit.Button
-	restore, remove []kit.Button
+	take            kit.Plaque
+	restore, remove []kit.Plaque
 	err             string
 }
 
@@ -30,8 +30,8 @@ func (s *snapshotState) reset() {
 
 func (s *snapshotState) ensure(n int) {
 	if len(s.restore) != n {
-		s.restore = make([]kit.Button, n)
-		s.remove = make([]kit.Button, n)
+		s.restore = make([]kit.Plaque, n)
+		s.remove = make([]kit.Plaque, n)
 		for i := range n {
 			s.restore[i].Small = true
 			s.remove[i].Small = true
@@ -84,20 +84,23 @@ func (v *View) layoutSnapshots(gtx layout.Context, e *env.Env, resource model.Re
 		}
 		field := func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(420))
-			return v.snapshots.name.Layout(gtx, e.Th, "Snapshot name", "before-upgrade", "Use a name that says what you can return to.", v.snapshots.err)
+			v.snapshots.name.Label, v.snapshots.name.Placeholder, v.snapshots.name.Help, v.snapshots.name.Error = "Snapshot name", "before-upgrade", "Use a name that says what you can return to.", v.snapshots.err
+			return v.snapshots.name.Layout(gtx, e.Th)
 		}
 		if gtx.Constraints.Max.X < gtx.Dp(520) {
 			return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(8)}.Layout(gtx,
 				layout.Rigid(field),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return v.snapshots.take.Layout(gtx, e.Th, kit.Gold, icons.Backup, "Take a snapshot")
+					v.snapshots.take.Kind, v.snapshots.take.Icon, v.snapshots.take.Label = kit.PlaqueGold, icons.Backup, "Take a snapshot"
+					return v.snapshots.take.Layout(gtx, e.Th)
 				}),
 			)
 		}
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.End, Gap: gtx.Dp(13)}.Layout(gtx,
 			layout.Flexed(1, field),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return v.snapshots.take.Layout(gtx, e.Th, kit.Gold, icons.Backup, "Take a snapshot")
+				v.snapshots.take.Kind, v.snapshots.take.Icon, v.snapshots.take.Label = kit.PlaqueGold, icons.Backup, "Take a snapshot"
+				return v.snapshots.take.Layout(gtx, e.Th)
 			}),
 		)
 	}
@@ -124,7 +127,7 @@ func (v *View) layoutSnapshots(gtx layout.Context, e *env.Env, resource model.Re
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
-func snapshotRow(gtx layout.Context, e *env.Env, name, date string, restore, remove *kit.Button, editable bool) layout.Dimensions {
+func snapshotRow(gtx layout.Context, e *env.Env, name, date string, restore, remove *kit.Plaque, editable bool) layout.Dimensions {
 	dims := layout.Inset{Top: 10, Bottom: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		copy := func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -138,10 +141,12 @@ func snapshotRow(gtx layout.Context, e *env.Env, name, date string, restore, rem
 			}
 			return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(8)}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return restore.Layout(gtx, e.Th, kit.Line, icons.Restore, "Restore")
+					restore.Kind, restore.Icon, restore.Label = kit.PlaqueLine, icons.Restore, "Restore"
+					return restore.Layout(gtx, e.Th)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return remove.Layout(gtx, e.Th, kit.DangerLine, icons.Delete, "Delete")
+					remove.Kind, remove.Icon, remove.Label = kit.PlaqueDangerLine, icons.Delete, "Delete"
+					return remove.Layout(gtx, e.Th)
 				}),
 			)
 		}

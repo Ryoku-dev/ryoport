@@ -3,9 +3,9 @@
 [![Release](https://img.shields.io/github/v/release/ryoku-dev/ryoport)](https://github.com/ryoku-dev/ryoport/releases/latest)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 
-Ryoport is Ryoku's fleet dashboard. It puts local quickemu machines, GPU-passthrough machines, SSH servers, and serial, Telnet, RDP and VNC consoles in one window.
+Ryoport is Ryoku's fleet dashboard. It puts local quickemu machines, GPU-passthrough machines, SSH servers, serial, Telnet, RDP and VNC consoles, and Docker or Podman containers in one window.
 
-It can create and operate machines, open remote sessions, show health and resource history, manage long-running jobs, and record activity. The native Go and Gio app follows the live Ryoku palette and does not need Quickshell.
+It can create and operate machines, open remote sessions, show health and resource history, manage long-running jobs, and record activity. The native Go and Gio app wears the Ryoku style and colours chosen in Ryoku Settings and does not need Quickshell.
 
 ## Install
 

@@ -5,10 +5,10 @@ import (
 
 	"gioui.org/layout"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/version"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 )
 
 var aboutNotes = releaseNoteLines(version.Notes())
@@ -53,9 +53,10 @@ func (v *View) layoutAbout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 21}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return sectionAction(gtx, func(gtx layout.Context) layout.Dimensions {
+				return sectionAction(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
 					v.openRepo.Small = true
-					return v.openRepo.Layout(gtx, e.Th, kit.Line, icons.OpenInNew, "Open the repository")
+					v.openRepo.Kind, v.openRepo.Icon, v.openRepo.Label = kit.PlaqueLine, icons.OpenInNew, "Open the repository"
+					return v.openRepo.Layout(gtx, e.Th)
 				})
 			})
 		}),

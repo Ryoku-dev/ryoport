@@ -103,3 +103,24 @@ func TestLoadDropsUnknownFieldsOnSave(t *testing.T) {
 		t.Fatal("unknown field was retained")
 	}
 }
+
+func TestLoadReadsOldAppearance(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	if err := os.MkdirAll(xdg.ConfigDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := `{"appearance":{"mode":"follow","density":"compact","reduceMotion":true}}`
+	if err := os.WriteFile(xdg.SettingsFile(), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Appearance{Mode: "dark", Density: "compact", ReduceMotion: true}
+	if settings.Appearance != want {
+		t.Fatalf("appearance = %+v, want %+v", settings.Appearance, want)
+	}
+}

@@ -9,9 +9,9 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 )
 
 type TimeLine struct {

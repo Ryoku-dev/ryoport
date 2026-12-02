@@ -7,12 +7,12 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/unit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/console"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -21,17 +21,18 @@ type View struct {
 	pane   common.Pane
 	header common.Header
 
-	open kit.Button
-	edit kit.Button
-	more kit.IconButton
+	open    kit.Plaque
+	openTip kit.Tooltip
+	edit    kit.Plaque
+	more    kit.IconPlaque
 
 	overflow kit.Popover
 	menu     kit.Menu
 
 	showPassword bool
 	password     kit.TextField
-	savePassword kit.Button
-	cancelPass   kit.Button
+	savePassword kit.Plaque
+	cancelPass   kit.Plaque
 }
 
 func New() *View {
@@ -84,7 +85,9 @@ func (v *View) missing(gtx layout.Context, e *env.Env) layout.Dimensions {
 			Proof:   []common.Span{{Text: "This console is no longer in the fleet."}},
 		})
 	}
-	body := kit.Empty(e.Th, icons.SettingsEthernet, "Console unavailable", "Choose another console from the fleet.")
+	body := func(gtx layout.Context) layout.Dimensions {
+		return kit.Empty{Icon: icons.SettingsEthernet, Title: "Console unavailable", Body: "Choose another console from the fleet."}.Layout(gtx, e.Th)
+	}
 	return v.pane.Layout(gtx, e, header, nil, 0, body)
 }
 
@@ -135,21 +138,24 @@ func (v *View) actions(gtx layout.Context, e *env.Env, resource model.Resource, 
 	}
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return kit.Tooltip(gtx, e.Th, blocker, func(gtx layout.Context) layout.Dimensions {
+			return v.openTip.Layout(gtx, e.Th, blocker, func(gtx layout.Context) layout.Dimensions {
 				buttonGTX := gtx
 				if blocker != "" {
 					buttonGTX = gtx.Disabled()
 				}
-				return v.open.Layout(buttonGTX, e.Th, kit.Gold, icons.OpenInNew, "Connect")
+				v.open.Kind, v.open.Icon, v.open.Label = kit.PlaqueGold, icons.OpenInNew, "Connect"
+				return v.open.Layout(buttonGTX, e.Th)
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.edit.Layout(gtx, e.Th, kit.Line, icons.Edit, "Edit")
+			v.edit.Kind, v.edit.Icon, v.edit.Label = kit.PlaqueLine, icons.Edit, "Edit"
+			return v.edit.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return v.overflow.Layout(gtx,
 				func(gtx layout.Context) layout.Dimensions {
-					return v.more.Layout(gtx, e.Th, kit.Line, icons.MoreHoriz, "More actions")
+					v.more.Kind, v.more.Icon, v.more.Description = kit.PlaqueLine, icons.MoreHoriz, "More actions"
+					return v.more.Layout(gtx, e.Th)
 				},
 				func(gtx layout.Context) layout.Dimensions {
 					return v.menu.Layout(gtx, e.Th, items)
@@ -176,7 +182,8 @@ func (v *View) passwordForm(e *env.Env, profile console.Profile) layout.Widget {
 		return layout.Inset{Top: e.Th.Sp.S4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return v.password.Layout(gtx, e.Th, "Password", "Enter the console password", "Stored in the keyring.", "")
+					v.password.Label, v.password.Placeholder, v.password.Help, v.password.Error = "Password", "Enter the console password", "Stored in the keyring.", ""
+					return v.password.Layout(gtx, e.Th)
 				}),
 				layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -186,10 +193,12 @@ func (v *View) passwordForm(e *env.Env, profile console.Profile) layout.Widget {
 							if v.password.Text() == "" {
 								buttonGTX = gtx.Disabled()
 							}
-							return v.savePassword.Layout(buttonGTX, e.Th, kit.Gold, icons.Save, "Save password")
+							v.savePassword.Kind, v.savePassword.Icon, v.savePassword.Label = kit.PlaqueGold, icons.Save, "Save password"
+							return v.savePassword.Layout(buttonGTX, e.Th)
 						}),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return v.cancelPass.Layout(gtx, e.Th, kit.Line, icons.Close, "Cancel")
+							v.cancelPass.Kind, v.cancelPass.Icon, v.cancelPass.Label = kit.PlaqueLine, icons.Close, "Cancel"
+							return v.cancelPass.Layout(gtx, e.Th)
 						}),
 					)
 				}),
@@ -213,7 +222,9 @@ func (v *View) body(gtx layout.Context, e *env.Env, profile console.Profile) lay
 				advice = "Install a compatible client, then refresh the fleet."
 			}
 			return layout.Inset{Top: e.Th.Sp.S5}.Layout(gtx,
-				kit.Empty(e.Th, icons.SettingsEthernet, "No "+consoleKindName(profile.Kind)+" client", advice),
+				func(gtx layout.Context) layout.Dimensions {
+					return kit.Empty{Icon: icons.SettingsEthernet, Title: "No " + consoleKindName(profile.Kind) + " client", Body: advice}.Layout(gtx, e.Th)
+				},
 			)
 		}),
 	)

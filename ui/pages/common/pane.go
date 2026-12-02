@@ -3,13 +3,14 @@ package common
 import (
 	"gioui.org/layout"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/ui/env"
-	"github.com/ryoku-dev/ryoport/ui/kit"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 )
 
 type Pane struct {
 	Tabs kit.Tabs
-	List kit.List
+	List appkit.List
 }
 
 func (p *Pane) Layout(gtx layout.Context, e *env.Env, header layout.Widget, tabs []string, selected int, body layout.Widget) layout.Dimensions {
@@ -21,7 +22,8 @@ func (p *Pane) Layout(gtx layout.Context, e *env.Env, header layout.Widget, tabs
 	if len(tabs) > 0 {
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: th.Sp.S2, Right: th.Sp.S5, Left: th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return p.Tabs.Layout(gtx, th, tabs, selected)
+				p.Tabs.Labels, p.Tabs.Selected = tabs, selected
+				return p.Tabs.Layout(gtx, th)
 			})
 		}))
 	}
@@ -37,5 +39,5 @@ func (p *Pane) Layout(gtx layout.Context, e *env.Env, header layout.Widget, tabs
 }
 
 func (p *Pane) Tab(gtx layout.Context) (int, bool) {
-	return p.Tabs.Changed(gtx)
+	return p.Tabs.Changed()
 }

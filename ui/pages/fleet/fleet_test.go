@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/ryoku-dev/ryoport/internal/model"
-	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/internal/store"
 )
 
 func TestQueryMatches(t *testing.T) {
@@ -46,26 +46,81 @@ func TestFilterResources(t *testing.T) {
 		{ID: "passthrough:gpu", Kind: model.KindPassthrough, Name: "win11-gpu", Detail: "Looking Glass"},
 		{ID: "server:ally", Kind: model.KindServer, Name: "ally", Detail: "root@host", Tags: []string{"production"}},
 		{ID: "console:router", Kind: model.KindConsole, Name: "router", Detail: "/dev/ttyUSB0"},
+		{ID: "container:shop-web-1", Kind: model.KindContainer, Name: "shop-web-1", Detail: "nginx:1.27", Group: "shop"},
 	}
 	tests := []struct {
-		name   string
-		filter env.Filter
-		query  string
-		want   []model.ID
+		name  string
+		page  store.Page
+		show  serverShow
+		query string
+		want  []model.ID
 	}{
-		{name: "all", filter: env.FilterAll, want: []model.ID{"machine:ubuntu", "passthrough:gpu", "server:ally", "console:router"}},
-		{name: "machines include passthrough", filter: env.FilterMachines, want: []model.ID{"machine:ubuntu", "passthrough:gpu"}},
-		{name: "server facts query", filter: env.FilterServers, query: "ROOT@H", want: []model.ID{"server:ally"}},
-		{name: "console query", filter: env.FilterConsoles, query: "ttyusb", want: []model.ID{"console:router"}},
-		{name: "query before kind does not leak", filter: env.FilterMachines, query: "production", want: nil},
+		{name: "machines include passthrough", page: store.PageMachines, want: []model.ID{"machine:ubuntu", "passthrough:gpu"}},
+		{name: "servers include consoles", page: store.PageServers, want: []model.ID{"server:ally", "console:router"}},
+		{name: "servers narrowed to SSH", page: store.PageServers, show: showSSH, want: []model.ID{"server:ally"}},
+		{name: "servers narrowed to consoles", page: store.PageServers, show: showConsoles, want: []model.ID{"console:router"}},
+		{name: "server facts query", page: store.PageServers, query: "ROOT@H", want: []model.ID{"server:ally"}},
+		{name: "containers by project", page: store.PageContainers, query: "SHOP", want: []model.ID{"container:shop-web-1"}},
+		{name: "query never leaks across sections", page: store.PageMachines, query: "production", want: nil},
+		{name: "Home lists nothing", page: store.PageHome, want: nil},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got := resourceIDs(filterResources(resources, test.filter, test.query))
+			got := resourceIDs(filterResources(resources, test.page, test.show, test.query))
 			if !reflect.DeepEqual(got, test.want) {
 				t.Fatalf("filterResources() = %v, want %v", got, test.want)
 			}
 		})
+	}
+}
+
+func TestGroupByProjectKeepsAStackTogether(t *testing.T) {
+	groups := groupByProject([]model.Resource{
+		{ID: "container:shop-worker", State: model.StateError, Group: "shop"},
+		{ID: "container:shop-db", State: model.StateStopped, Group: "shop"},
+		{ID: "container:shop-web", State: model.StateRunning, Group: "shop"},
+		{ID: "container:redis", State: model.StateRunning},
+		{ID: "container:blog-web", State: model.StateRunning, Group: "blog", Pinned: true},
+	})
+	var titles []string
+	var ids [][]model.ID
+	for _, group := range groups {
+		titles = append(titles, group.Title)
+		ids = append(ids, resourceIDs(group.Resources))
+	}
+	if want := []string{"Needs you", "Pinned", "shop", "Not in a project"}; !reflect.DeepEqual(titles, want) {
+		t.Fatalf("titles = %v, want %v", titles, want)
+	}
+	want := [][]model.ID{{"container:shop-worker"}, {"container:blog-web"}, {"container:shop-web", "container:shop-db"}, {"container:redis"}}
+	if !reflect.DeepEqual(ids, want) {
+		t.Fatalf("groups = %v, want %v", ids, want)
+	}
+}
+
+func TestSectionSentence(t *testing.T) {
+	snapshot := &store.Snapshot{Resources: []model.Resource{
+		{Kind: model.KindMachine, State: model.StateRunning},
+		{Kind: model.KindMachine, State: model.StateRunning},
+		{Kind: model.KindPassthrough, State: model.StateError},
+		{Kind: model.KindServer, State: model.StateOnline},
+		{Kind: model.KindServer, State: model.StateOffline},
+	}}
+	text := func(page store.Page) (string, string) {
+		spans, attention := sectionSentence(page, snapshot)
+		var whole, amber string
+		for i, span := range spans {
+			whole += span.Text
+			if i == attention {
+				amber = span.Text
+			}
+		}
+		return whole, amber
+	}
+	if whole, amber := text(store.PageMachines); whole != "2 running, 1 needs you." || amber != "1 needs you" {
+		t.Fatalf("machines = %q, amber %q", whole, amber)
+	}
+	if whole, amber := text(store.PageServers); whole != "1 answering, 1 offline." || amber != "" {
+		t.Fatalf("servers = %q, amber %q", whole, amber)
 	}
 }
 
@@ -165,18 +220,6 @@ func TestMoveSelection(t *testing.T) {
 				t.Fatalf("moveSelection() = %q, want %q", got, test.want)
 			}
 		})
-	}
-}
-
-func TestFleetCounts(t *testing.T) {
-	resources := []model.Resource{
-		{Kind: model.KindMachine},
-		{Kind: model.KindPassthrough},
-		{Kind: model.KindServer},
-		{Kind: model.KindConsole},
-	}
-	if got, want := fleetCounts(resources), [4]int{4, 2, 1, 1}; got != want {
-		t.Fatalf("fleetCounts() = %v, want %v", got, want)
 	}
 }
 

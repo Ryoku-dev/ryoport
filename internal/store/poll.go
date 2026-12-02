@@ -45,6 +45,9 @@ const (
 	pollWebApps
 	pollPassthrough
 	pollHostStats
+	pollContainerList
+	pollContainerStats
+	pollContainerRows
 )
 
 func interval(source pollSource, focus Focus, selected, battery bool) time.Duration {
@@ -93,19 +96,57 @@ func interval(source pollSource, focus Focus, selected, battery bool) time.Durat
 			value = 30 * time.Second
 		}
 	case pollHostStats:
-		// The board is glanced at, not watched: it refreshes briskly only
-		// while the window has focus, since every refresh is a new frame.
-		boardVisible := focus.Visible && focus.Page == PageFleet && focus.Selected == ""
-		if boardVisible && focus.Focused {
+		// Home is glanced at, not watched: it refreshes briskly only while
+		// the window has focus, since every refresh is a new frame.
+		shown := hostFiguresOnScreen(focus)
+		if shown && focus.Focused {
 			value = 3 * time.Second
-		} else if boardVisible {
+		} else if shown {
 			value = 15 * time.Second
+		}
+	case pollContainerList:
+		// Events keep the list current while the window is visible; this
+		// is only the safety net under them.
+		if focus.Visible && focus.Focused {
+			value = 15 * time.Second
+		} else if focus.Visible {
+			value = 30 * time.Second
+		} else {
+			value = 60 * time.Second
+		}
+	case pollContainerStats:
+		if focus.Visible && selected {
+			value = 2 * time.Second
+		}
+	case pollContainerRows:
+		if focus.Visible && focus.Focused {
+			value = 5 * time.Second
+		} else if focus.Visible {
+			value = 10 * time.Second
 		}
 	}
 	if battery && value > 0 {
 		value *= 2
 	}
 	return value
+}
+
+// hostFiguresOnScreen reports whether Home or the Machines overview shows
+// this computer's figures, which is the only time they are read.
+func hostFiguresOnScreen(focus Focus) bool {
+	return focus.Visible && (focus.Page == PageHome || focus.Page == PageMachines && focus.Selected == "")
+}
+
+// machineRowsOnScreen reports whether Home or the Machines section shows
+// machine rows with their figures.
+func machineRowsOnScreen(focus Focus) bool {
+	return focus.Visible && (focus.Page == PageHome || focus.Page == PageMachines)
+}
+
+// serverRowsOnScreen reports whether Home or the Servers section shows
+// server rows, whose load, uptime and failed units come from the probes.
+func serverRowsOnScreen(focus Focus) bool {
+	return focus.Visible && (focus.Page == PageHome || focus.Page == PageServers)
 }
 
 func (s *Store) startPollers() {
@@ -123,6 +164,9 @@ func (s *Store) startPollers() {
 	go s.refreshServers()
 	go s.refreshConsoles()
 	go s.refreshKeys()
+	go s.containerListLoop()
+	go s.containerEventsLoop()
+	go s.containerStatsLoop()
 }
 
 func (s *Store) cadenceLoop(source pollSource, refresh func()) {
@@ -209,10 +253,14 @@ func (s *Store) Refresh() {
 	go s.refreshReachability()
 	go s.refreshAllProbes()
 	go s.refreshApps()
+	go func() {
+		s.markContainersDirty()
+		s.refreshContainers()
+	}()
 	s.mu.Lock()
 	focus := s.focus
 	s.mu.Unlock()
-	if focus.Page == PageFleet && focus.Selected == "" && focus.Visible {
+	if hostFiguresOnScreen(focus) {
 		go s.refreshHostStats()
 	}
 	if focus.Selected.Kind() == model.KindMachine {
@@ -492,7 +540,7 @@ func (s *Store) machineStatsLoop() {
 				delete(last, selected.Key())
 			}
 		}
-		boardVisible := focus.Visible && focus.Page == PageFleet && selected == ""
+		rowsShown := machineRowsOnScreen(focus)
 		now := s.o.Now()
 		var next time.Duration
 		var due []string
@@ -501,7 +549,7 @@ func (s *Store) machineStatsLoop() {
 				continue
 			}
 			isSelected := selected == model.NewID(model.KindMachine, name)
-			if !isSelected && !boardVisible {
+			if !isSelected && !rowsShown {
 				continue
 			}
 			source := pollSparklines
@@ -567,7 +615,15 @@ func (s *Store) refreshHostStats() {
 	}
 	s.hostCPU = sample.CPU
 	s.hostCPUSeen = true
+	stats.CPUHistory, stats.MemoryHistory = s.hostStats.CPUHistory, s.hostStats.MemoryHistory
 	changed := hostStatsShowDifferently(stats, s.hostStats)
+	// Only Home charts the history, so the Machines overview's disk meter
+	// never grows it and never draws a frame for a point nobody sees.
+	if s.focus.Page == PageHome && stats.CPUValid && stats.MemoryTotal > 0 {
+		stats.CPUHistory = pushHostSample(stats.CPUHistory, stats.CPUFraction, sample.At)
+		stats.MemoryHistory = pushHostSample(stats.MemoryHistory, float64(stats.MemoryUsed)/float64(stats.MemoryTotal), sample.At)
+		changed = true
+	}
 	if changed {
 		stats.SampledAt = sample.At
 		s.hostStats = stats
@@ -577,6 +633,18 @@ func (s *Store) refreshHostStats() {
 	if changed {
 		s.o.Invalidate()
 	}
+}
+
+// pushHostSample appends to a copy of series, so a snapshot already handed
+// to a frame keeps the samples it had.
+func pushHostSample(series *model.Series, value float64, at time.Time) *model.Series {
+	if series == nil {
+		series = model.NewSeries(HostHistorySamples)
+	} else {
+		series = series.Clone()
+	}
+	series.Push(value, at)
+	return series
 }
 
 // hostStatsShowDifferently reports whether two samples would read differently
@@ -680,6 +748,9 @@ func (s *Store) serverProbeLoop() {
 		var due []string
 		for _, alias := range aliases {
 			isSelected := selected == model.NewID(model.KindServer, alias)
+			if !isSelected && !serverRowsOnScreen(focus) {
+				continue
+			}
 			cadence := interval(pollServerProbe, focus, isSelected, battery)
 			if cadence == 0 {
 				continue

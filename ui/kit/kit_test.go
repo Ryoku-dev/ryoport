@@ -2,91 +2,12 @@ package kit
 
 import (
 	"image"
+	"image/color"
+	"image/draw"
 	"math"
+	"strings"
 	"testing"
-
-	"gioui.org/f32"
-	"gioui.org/layout"
-	"gioui.org/op"
 )
-
-func testContext(width, height int) layout.Context {
-	return layout.Context{
-		Ops:         new(op.Ops),
-		Constraints: layout.Exact(image.Pt(width, height)),
-	}
-}
-
-func TestClickAfterLayout(t *testing.T) {
-	gtx := testContext(40, 40)
-	var click Click
-	click.Clickable.Click()
-	click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Dimensions{Size: image.Pt(40, 40)}
-	})
-	if !click.Clicked(gtx) {
-		t.Fatal("click delivered before Layout was not available after Layout")
-	}
-	if click.Clicked(gtx) {
-		t.Fatal("latched click was delivered more than once")
-	}
-}
-
-func TestClickLatchPreservesDoubleClick(t *testing.T) {
-	gtx := testContext(40, 40)
-	click := Click{pending: 1, pendingDouble: 1}
-	event, ok := click.Update(gtx)
-	if !ok || event.NumClicks != 2 {
-		t.Fatalf("latched click = %#v, %v; want a double click", event, ok)
-	}
-}
-
-func TestCutPoints(t *testing.T) {
-	got := cutPoints(image.Rect(10, 20, 110, 70), 5, 10, 15, 20)
-	want := [...]f32.Point{
-		f32.Pt(15, 20),
-		f32.Pt(100, 20),
-		f32.Pt(110, 30),
-		f32.Pt(110, 55),
-		f32.Pt(95, 70),
-		f32.Pt(30, 70),
-		f32.Pt(10, 50),
-		f32.Pt(10, 25),
-	}
-	if got != want {
-		t.Fatalf("cut points = %v, want %v", got, want)
-	}
-}
-
-func TestBladePoints(t *testing.T) {
-	got := bladePoints(image.Rect(0, 0, 100, 6))
-	want := [...]f32.Point{
-		f32.Pt(0, 0),
-		f32.Pt(94, 0),
-		f32.Pt(100, 6),
-		f32.Pt(0, 6),
-	}
-	if got != want {
-		t.Fatalf("blade points = %v, want %v", got, want)
-	}
-}
-
-func TestOctagonPoints(t *testing.T) {
-	points := OctagonPoints(f32.Pt(4, 7), 10)
-	if len(points) != 8 {
-		t.Fatalf("octagon has %d vertices, want 8", len(points))
-	}
-	if points[0].Y != -3 || points[1].Y != -3 {
-		t.Fatalf("top side is at %v and %v, want apothem y -3", points[0].Y, points[1].Y)
-	}
-	if points[2].X != 14 || points[3].X != 14 {
-		t.Fatalf("right side is at %v and %v, want apothem x 14", points[2].X, points[3].X)
-	}
-	wantOffset := 10 * math.Tan(math.Pi/8)
-	if math.Abs(float64(points[1].X-4)-wantOffset) > 0.0001 {
-		t.Fatalf("vertex offset = %v, want %v", points[1].X-4, wantOffset)
-	}
-}
 
 func TestColumnCount(t *testing.T) {
 	tests := []struct {
@@ -107,34 +28,137 @@ func TestColumnCount(t *testing.T) {
 	}
 }
 
-func TestStepperClamp(t *testing.T) {
-	s := Stepper{Value: 12, Min: 2, Max: 9}
-	s.clamp()
-	if s.Value != 9 {
-		t.Fatalf("high value clamped to %d, want 9", s.Value)
+func TestRowOffsetsKeepVariableElements(t *testing.T) {
+	offsets := fillRowOffsets(nil, []int{56, 36, 0, 48}, 4, 56)
+	want := []int{0, 60, 100, 160}
+	if len(offsets) != len(want) {
+		t.Fatalf("offset count = %d, want %d", len(offsets), len(want))
 	}
-	s.Value = -4
-	s.clamp()
-	if s.Value != 2 {
-		t.Fatalf("low value clamped to %d, want 2", s.Value)
-	}
-	s.Min, s.Max, s.Value = 7, 3, 5
-	s.clamp()
-	if s.Max != 7 || s.Value != 7 {
-		t.Fatalf("inverted range clamped to max=%d value=%d, want 7 and 7", s.Max, s.Value)
+	for i := range want {
+		if offsets[i] != want[i] {
+			t.Fatalf("offset %d = %d, want %d", i, offsets[i], want[i])
+		}
 	}
 }
 
-func TestFiltersChanged(t *testing.T) {
-	gtx := testContext(200, 40)
-	var filters Filters
-	filters.ensure(3)
-	filters.buttons[1].Click.Clickable.Click()
-	got, ok := filters.Changed(gtx)
-	if !ok || got != 1 {
-		t.Fatalf("Changed() = %d, %v; want 1, true", got, ok)
+func TestLogoCacheKeyIncludesPathAndPixelSize(t *testing.T) {
+	base := logoCacheKey("/logos/fedora.svg", 32)
+	if base != logoCacheKey("/logos/fedora.svg", 32) {
+		t.Fatal("equal path and pixel size produced different keys")
 	}
-	if _, ok := filters.Changed(gtx); ok {
-		t.Fatal("Changed() reported the same change twice")
+	if base == logoCacheKey("/logos/fedora.svg", 48) {
+		t.Fatal("different pixel sizes produced the same key")
+	}
+	if base == logoCacheKey("/logos/ubuntu.svg", 32) {
+		t.Fatal("different paths produced the same key")
+	}
+}
+
+func TestNormalizeCompactSimpleIconPaths(t *testing.T) {
+	const arch = "M11.39.605C10.376 3.092 9.764 4.72 8.635 7.132c.693.734 1.543 1.589 2.923 2.554-1.484-.61-2.496-1.224-3.252-1.86C6.86 10.842 4.596 15.138 0 23.395c3.612-2.085 6.412-3.37 9.021-3.862a6.61 6.61 0 01-.171-1.547l.003-.115c.058-2.315 1.261-4.095 2.687-3.973 1.426.12 2.534 2.096 2.478 4.409a6.52 6.52 0 01-.146 1.243c2.58.505 5.352 1.787 8.914 3.844-.702-1.293-1.33-2.459-1.929-3.57-.943-.73-1.926-1.682-3.933-2.713 1.38.359 2.367.772 3.137 1.234-6.09-11.334-6.582-12.84-8.67-17.74zM22.898 21.36v-.623h-.234v-.084h.562v.084h-.234v.623h.331v-.707h.142l.167.5.034.107a2.26 2.26 0 01.038-.114l.17-.493H24v.707h-.091v-.593l-.206.593h-.084l-.205-.602v.602h-.091"
+	const ubuntu = "M17.61.455a3.41 3.41 0 0 0-3.41 3.41 3.41 3.41 0 0 0 3.41 3.41 3.41 3.41 0 0 0 3.41-3.41 3.41 3.41 0 0 0-3.41-3.41zM12.92.8C8.923.777 5.137 2.941 3.148 6.451a4.5 4.5 0 0 1 .26-.007 4.92 4.92 0 0 1 2.585.737A8.316 8.316 0 0 1 12.688 3.6 4.944 4.944 0 0 1 13.723.834 11.008 11.008 0 0 0 12.92.8zm9.226 4.994a4.915 4.915 0 0 1-1.918 2.246 8.36 8.36 0 0 1-.273 8.303 4.89 4.89 0 0 1 1.632 2.54 11.156 11.156 0 0 0 .559-13.089zM3.41 7.932A3.41 3.41 0 0 0 0 11.342a3.41 3.41 0 0 0 3.41 3.409 3.41 3.41 0 0 0 3.41-3.41 3.41 3.41 0 0 0-3.41-3.41zm2.027 7.866a4.908 4.908 0 0 1-2.915.358 11.1 11.1 0 0 0 7.991 6.698 11.234 11.234 0 0 0 2.422.249 4.879 4.879 0 0 1-.999-2.85 8.484 8.484 0 0 1-.836-.136 8.304 8.304 0 0 1-5.663-4.32zm11.405.928a3.41 3.41 0 0 0-3.41 3.41 3.41 3.41 0 0 0 3.41 3.41 3.41 3.41 0 0 0 3.41-3.41 3.41 3.41 0 0 0-3.41-3.41z"
+
+	for _, tc := range []struct {
+		name      string
+		path      string
+		fragments []string
+	}{
+		{
+			name: "arch",
+			path: arch,
+			fragments: []string{
+				"M 11.39 .605 C 10.376 3.092",
+				"c .693 .734 1.543 1.589",
+				"a 6.61 6.61 0 0 1 -.171 -1.547",
+				"z M 22.898 21.36 v -.623",
+			},
+		},
+		{
+			name: "ubuntu",
+			path: ubuntu,
+			fragments: []string{
+				"M 17.61 .455 a 3.41 3.41 0 0 0 -3.41",
+				"z M 12.92 .8 C 8.923 .777",
+				"z M 3.41 7.932 A 3.41 3.41",
+				"z m 11.405 .928 a 3.41 3.41",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := normalizePathData(tc.path)
+			for _, fragment := range tc.fragments {
+				if !strings.Contains(got, fragment) {
+					t.Fatalf("normalized path does not contain %q:\n%s", fragment, got)
+				}
+			}
+		})
+	}
+}
+
+func TestColouredArt(t *testing.T) {
+	paint := func(fills ...color.RGBA) *image.RGBA {
+		canvas := image.NewRGBA(image.Rect(0, 0, 10, 10))
+		for i, fill := range fills {
+			draw.Draw(canvas, image.Rect(0, i*10/len(fills), 10, (i+1)*10/len(fills)), image.NewUniform(fill), image.Point{}, draw.Src)
+		}
+		return canvas
+	}
+	bone := color.RGBA{230, 220, 203, 255}
+	if colouredArt(paint(bone)) {
+		t.Fatal("a single fill counts as coloured art")
+	}
+	edge := paint(bone)
+	edge.SetRGBA(0, 0, color.RGBA{115, 110, 101, 128})
+	if colouredArt(edge) {
+		t.Fatal("antialiased edges count as a second colour")
+	}
+	if !colouredArt(paint(color.RGBA{255, 255, 255, 255}, color.RGBA{0, 120, 212, 255})) {
+		t.Fatal("a mark on its own disc is not coloured art")
+	}
+}
+
+func TestWindowsLogoPath(t *testing.T) {
+	for _, path := range []string{"/logos/windows.svg", "/logos/windows.png", "/logos/WINDOWS.SVG"} {
+		if !isWindowsLogo(path) {
+			t.Fatalf("isWindowsLogo(%q) = false, want true", path)
+		}
+	}
+	for _, path := range []string{"/logos/windows-11.svg", "/logos/windows.svg.old", "/logos/ubuntu.svg"} {
+		if isWindowsLogo(path) {
+			t.Fatalf("isWindowsLogo(%q) = true, want false", path)
+		}
+	}
+}
+
+func TestMapScrollDelta(t *testing.T) {
+	tests := []struct {
+		name      string
+		delta     float32
+		pxPerDP   float32
+		x11       bool
+		want      float32
+		wantNotch bool
+	}{
+		{name: "Wayland notch", delta: 150, pxPerDP: 2, want: 240, wantNotch: true},
+		{name: "Wayland two notches", delta: 300, pxPerDP: 1.5, want: 360, wantNotch: true},
+		{name: "Wayland negative notch", delta: -150, pxPerDP: 2, want: -240, wantNotch: true},
+		{name: "Wayland notch tolerance", delta: 150.4, pxPerDP: 2, want: 240, wantNotch: true},
+		{name: "Wayland fractional touchpad", delta: 10.25, pxPerDP: 2, want: 20.5},
+		{name: "Wayland rejects X11 notch", delta: 10, pxPerDP: 2, want: 20},
+		{name: "X11 notch", delta: 10, pxPerDP: 1.5, x11: true, want: 180, wantNotch: true},
+		{name: "X11 negative two notches", delta: -20, pxPerDP: 2, x11: true, want: -480, wantNotch: true},
+		{name: "X11 fractional passthrough", delta: -3.25, pxPerDP: 2, x11: true, want: -6.5},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, notch := mapScrollDelta(test.delta, test.pxPerDP, test.x11)
+			if notch != test.wantNotch {
+				t.Fatalf("notch = %v, want %v", notch, test.wantNotch)
+			}
+			if math.Abs(float64(got-test.want)) > 0.001 {
+				t.Fatalf("pixels = %v, want %v", got, test.want)
+			}
+		})
 	}
 }

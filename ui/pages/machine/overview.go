@@ -10,12 +10,12 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -228,10 +228,10 @@ func (v *View) layoutReadings(gtx layout.Context, e *env.Env, resource model.Res
 			return chartWithGrid(gtx, e, cpu)
 		})),
 		layout.Rigid(section(e, "Memory", format.Bytes(memoryUsed)+" of "+displaySize(machine.RAM), false, func(gtx layout.Context) layout.Dimensions {
-			return kit.BladeMeter(gtx, e.Th, memory, e.Th.R.Fg2)
+			return kit.BladeMeter{Fraction: memory, Ink: e.Th.R.Fg2}.Layout(gtx, e.Th)
 		})),
 		layout.Rigid(section(e, "Disk", format.Bytes(machine.DiskUsed)+" of "+displaySize(machine.Disk), false, func(gtx layout.Context) layout.Dimensions {
-			return kit.BladeMeter(gtx, e.Th, diskFrac, e.Th.R.Fg2)
+			return kit.BladeMeter{Fraction: diskFrac, Ink: e.Th.R.Fg2}.Layout(gtx, e.Th)
 		})),
 		layout.Rigid(section(e, "Network", network, false, func(gtx layout.Context) layout.Dimensions {
 			return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, gtx.Dp(1))}
@@ -306,7 +306,8 @@ func (v *View) layoutStoppedReadings(gtx layout.Context, e *env.Env, resource mo
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(8)}.Layout(gtx,
 			layout.Rigid(kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, snapshotDetail)),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return v.overviewSnapshots.Layout(gtx, e.Th, kit.Quiet, icons.Backup, "Open snapshots")
+				v.overviewSnapshots.Kind, v.overviewSnapshots.Icon, v.overviewSnapshots.Label = kit.PlaqueQuiet, icons.Backup, "Open snapshots"
+				return v.overviewSnapshots.Layout(gtx, e.Th)
 			}),
 		)
 	}
@@ -404,7 +405,7 @@ func (n *networkState) update(machine *store.Machine, at time.Time) {
 
 func chartWithGrid(gtx layout.Context, e *env.Env, values []float64) layout.Dimensions {
 	chart := func(gtx layout.Context) layout.Dimensions {
-		return kit.EngravedChart(gtx, e.Th, values, 0, 1, 138, []string{"10 min ago", "5 min", "now"})
+		return kit.EngravedChart{Values: values, Min: 0, Max: 1, Height: 138, Ticks: []string{"10 min ago", "5 min", "now"}}.Layout(gtx, e.Th)
 	}
 	grid := func(gtx layout.Context) layout.Dimensions {
 		size := gtx.Constraints.Min

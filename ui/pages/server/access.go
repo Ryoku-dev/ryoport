@@ -4,20 +4,20 @@ import (
 	"strings"
 
 	"gioui.org/layout"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 type accessTab struct {
 	password kit.TextField
-	set      kit.Button
-	clear    kit.Button
-	deploy   []kit.Button
+	set      kit.Plaque
+	clear    kit.Plaque
+	deploy   []kit.Plaque
 	keyName  kit.TextField
-	makeKey  kit.Button
+	makeKey  kit.Plaque
 }
 
 func (a *accessTab) Layout(gtx layout.Context, e *env.Env, server *store.Server) layout.Dimensions {
@@ -70,7 +70,8 @@ func (a *accessTab) Layout(gtx layout.Context, e *env.Env, server *store.Server)
 			}
 			return cappedField(gtx, func(gtx layout.Context) layout.Dimensions {
 				a.password.Secret = true
-				return a.password.Layout(gtx, e.Th, "Password", "New password", "Saved in your keyring, never on a command line.", "")
+				a.password.Label, a.password.Placeholder, a.password.Help, a.password.Error = "Password", "New password", "Saved in your keyring, never on a command line.", ""
+				return a.password.Layout(gtx, e.Th)
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -84,10 +85,12 @@ func (a *accessTab) Layout(gtx layout.Context, e *env.Env, server *store.Server)
 						if strings.TrimSpace(a.password.Text()) == "" {
 							setGTX = gtx.Disabled()
 						}
-						return a.set.Layout(setGTX, e.Th, kit.Gold, icons.Save, "Set password")
+						a.set.Kind, a.set.Icon, a.set.Label = kit.PlaqueGold, icons.Save, "Set password"
+						return a.set.Layout(setGTX, e.Th)
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return a.clear.Layout(gtx, e.Th, kit.Line, icons.Close, "Clear password")
+						a.clear.Kind, a.clear.Icon, a.clear.Label = kit.PlaqueLine, icons.Close, "Clear password"
+						return a.clear.Layout(gtx, e.Th)
 					}),
 				)
 			})
@@ -103,7 +106,7 @@ func (a *accessTab) Layout(gtx layout.Context, e *env.Env, server *store.Server)
 
 func (a *accessTab) layoutKeys(gtx layout.Context, e *env.Env, alias string) layout.Dimensions {
 	if len(a.deploy) < len(e.Snap.Keys.Files) {
-		a.deploy = append(a.deploy, make([]kit.Button, len(e.Snap.Keys.Files)-len(a.deploy))...)
+		a.deploy = append(a.deploy, make([]kit.Plaque, len(e.Snap.Keys.Files)-len(a.deploy))...)
 	}
 	children := make([]layout.FlexChild, 0, len(e.Snap.Keys.Agent)+len(e.Snap.Keys.Files)+3)
 	for _, key := range e.Snap.Keys.Agent {
@@ -123,7 +126,8 @@ func (a *accessTab) layoutKeys(gtx layout.Context, e *env.Env, alias string) lay
 				e.Ops.DeployKey(alias, key.Path)
 			}
 			button := func(gtx layout.Context) layout.Dimensions {
-				return a.deploy[i].Layout(gtx, e.Th, kit.Line, icons.Upload, "Deploy")
+				a.deploy[i].Kind, a.deploy[i].Icon, a.deploy[i].Label = kit.PlaqueLine, icons.Upload, "Deploy"
+				return a.deploy[i].Layout(gtx, e.Th)
 			}
 			return keyLine(gtx, e, key.Path, key.Fingerprint, button)
 		}))
@@ -143,11 +147,13 @@ func (a *accessTab) layoutKeys(gtx layout.Context, e *env.Env, alias string) lay
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.End, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return cappedField(gtx, func(gtx layout.Context) layout.Dimensions {
-						return a.keyName.Layout(gtx, e.Th, "New key name", "ryoport", "Makes an Ed25519 key in your SSH folder.", "")
+						a.keyName.Label, a.keyName.Placeholder, a.keyName.Help, a.keyName.Error = "New key name", "ryoport", "Makes an Ed25519 key in your SSH folder.", ""
+						return a.keyName.Layout(gtx, e.Th)
 					})
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return a.makeKey.Layout(gtx, e.Th, kit.Gold, icons.Key, "Make a key")
+					a.makeKey.Kind, a.makeKey.Icon, a.makeKey.Label = kit.PlaqueGold, icons.Key, "Make a key"
+					return a.makeKey.Layout(gtx, e.Th)
 				}),
 			)
 		})

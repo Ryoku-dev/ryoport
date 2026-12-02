@@ -9,11 +9,11 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	backend "github.com/ryoku-dev/ryoport/internal/passthrough"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -29,10 +29,10 @@ type Draft struct {
 	disk kit.Stepper
 	ram  kit.Stepper
 
-	browse kit.Button
-	create kit.Button
-	cancel kit.Button
-	gpu    kit.Button
+	browse kit.Plaque
+	create kit.Plaque
+	cancel kit.Plaque
+	gpu    kit.Plaque
 
 	initialized bool
 	focusFirst  bool
@@ -116,13 +116,13 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return d.form(gtx, e, visibleErrs)
 	}
 	aside := func(gtx layout.Context) layout.Dimensions {
-		return common.Aside(gtx, e.Th, "Before it starts",
-			common.AsideFact(e.Th, "GPU passthrough", passthroughGPUFact(e.Snap.GPU)),
-			common.AsideNote(e.Th, "Ryoku Hub creates and owns this passthrough machine."),
+		return kit.Aside(gtx, e.Th, "Before it starts",
+			kit.AsideFact(e.Th, "GPU passthrough", passthroughGPUFact(e.Snap.GPU)),
+			kit.AsideNote(e.Th, "Ryoku Hub creates and owns this passthrough machine."),
 		)
 	}
 	body := func(gtx layout.Context) layout.Dimensions {
-		return common.DraftColumns(gtx, e.Th, form, aside)
+		return kit.DraftColumns(gtx, e.Th, form, aside)
 	}
 	return d.pane.Layout(gtx, e, header, nil, 0, body)
 }
@@ -145,10 +145,12 @@ func (d *Draft) actions(gtx layout.Context, e *env.Env, options backend.CreateOp
 			if !e.Snap.GPU.Ready || errs.Any() {
 				buttonGTX = gtx.Disabled()
 			}
-			return d.create.Layout(buttonGTX, e.Th, kit.Gold, icons.Add, "Create")
+			d.create.Kind, d.create.Icon, d.create.Label = kit.PlaqueGold, icons.Add, "Create"
+			return d.create.Layout(buttonGTX, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return d.cancel.Layout(gtx, e.Th, kit.Line, icons.Close, "Cancel")
+			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueLine, icons.Close, "Cancel"
+			return d.cancel.Layout(gtx, e.Th)
 		}),
 	)
 }
@@ -161,13 +163,12 @@ func (d *Draft) blocker(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if message == "" {
 		message = "Finish GPU passthrough setup in Ryoku Hub before creating this machine."
 	}
-	return kit.Empty(e.Th, icons.Tune, "GPU passthrough needs setup", message,
-		kit.EmptyAction{Button: &d.gpu, Kind: kit.Gold, Icon: icons.Tune, Label: "Open GPU settings"},
-	)(gtx)
+	d.gpu.Kind, d.gpu.Icon, d.gpu.Label = kit.PlaqueGold, icons.Tune, "Open GPU settings"
+	return kit.Empty{Icon: icons.Tune, Title: "GPU passthrough needs setup", Body: message, Actions: []*kit.Plaque{&d.gpu}}.Layout(gtx, e.Th)
 }
 
 func (d *Draft) form(gtx layout.Context, e *env.Env, errs passthroughDraftErrors) layout.Dimensions {
-	if selected, ok := d.oses.Changed(gtx); ok {
+	if selected, ok := d.oses.Changed(); ok {
 		if selected == 0 {
 			d.os = "windows"
 		} else {
@@ -196,7 +197,8 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs passthroughDraftErrors
 			layout.Rigid(common.SectionTitle(e.Th, "Install media", nil)),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				dims := layoutPassthroughField(gtx, &d.validation.name, &d.name, errs.Name, func(errText string) layout.Dimensions {
-					return d.name.Layout(gtx, e.Th, "Name", "win11-gpu", "Letters, digits, hyphens, and underscores.", errText)
+					d.name.Label, d.name.Placeholder, d.name.Help, d.name.Error = "Name", "win11-gpu", "Letters, digits, hyphens, and underscores.", errText
+					return d.name.Layout(gtx, e.Th)
 				})
 				if d.focusFirst {
 					gtx.Execute(key.FocusCmd{Tag: &d.name.Editor})
@@ -207,16 +209,19 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs passthroughDraftErrors
 			layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layoutPassthroughField(gtx, &d.validation.iso, &d.iso, errs.ISO, func(errText string) layout.Dimensions {
-					return d.iso.Layout(gtx, e.Th, "ISO", "/home/nero/Downloads/windows.iso", "Choose an install ISO on this computer.", errText)
+					d.iso.Label, d.iso.Placeholder, d.iso.Help, d.iso.Error = "ISO", "/home/nero/Downloads/windows.iso", "Choose an install ISO on this computer.", errText
+					return d.iso.Layout(gtx, e.Th)
 				})
 			}),
 			layout.Rigid(layout.Spacer{Height: e.Th.Sp.S2}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return d.browse.Layout(gtx, e.Th, kit.Line, icons.FolderOpen, "Choose ISO")
+				d.browse.Kind, d.browse.Icon, d.browse.Label = kit.PlaqueLine, icons.FolderOpen, "Choose ISO"
+				return d.browse.Layout(gtx, e.Th)
 			}),
 			layout.Rigid(layout.Spacer{Height: e.Th.Sp.S4}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return d.oses.Layout(gtx, e.Th, []string{"Windows", "Linux"}, nil, selectedOS)
+				d.oses.Labels, d.oses.Counts, d.oses.Selected = []string{"Windows", "Linux"}, nil, selectedOS
+				return d.oses.Layout(gtx, e.Th)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if errs.OS == "" {
@@ -338,7 +343,8 @@ func stepperRow(gtx layout.Context, e *env.Env, label string, stepper *kit.Stepp
 				}),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return layout.E.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return stepper.Layout(gtx, e.Th, suffix)
+						stepper.Unit = suffix
+						return stepper.Layout(gtx, e.Th)
 					})
 				}),
 			)

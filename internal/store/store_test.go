@@ -67,31 +67,79 @@ func TestIntervalTable(t *testing.T) {
 	}
 }
 
-func TestHostStatsIntervalOnlyRunsForVisibleBoard(t *testing.T) {
-	board := Focus{Visible: true, Focused: true, Page: PageFleet}
+func TestHostStatsIntervalOnlyRunsWhileHostFiguresShow(t *testing.T) {
+	board := Focus{Visible: true, Focused: true, Page: PageHome}
 	if got := interval(pollHostStats, board, false, false); got != 3*time.Second {
-		t.Fatalf("focused board interval = %v, want 3s", got)
+		t.Fatalf("focused Home interval = %v, want 3s", got)
 	}
 	if got := interval(pollHostStats, board, false, true); got != 6*time.Second {
-		t.Fatalf("focused board on battery = %v, want 6s", got)
+		t.Fatalf("focused Home on battery = %v, want 6s", got)
 	}
 	board.Focused = false
 	if got := interval(pollHostStats, board, false, false); got != 15*time.Second {
-		t.Fatalf("visible board interval = %v, want 15s", got)
+		t.Fatalf("visible Home interval = %v, want 15s", got)
+	}
+	board.Page = PageMachines
+	if got := interval(pollHostStats, board, false, false); got != 15*time.Second {
+		t.Fatalf("Machines overview interval = %v, want 15s", got)
 	}
 	board.Selected = model.NewID(model.KindMachine, "lab")
 	if got := interval(pollHostStats, board, false, false); got != 0 {
-		t.Fatalf("selected resource interval = %v, want off", got)
+		t.Fatalf("selected machine interval = %v, want off", got)
 	}
 	board.Selected = ""
-	board.Page = PageActivity
-	if got := interval(pollHostStats, board, false, false); got != 0 {
-		t.Fatalf("activity interval = %v, want off", got)
+	for _, page := range []Page{PageServers, PageContainers, PageActivity, PageSettings, PageCreate} {
+		board.Page = page
+		if got := interval(pollHostStats, board, false, false); got != 0 {
+			t.Fatalf("%s interval = %v, want off", page, got)
+		}
 	}
-	board.Page = PageFleet
+	board.Page = PageHome
 	board.Visible = false
 	if got := interval(pollHostStats, board, false, false); got != 0 {
-		t.Fatalf("hidden board interval = %v, want off", got)
+		t.Fatalf("hidden Home interval = %v, want off", got)
+	}
+}
+
+func TestRowsPollOnlyWhereTheyShow(t *testing.T) {
+	for _, test := range []struct {
+		page                          Page
+		machines, servers, containers bool
+	}{
+		{PageHome, true, true, true},
+		{PageMachines, true, false, false},
+		{PageServers, false, true, false},
+		{PageContainers, false, false, true},
+		{PageActivity, false, false, false},
+		{PageSettings, false, false, false},
+	} {
+		focus := Focus{Visible: true, Page: test.page}
+		if got := machineRowsOnScreen(focus); got != test.machines {
+			t.Errorf("%s machine rows = %v, want %v", test.page, got, test.machines)
+		}
+		if got := serverRowsOnScreen(focus); got != test.servers {
+			t.Errorf("%s server rows = %v, want %v", test.page, got, test.servers)
+		}
+		if got := containersOnScreen(focus); got != test.containers {
+			t.Errorf("%s container rows = %v, want %v", test.page, got, test.containers)
+		}
+		focus.Visible = false
+		if machineRowsOnScreen(focus) || serverRowsOnScreen(focus) || containersOnScreen(focus) {
+			t.Errorf("%s hidden window still polls rows", test.page)
+		}
+	}
+}
+
+func TestHostHistoryKeepsPublishedSamples(t *testing.T) {
+	var series *model.Series
+	at := time.Unix(1, 0)
+	first := pushHostSample(series, .25, at)
+	second := pushHostSample(first, .5, at.Add(time.Second))
+	if first.Len() != 1 || second.Len() != 2 {
+		t.Fatalf("lengths = %d, %d; a published series changed under its frame", first.Len(), second.Len())
+	}
+	if values := second.Values(); values[0] != .25 || values[1] != .5 {
+		t.Fatalf("values = %v", values)
 	}
 }
 
@@ -478,7 +526,7 @@ func TestMachineResourcePinnedFromSettings(t *testing.T) {
 		Servers:     map[string]*Server{},
 		Consoles:    map[string]*Console{},
 	}
-	resources := deriveResources(snap, map[string]bool{})
+	resources := deriveResources(snap, map[string]bool{}, nil)
 	if len(resources) != 1 || !resources[0].Pinned || !resources[0].Instant || !resources[0].Disposable || !resources[0].Sealed {
 		t.Fatalf("resources = %#v", resources)
 	}
@@ -532,7 +580,7 @@ func TestServerResourceUsesDistroSlug(t *testing.T) {
 		},
 		Consoles: map[string]*Console{},
 	}
-	resources := deriveResources(snap, nil)
+	resources := deriveResources(snap, nil, nil)
 	if len(resources) != 1 || resources[0].Icon != "debian" {
 		t.Fatalf("server resources = %#v", resources)
 	}

@@ -9,10 +9,10 @@ import (
 	"gioui.org/layout"
 	"gioui.org/unit"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -27,9 +27,9 @@ type Import struct {
 	name           kit.TextField
 	osSlug         kit.TextField
 	guest          kit.Picker
-	browse         kit.Button
-	importISO      kit.Button
-	cancel         kit.Button
+	browse         kit.Plaque
+	importISO      kit.Plaque
+	cancel         kit.Plaque
 	guestOS        string
 	fileErr        string
 	file           filePreview
@@ -93,7 +93,7 @@ func (p *Import) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		})
 	}
 	body := func(gtx layout.Context) layout.Dimensions {
-		return common.DraftColumns(gtx, e.Th, p.body(e), p.aside(e))
+		return kit.DraftColumns(gtx, e.Th, p.body(e), p.aside(e))
 	}
 	return p.pane.Layout(gtx, e, header, nil, 0, body)
 }
@@ -112,7 +112,8 @@ func (p *Import) body(e *env.Env) layout.Widget {
 		isoRow := func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Start, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					dims := p.iso.Layout(gtx, e.Th, "ISO", "/path/to/system.iso", "Choose local installation media.", isoErr)
+					p.iso.Label, p.iso.Placeholder, p.iso.Help, p.iso.Error = "ISO", "/path/to/system.iso", "Choose local installation media.", isoErr
+					dims := p.iso.Layout(gtx, e.Th)
 					if p.focusFirst {
 						gtx.Execute(key.FocusCmd{Tag: &p.iso.Editor})
 						p.focusFirst = false
@@ -124,13 +125,15 @@ func (p *Import) body(e *env.Env) layout.Widget {
 					// not with the help line below it.
 					top := gtx.Sp(e.Th.T.Caption.Line) + gtx.Dp(6)
 					return layout.Inset{Top: unit.Dp(gtx.Metric.PxToDp(top))}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return p.browse.Layout(gtx, e.Th, kit.Line, icons.Album, "Choose")
+						p.browse.Kind, p.browse.Icon, p.browse.Label = kit.PlaqueLine, icons.Album, "Choose"
+						return p.browse.Layout(gtx, e.Th)
 					})
 				}),
 			)
 		}
 		nameField := func(gtx layout.Context) layout.Dimensions {
-			return p.name.Layout(gtx, e.Th, "Name", "my-machine", "Used for the machine and its files.", machineErr)
+			p.name.Label, p.name.Placeholder, p.name.Help, p.name.Error = "Name", "my-machine", "Used for the machine and its files.", machineErr
+			return p.name.Layout(gtx, e.Th)
 		}
 		guestIndex := stringIndex(guestValues, p.guestOS)
 		guestPicker := func(gtx layout.Context) layout.Dimensions {
@@ -145,7 +148,8 @@ func (p *Import) body(e *env.Env) layout.Widget {
 			return dims
 		}
 		slugField := func(gtx layout.Context) layout.Dimensions {
-			return p.osSlug.Layout(gtx, e.Th, "OS slug", "linux", "Used to find the engraved logo.", "")
+			p.osSlug.Label, p.osSlug.Placeholder, p.osSlug.Help, p.osSlug.Error = "OS slug", "linux", "Used to find the engraved logo.", ""
+			return p.osSlug.Layout(gtx, e.Th)
 		}
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
 			layout.Rigid(isoRow),
@@ -181,10 +185,12 @@ func (p *Import) actions(gtx layout.Context, e *env.Env, submitted bool) layout.
 	}
 	return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return p.importISO.Layout(gtx, e.Th, kit.Gold, icons.PlayArrow, "Make it")
+			p.importISO.Kind, p.importISO.Icon, p.importISO.Label = kit.PlaqueGold, icons.PlayArrow, "Make it"
+			return p.importISO.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return p.cancel.Layout(gtx, e.Th, kit.Quiet, icons.Close, "Cancel")
+			p.cancel.Kind, p.cancel.Icon, p.cancel.Label = kit.PlaqueQuiet, icons.Close, "Cancel"
+			return p.cancel.Layout(gtx, e.Th)
 		}),
 	)
 }
@@ -205,13 +211,13 @@ func (p *Import) aside(e *env.Env) layout.Widget {
 			guest = guestLabels[index]
 		}
 		defaults := e.Snap.Settings.Defaults
-		return common.Aside(gtx, e.Th, "What happens",
-			common.AsideFact(e.Th, "ISO", isoName),
-			common.AsideFact(e.Th, "File size", isoSize),
-			common.AsideFact(e.Th, "Guest OS", guest),
-			common.AsideFact(e.Th, "Size", machineSize(defaults.Cores, defaults.RAMGB, defaults.DiskGB)),
-			common.AsideFact(e.Th, "Folder", machineFolder(p.name.Text())),
-			common.AsideNote(e.Th, "After creation, Start boots the machine from this ISO."),
+		return kit.Aside(gtx, e.Th, "What happens",
+			kit.AsideFact(e.Th, "ISO", isoName),
+			kit.AsideFact(e.Th, "File size", isoSize),
+			kit.AsideFact(e.Th, "Guest OS", guest),
+			kit.AsideFact(e.Th, "Size", machineSize(defaults.Cores, defaults.RAMGB, defaults.DiskGB)),
+			kit.AsideFact(e.Th, "Folder", machineFolder(p.name.Text())),
+			kit.AsideNote(e.Th, "After creation, Start boots the machine from this ISO."),
 		)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"gioui.org/layout"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/qmp"
 	"github.com/ryoku-dev/ryoport/internal/store"
@@ -13,7 +14,6 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 )
 
 type actID uint8
@@ -57,16 +57,16 @@ func availableActs(state model.State, making, cancelable bool) []actID {
 }
 
 type actState struct {
-	start, open                          kit.SplitButton
+	start, open                          kit.SplitPlaque
 	startMenu, openMenu, moreMenu        kit.Menu
 	startPop, openPop, morePop           kit.Popover
-	terminal, pause, stop                kit.Button
-	snapshots, hardware, cancel          kit.Button
-	more                                 kit.IconButton
+	terminal, pause, stop                kit.Plaque
+	snapshots, hardware, cancel          kit.Plaque
+	more                                 kit.IconPlaque
 	rename, resize, template             kit.TextField
-	renameSave, renameCancel             kit.Button
-	resizeSave, resizeCancel             kit.Button
-	templateSave, templateCancel         kit.Button
+	renameSave, renameCancel             kit.Plaque
+	resizeSave, resizeCancel             kit.Plaque
+	templateSave, templateCancel         kit.Plaque
 	renameOpen, resizeOpen, templateOpen bool
 	renameErr, resizeErr, templateErr    string
 }
@@ -108,7 +108,8 @@ func (a *actState) widgetFor(e *env.Env, resource model.Resource, machine *store
 				if !e.Snap.Host.Engine.Ready {
 					gtx = gtx.Disabled()
 				}
-				return a.start.Layout(gtx, e.Th, kit.Gold, icons.PlayArrow, "Start", a.startPop.Open)
+				a.start.Kind, a.start.Icon, a.start.Label, a.start.Open = kit.PlaqueGold, icons.PlayArrow, "Start", a.startPop.Open
+				return a.start.Layout(gtx, e.Th)
 			}, func(gtx layout.Context) layout.Dimensions {
 				return a.startMenu.Layout(gtx, e.Th, items)
 			})
@@ -120,7 +121,8 @@ func (a *actState) widgetFor(e *env.Env, resource model.Resource, machine *store
 				{Icon: icons.Terminal, Label: "Terminal over SSH", Disabled: machine == nil || !machine.SSHReady},
 			}
 			return a.openPop.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return a.open.Layout(gtx, e.Th, kit.Gold, icons.DesktopWindows, "Open", a.openPop.Open)
+				a.open.Kind, a.open.Icon, a.open.Label, a.open.Open = kit.PlaqueGold, icons.DesktopWindows, "Open", a.openPop.Open
+				return a.open.Layout(gtx, e.Th)
 			}, func(gtx layout.Context) layout.Dimensions {
 				return a.openMenu.Layout(gtx, e.Th, items)
 			})
@@ -130,37 +132,45 @@ func (a *actState) widgetFor(e *env.Env, resource model.Resource, machine *store
 			if machine == nil || !machine.SSHReady {
 				gtx = gtx.Disabled()
 			}
-			return a.terminal.Layout(gtx, e.Th, kit.Line, icons.Terminal, "Terminal")
+			a.terminal.Kind, a.terminal.Icon, a.terminal.Label = kit.PlaqueLine, icons.Terminal, "Terminal"
+			return a.terminal.Layout(gtx, e.Th)
 		}
 	case actPause:
 		return func(gtx layout.Context) layout.Dimensions {
-			return a.pause.Layout(gtx, e.Th, kit.Line, icons.Pause, "Pause")
+			a.pause.Kind, a.pause.Icon, a.pause.Label = kit.PlaqueLine, icons.Pause, "Pause"
+			return a.pause.Layout(gtx, e.Th)
 		}
 	case actResume:
 		return func(gtx layout.Context) layout.Dimensions {
-			return a.pause.Layout(gtx, e.Th, kit.Line, icons.PlayArrow, "Resume")
+			a.pause.Kind, a.pause.Icon, a.pause.Label = kit.PlaqueLine, icons.PlayArrow, "Resume"
+			return a.pause.Layout(gtx, e.Th)
 		}
 	case actStop:
 		return func(gtx layout.Context) layout.Dimensions {
-			return a.stop.Layout(gtx, e.Th, kit.DangerLine, icons.Stop, "Stop")
+			a.stop.Kind, a.stop.Icon, a.stop.Label = kit.PlaqueDangerLine, icons.Stop, "Stop"
+			return a.stop.Layout(gtx, e.Th)
 		}
 	case actSnapshots:
 		return func(gtx layout.Context) layout.Dimensions {
-			return a.snapshots.Layout(gtx, e.Th, kit.Line, icons.Backup, "Snapshots")
+			a.snapshots.Kind, a.snapshots.Icon, a.snapshots.Label = kit.PlaqueLine, icons.Backup, "Snapshots"
+			return a.snapshots.Layout(gtx, e.Th)
 		}
 	case actHardware:
 		return func(gtx layout.Context) layout.Dimensions {
-			return a.hardware.Layout(gtx, e.Th, kit.Line, icons.Settings, "Settings")
+			a.hardware.Kind, a.hardware.Icon, a.hardware.Label = kit.PlaqueLine, icons.Settings, "Settings"
+			return a.hardware.Layout(gtx, e.Th)
 		}
 	case actCancel:
 		return func(gtx layout.Context) layout.Dimensions {
-			return a.cancel.Layout(gtx, e.Th, kit.Line, icons.Close, "Cancel")
+			a.cancel.Kind, a.cancel.Icon, a.cancel.Label = kit.PlaqueLine, icons.Close, "Cancel"
+			return a.cancel.Layout(gtx, e.Th)
 		}
 	default:
 		return func(gtx layout.Context) layout.Dimensions {
 			items := overflowItems(resource, machine)
 			return a.morePop.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return a.more.Layout(gtx, e.Th, kit.Quiet, icons.MoreHoriz, "More actions")
+				a.more.Kind, a.more.Icon, a.more.Description = kit.PlaqueQuiet, icons.MoreHoriz, "More actions"
+				return a.more.Layout(gtx, e.Th)
 			}, func(gtx layout.Context) layout.Dimensions {
 				return a.moreMenu.Layout(gtx, e.Th, items)
 			})
@@ -351,20 +361,23 @@ func (a *actState) belowWidget(e *env.Env, name string) layout.Widget {
 	}
 }
 
-func inlineEditor(gtx layout.Context, e *env.Env, field *kit.TextField, label, placeholder, errText string, save *kit.Button, saveLabel string, cancel *kit.Button) layout.Dimensions {
+func inlineEditor(gtx layout.Context, e *env.Env, field *kit.TextField, label, placeholder, errText string, save *kit.Plaque, saveLabel string, cancel *kit.Plaque) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(420))
-			return field.Layout(gtx, e.Th, label, placeholder, "", errText)
+			field.Label, field.Placeholder, field.Help, field.Error = label, placeholder, "", errText
+			return field.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(layout.Spacer{Height: 8}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(8)}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return save.Layout(gtx, e.Th, kit.Gold, icons.Save, saveLabel)
+					save.Kind, save.Icon, save.Label = kit.PlaqueGold, icons.Save, saveLabel
+					return save.Layout(gtx, e.Th)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return cancel.Layout(gtx, e.Th, kit.Line, icons.Close, "Cancel")
+					cancel.Kind, cancel.Icon, cancel.Label = kit.PlaqueLine, icons.Close, "Cancel"
+					return cancel.Layout(gtx, e.Th)
 				}),
 			)
 		}),

@@ -7,10 +7,14 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 
-	"github.com/ryoku-dev/ryoport/ui/anim"
-	"github.com/ryoku-dev/ryoport/ui/theme"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
+	lithic "github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 )
 
+// RowList is the fleet's list: the library's row list draws the same
+// gliding selection, but the fleet moves a keyboard cursor apart from the
+// selection and scrolls it into view itself, which needs the list's position.
 type RowList struct {
 	List
 
@@ -110,7 +114,9 @@ func (l *RowList) Layout(gtx layout.Context, th *theme.Theme, n int, selected in
 		l.slabTarget = targetY
 		y := int(l.slabY.Value(gtx) + .5)
 		stack := clip.Rect(image.Rectangle{Max: dims.Size}).Push(gtx.Ops)
-		FillCut(gtx.Ops, image.Rect(0, y, dims.Size.X, y+slabH), 0, th.R.Sel)
+		// the selection wash in the design's row corner, as lithic.RowList
+		// draws it; the tablets above it set Listed
+		lithic.Fill(gtx, th, image.Rect(0, y, dims.Size.X, y+slabH), gtx.Dp(RowCut(th)), th.R.Select())
 		stack.Pop()
 	}
 	l.selected = selected

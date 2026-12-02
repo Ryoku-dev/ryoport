@@ -9,16 +9,16 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
-	"github.com/ryoku-dev/ryoport/ui/theme"
 )
 
 type decorations struct {
 	window   *gioapp.Window
-	minimize kit.IconButton
-	maximize kit.IconButton
-	close    kit.IconButton
+	minimize kit.IconPlaque
+	maximize kit.IconPlaque
+	close    kit.IconPlaque
 }
 
 func (d *decorations) MoveArea(ops *op.Ops) {
@@ -44,13 +44,16 @@ func (d *decorations) Layout(gtx layout.Context, th *theme.Theme, mode gioapp.Wi
 		}
 		dims := (layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(unit.Dp(4))}).Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return d.minimize.Layout(gtx, th, kit.Quiet, icons.Minimize, "Minimize")
+				d.minimize.Kind, d.minimize.Icon, d.minimize.Description = kit.PlaqueQuiet, icons.Minimize, "Minimize"
+				return d.minimize.Layout(gtx, th)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return d.maximize.Layout(gtx, th, kit.Quiet, maximizeIcon, maximizeLabel)
+				d.maximize.Kind, d.maximize.Icon, d.maximize.Description = kit.PlaqueQuiet, maximizeIcon, maximizeLabel
+				return d.maximize.Layout(gtx, th)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return d.close.Layout(gtx, th, kit.Quiet, icons.Close, "Close")
+				d.close.Kind, d.close.Icon, d.close.Description = kit.PlaqueQuiet, icons.Close, "Close"
+				return d.close.Layout(gtx, th)
 			}),
 		)
 		if d.minimize.Clicked(gtx) {

@@ -5,17 +5,17 @@ import (
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 )
 
 type authView struct {
 	password kit.TextField
-	signIn   kit.Button
-	useKey   kit.Button
+	signIn   kit.Plaque
+	useKey   kit.Plaque
 }
 
 func (a *authView) Layout(gtx layout.Context, e *env.Env, server *store.Server) layout.Dimensions {
@@ -53,7 +53,8 @@ func (a *authView) Layout(gtx layout.Context, e *env.Env, server *store.Server) 
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return cappedField(gtx, func(gtx layout.Context) layout.Dimensions {
 				a.password.Secret = true
-				return a.password.Layout(gtx, e.Th, label, "Password", "Saved in your keyring, never on a command line.", "")
+				a.password.Label, a.password.Placeholder, a.password.Help, a.password.Error = label, "Password", "Saved in your keyring, never on a command line.", ""
+				return a.password.Layout(gtx, e.Th)
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -63,10 +64,12 @@ func (a *authView) Layout(gtx layout.Context, e *env.Env, server *store.Server) 
 					if strings.TrimSpace(a.password.Text()) == "" {
 						signGTX = gtx.Disabled()
 					}
-					return a.signIn.Layout(signGTX, e.Th, kit.Gold, icons.Key, "Sign in")
+					a.signIn.Kind, a.signIn.Icon, a.signIn.Label = kit.PlaqueGold, icons.Key, "Sign in"
+					return a.signIn.Layout(signGTX, e.Th)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return a.useKey.Layout(gtx, e.Th, kit.Line, icons.VpnKey, "Use a key instead")
+					a.useKey.Kind, a.useKey.Icon, a.useKey.Label = kit.PlaqueLine, icons.VpnKey, "Use a key instead"
+					return a.useKey.Layout(gtx, e.Th)
 				}),
 			)
 		}),
@@ -82,7 +85,8 @@ func (a *authView) layoutWithoutKeyring(gtx layout.Context, e *env.Env) layout.D
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return a.useKey.Layout(gtx, e.Th, kit.Line, icons.VpnKey, "Use a key instead")
+					a.useKey.Kind, a.useKey.Icon, a.useKey.Label = kit.PlaqueLine, icons.VpnKey, "Use a key instead"
+					return a.useKey.Layout(gtx, e.Th)
 				}),
 			)
 		}),

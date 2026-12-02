@@ -11,12 +11,13 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/internal/xdg"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 )
 
 // Item is one way to add something to the fleet.
@@ -99,7 +100,7 @@ func Items(e *env.Env) []Item {
 	return items
 }
 
-func pageLayout(gtx layout.Context, e *env.Env, list *kit.List, title string, body layout.Widget) layout.Dimensions {
+func pageLayout(gtx layout.Context, e *env.Env, list *appkit.List, title string, body layout.Widget) layout.Dimensions {
 	return list.Layout(gtx, e.Th, 1, func(gtx layout.Context, _ int) layout.Dimensions {
 		return layout.Inset{Top: 30, Right: 36, Bottom: 36, Left: 36}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S4)}.Layout(gtx,

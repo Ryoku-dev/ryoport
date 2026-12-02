@@ -5,12 +5,12 @@ import (
 
 	"gioui.org/layout"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/config"
 	"github.com/ryoku-dev/ryoport/internal/update"
 	"github.com/ryoku-dev/ryoport/internal/version"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 )
 
 type updateState struct {
@@ -67,35 +67,39 @@ func (v *View) layoutUpdates(gtx layout.Context, e *env.Env) layout.Dimensions {
 	state := updateStateWords(e.Snap.Update)
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return settingRow(gtx, e.Th, state.Title, state.Detail, nil)
+			return v.settingRow(gtx, e.Th, state.Title, state.Detail, true, nil)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(8)}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					v.checkUpdate.Small = true
-					return v.checkUpdate.Layout(gtx, e.Th, kit.Gold, icons.Refresh, "Check now")
+					v.checkUpdate.Kind, v.checkUpdate.Icon, v.checkUpdate.Label = kit.PlaqueGold, icons.Refresh, "Check now"
+					return v.checkUpdate.Layout(gtx, e.Th)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					if !e.Snap.Update.Available || !e.Snap.Update.CanInstall || e.Snap.Update.RestartPending {
 						return layout.Dimensions{}
 					}
 					v.applyUpdate.Small = true
-					return v.applyUpdate.Layout(gtx, e.Th, kit.Gold, icons.Download, "Install the update")
+					v.applyUpdate.Kind, v.applyUpdate.Icon, v.applyUpdate.Label = kit.PlaqueGold, icons.Download, "Install the update"
+					return v.applyUpdate.Layout(gtx, e.Th)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					if !e.Snap.Update.RestartPending {
 						return layout.Dimensions{}
 					}
 					v.relaunch.Small = true
-					return v.relaunch.Layout(gtx, e.Th, kit.Line, icons.RestartAlt, "Restart Ryoport")
+					v.relaunch.Kind, v.relaunch.Icon, v.relaunch.Label = kit.PlaqueLine, icons.RestartAlt, "Restart Ryoport"
+					return v.relaunch.Layout(gtx, e.Th)
 				}),
 			)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 13}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return settingRow(gtx, e.Th, "Check daily", "Checks release metadata in the background while Ryoport is open.", func(gtx layout.Context) layout.Dimensions {
+				return v.settingRow(gtx, e.Th, "Check daily", "Checks release metadata in the background while Ryoport is open.", false, func(gtx layout.Context) layout.Dimensions {
 					before := v.daily.Value
-					dimensions := v.daily.Layout(gtx, e.Th, "Check daily")
+					v.daily.Label = "Check daily"
+					dimensions := v.daily.Layout(gtx, e.Th)
 					if v.daily.Value != before {
 						value := v.daily.Value
 						e.Ops.UpdateSettings(func(settings *config.Settings) { settings.Updates.Check = value })

@@ -4,14 +4,14 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/ui/env"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 )
 
 type overlays struct {
 	confirm       kit.Confirm
 	activeConfirm *env.Confirm
-	placards      kit.Placards
+	placards      kit.Placard
 	undo          map[int]string
 	lastNotice    uint64
 	paletteOpen   bool

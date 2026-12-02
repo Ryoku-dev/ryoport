@@ -27,7 +27,7 @@ import (
 	"github.com/srwiley/rasterx"
 	xdraw "golang.org/x/image/draw"
 
-	"github.com/ryoku-dev/ryoport/ui/theme"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 )
 
 type logoKey struct {
@@ -52,13 +52,17 @@ type Logos struct {
 	cache      map[logoKey]*logoEntry
 	invalidate func()
 	shaper     *text.Shaper
+	letter     theme.TextStyle
 }
 
-func NewLogos(invalidate func()) *Logos {
+// NewLogos keeps th's shaper and row type for the initial a logo falls back
+// to; both stay the same when the desktop changes the theme.
+func NewLogos(invalidate func(), th *theme.Theme) *Logos {
 	return &Logos{
 		cache:      make(map[logoKey]*logoEntry),
 		invalidate: invalidate,
-		shaper:     theme.Shaper(),
+		shaper:     th.Shaper,
+		letter:     th.T.Row,
 	}
 }
 
@@ -121,8 +125,9 @@ func (l *Logos) fallback(gtx layout.Context, size image.Point, fallback string, 
 	labelCtx := gtx
 	labelCtx.Constraints = layout.Exact(size)
 	layout.Center.Layout(labelCtx, func(gtx layout.Context) layout.Dimensions {
-		style := theme.DefaultType().Row
-		return widget.Label{MaxLines: 1, Alignment: text.Middle}.Layout(gtx, l.shaper, style.Face, style.Size, letter, textMaterial(gtx.Ops, ink))
+		material := op.Record(gtx.Ops)
+		paint.ColorOp{Color: ink}.Add(gtx.Ops)
+		return widget.Label{MaxLines: 1, Alignment: text.Middle}.Layout(gtx, l.shaper, l.letter.Face, l.letter.Size, letter, material.Stop())
 	})
 	return layout.Dimensions{Size: size}
 }
@@ -166,7 +171,7 @@ func windowsMark(gtx layout.Context, size image.Point, ink color.NRGBA) layout.D
 	for y := range 2 {
 		for x := range 2 {
 			minimum := at.Add(image.Pt(x*(tile+gap), y*(tile+gap)))
-			FillCut(gtx.Ops, image.Rectangle{Min: minimum, Max: minimum.Add(image.Pt(tile, tile))}, 0, ink)
+			paint.FillShape(gtx.Ops, ink, clip.Rect(image.Rectangle{Min: minimum, Max: minimum.Add(image.Pt(tile, tile))}).Op())
 		}
 	}
 	return layout.Dimensions{Size: size}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/ryoku-dev/ryoport/internal/config"
 	"github.com/ryoku-dev/ryoport/internal/console"
+	"github.com/ryoku-dev/ryoport/internal/docker"
 	"github.com/ryoku-dev/ryoport/internal/events"
 	"github.com/ryoku-dev/ryoport/internal/hoststat"
 	"github.com/ryoku-dev/ryoport/internal/keyring"
@@ -76,6 +77,17 @@ type Store struct {
 	log            *events.Log
 	nextID         uint64
 	rev            uint64
+
+	// containerRefresh lets one list read run at a time: events, the safety
+	// poll and finished actions all ask for one.
+	containerRefresh  sync.Mutex
+	containerClient   *docker.Client
+	containers        map[string]*Container
+	containerKeys     map[string]string
+	containerDirty    map[string]bool
+	containerPrev     map[string]docker.Stats
+	containerPending  map[string]model.State
+	containerDebounce *time.Timer
 }
 
 func New(o Options) *Store {
@@ -100,6 +112,12 @@ func New(o Options) *Store {
 		catalog:        Catalog{Logos: make(map[string]string)},
 		logosRequested: make(map[string]bool),
 		logoSlots:      make(chan struct{}, 12),
+
+		containers:       make(map[string]*Container),
+		containerKeys:    make(map[string]string),
+		containerDirty:   make(map[string]bool),
+		containerPrev:    make(map[string]docker.Stats),
+		containerPending: make(map[string]model.State),
 	}
 	s.publishLocked()
 	return s
@@ -181,6 +199,7 @@ func (s *Store) publishLocked() {
 		GPU:         s.gpu,
 		Servers:     cloneServers(s.servers),
 		Consoles:    cloneConsoles(s.consoles),
+		Containers:  cloneMap(s.containers),
 		Keys:        cloneKeys(s.keys),
 		Metrics:     s.metrics,
 		Jobs:        snapshotJobs(s.jobs),
@@ -191,7 +210,7 @@ func (s *Store) publishLocked() {
 		Loaded:      cloneMap(s.loaded),
 		Errors:      cloneMap(s.errors),
 	}
-	snap.Resources = deriveResources(snap, s.starting)
+	snap.Resources = deriveResources(snap, s.starting, s.containerPending)
 	snap.Alerts = deriveAlerts(snap)
 	s.snapshot.Store(snap)
 }

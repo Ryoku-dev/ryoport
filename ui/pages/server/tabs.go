@@ -1,18 +1,19 @@
 package server
 
 import (
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"math"
 	"sort"
 	"strings"
 
 	"gioui.org/layout"
 	"gioui.org/unit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/remote"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -20,7 +21,7 @@ type overviewTab struct{}
 
 func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, id model.ID, server *store.Server) layout.Dimensions {
 	if server.Probe == nil {
-		return kit.Skeleton(e.Th, 5)(gtx)
+		return kit.Skeleton{Active: true, Rows: 5}.Layout(gtx, e.Th)
 	}
 	if server.Probe.NeedAuth {
 		return o.layoutKnown(gtx, e, server)
@@ -74,7 +75,7 @@ func (o *overviewTab) layoutMeasures(gtx layout.Context, e *env.Env, id model.ID
 		layout.Rigid(common.SectionTitle(e.Th, "Load over the last 10 minutes",
 			kit.Text(e.Th, e.Th.T.Mono, e.Th.R.Fg, percentValue(current)))),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return kit.EngravedChart(gtx, e.Th, values, math.NaN(), math.NaN(), unit.Dp(184), []string{"10 min", "5 min", "now"})
+			return kit.EngravedChart{Values: values, Min: math.NaN(), Max: math.NaN(), Height: unit.Dp(184), Ticks: []string{"10 min", "5 min", "now"}}.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: e.Th.Sp.S4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -147,7 +148,7 @@ func metricBlade(gtx layout.Context, e *env.Env, label, value string, frac float
 			)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return kit.BladeMeter(gtx, e.Th, frac, e.Th.R.Fg2)
+			return kit.BladeMeter{Fraction: frac, Ink: e.Th.R.Fg2}.Layout(gtx, e.Th)
 		}),
 	)
 }
@@ -156,7 +157,7 @@ func serviceLine(gtx layout.Context, e *env.Env, name, status string, tone model
 	return layout.Inset{Top: e.Th.Sp.S2, Bottom: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return kit.Flake(gtx, e.Th, tone, -1, unit.Dp(10))
+				return kit.Flake(gtx, e.Th, appkit.Tone(tone), -1, unit.Dp(10))
 			}),
 			layout.Flexed(1, kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg, name)),
 			layout.Rigid(kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, status)),

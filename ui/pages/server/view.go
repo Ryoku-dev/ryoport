@@ -10,12 +10,12 @@ import (
 	"gioui.org/io/clipboard"
 	"gioui.org/layout"
 	"gioui.org/unit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -25,16 +25,16 @@ type View struct {
 	pane   common.Pane
 	header common.Header
 
-	connect        kit.SplitButton
+	connect        kit.SplitPlaque
 	connectPopover kit.Popover
 	connectMenu    kit.Menu
-	files          kit.Button
-	runCommand     kit.Button
-	overflow       kit.IconButton
+	files          kit.Plaque
+	runCommand     kit.Plaque
+	overflow       kit.IconPlaque
 	overflowPop    kit.Popover
 	overflowMenu   kit.Menu
 	command        kit.TextField
-	sendCommand    kit.Button
+	sendCommand    kit.Plaque
 	commandOpen    bool
 
 	auth      authView
@@ -169,7 +169,8 @@ func (v *View) layoutActions(gtx layout.Context, e *env.Env, resource model.Reso
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return v.connectPopover.Layout(gtx,
 				func(gtx layout.Context) layout.Dimensions {
-					return v.connect.Layout(gtx, e.Th, kit.Gold, icons.Terminal, "Connect", v.connectPopover.Open)
+					v.connect.Kind, v.connect.Icon, v.connect.Label, v.connect.Open = kit.PlaqueGold, icons.Terminal, "Connect", v.connectPopover.Open
+					return v.connect.Layout(gtx, e.Th)
 				},
 				func(gtx layout.Context) layout.Dimensions {
 					return v.connectMenu.Layout(gtx, e.Th, connectItems)
@@ -177,15 +178,18 @@ func (v *View) layoutActions(gtx layout.Context, e *env.Env, resource model.Reso
 			)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.files.Layout(gtx, e.Th, kit.Line, icons.FolderOpen, "Files")
+			v.files.Kind, v.files.Icon, v.files.Label = kit.PlaqueLine, icons.FolderOpen, "Files"
+			return v.files.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.runCommand.Layout(gtx, e.Th, kit.Line, icons.Terminal, "Run a command")
+			v.runCommand.Kind, v.runCommand.Icon, v.runCommand.Label = kit.PlaqueLine, icons.Terminal, "Run a command"
+			return v.runCommand.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return v.overflowPop.Layout(gtx,
 				func(gtx layout.Context) layout.Dimensions {
-					return v.overflow.Layout(gtx, e.Th, kit.Line, icons.MoreHoriz, "More actions")
+					v.overflow.Kind, v.overflow.Icon, v.overflow.Description = kit.PlaqueLine, icons.MoreHoriz, "More actions"
+					return v.overflow.Layout(gtx, e.Th)
 				},
 				func(gtx layout.Context) layout.Dimensions {
 					return v.overflowMenu.Layout(gtx, e.Th, overflowItems)
@@ -281,11 +285,13 @@ func (v *View) layoutCommand(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.End, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return cappedField(gtx, func(gtx layout.Context) layout.Dimensions {
-				return v.command.Layout(gtx, e.Th, "Command", "uptime", "Runs in a terminal on the server.", "")
+				v.command.Label, v.command.Placeholder, v.command.Help, v.command.Error = "Command", "uptime", "Runs in a terminal on the server.", ""
+				return v.command.Layout(gtx, e.Th)
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.sendCommand.Layout(gtx, e.Th, kit.Gold, icons.KeyboardReturn, "Run")
+			v.sendCommand.Kind, v.sendCommand.Icon, v.sendCommand.Label = kit.PlaqueGold, icons.KeyboardReturn, "Run"
+			return v.sendCommand.Layout(gtx, e.Th)
 		}),
 	)
 }

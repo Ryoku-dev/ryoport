@@ -8,10 +8,10 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
-	"github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -94,13 +94,16 @@ func (v *View) layoutHardware(gtx layout.Context, e *env.Env, resource model.Res
 	}
 	children = append(children,
 		layout.Rigid(hardwareRow(e, "Processor", "Virtual CPU cores", func(gtx layout.Context) layout.Dimensions {
-			return v.hardware.cores.Layout(controlGTX(gtx), e.Th, "cores")
+			v.hardware.cores.Unit = "cores"
+			return v.hardware.cores.Layout(controlGTX(gtx), e.Th)
 		})),
 		layout.Rigid(hardwareRow(e, "Memory", "Memory reserved for the guest", func(gtx layout.Context) layout.Dimensions {
-			return v.hardware.ram.Layout(controlGTX(gtx), e.Th, "GB")
+			v.hardware.ram.Unit = "GB"
+			return v.hardware.ram.Layout(controlGTX(gtx), e.Th)
 		})),
 		layout.Rigid(hardwareRow(e, "Disk size", "The configured virtual disk capacity", func(gtx layout.Context) layout.Dimensions {
-			return v.hardware.disk.Layout(controlGTX(gtx), e.Th, "GB")
+			v.hardware.disk.Unit = "GB"
+			return v.hardware.disk.Layout(controlGTX(gtx), e.Th)
 		})),
 		layout.Rigid(hardwareRow(e, "Display", "How the machine opens", func(gtx layout.Context) layout.Dimensions {
 			pickerGTX := controlGTX(gtx)
@@ -108,10 +111,12 @@ func (v *View) layoutHardware(gtx layout.Context, e *env.Env, resource model.Res
 			return v.hardware.display.Layout(pickerGTX, e.Th, "", displayOptions[:], v.hardware.displayIndex)
 		})),
 		layout.Rigid(hardwareRow(e, "TPM", "A virtual trusted platform module", func(gtx layout.Context) layout.Dimensions {
-			return v.hardware.tpm.Layout(controlGTX(gtx), e.Th, "")
+			v.hardware.tpm.Label = ""
+			return v.hardware.tpm.Layout(controlGTX(gtx), e.Th)
 		})),
 		layout.Rigid(hardwareRow(e, "Secure boot", "Verify the guest boot chain", func(gtx layout.Context) layout.Dimensions {
-			return v.hardware.secureBoot.Layout(controlGTX(gtx), e.Th, "")
+			v.hardware.secureBoot.Label = ""
+			return v.hardware.secureBoot.Layout(controlGTX(gtx), e.Th)
 		})),
 	)
 	facts := []kit.Fact{

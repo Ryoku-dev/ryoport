@@ -8,10 +8,11 @@ import (
 	"gioui.org/layout"
 	"gioui.org/unit"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
-	"github.com/ryoku-dev/ryoport/ui/kit"
-	"github.com/ryoku-dev/ryoport/ui/theme"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 )
 
 // Class is the window's layout class; structure changes between classes,
@@ -32,29 +33,6 @@ func ClassFor(width unit.Dp) Class {
 		return Medium
 	}
 	return Compact
-}
-
-type Filter string
-
-const (
-	FilterAll      Filter = ""
-	FilterMachines Filter = "machines"
-	FilterServers  Filter = "servers"
-	FilterConsoles Filter = "consoles"
-)
-
-// Match reports whether a kind shows under the filter. Passthrough machines
-// count as machines.
-func (f Filter) Match(k model.Kind) bool {
-	switch f {
-	case FilterMachines:
-		return k == model.KindMachine || k == model.KindPassthrough
-	case FilterServers:
-		return k == model.KindServer
-	case FilterConsoles:
-		return k == model.KindConsole
-	}
-	return true
 }
 
 type DraftKind string
@@ -88,36 +66,67 @@ type Confirm struct {
 	Run           func()
 }
 
+// Section is the section a draft opens in: servers and consoles under
+// Servers, every machine flow under Machines.
+func (d DraftKind) Section() store.Page {
+	switch d {
+	case DraftServer, DraftConsole:
+		return store.PageServers
+	}
+	return store.PageMachines
+}
+
 // Nav is where the user is. Pages change it; the shell lays the window out
 // from it and reports it to the store.
 type Nav struct {
-	Page     store.Page
+	Page store.Page
+	// Selected is the resource open in the current section's work pane. It
+	// is empty on every other page, so pollers never watch a resource the
+	// window does not show.
 	Selected model.ID
 	Draft    Draft
-	Filter   Filter
-	Query    string
 	Palette  bool
 	Confirm  *Confirm
 
+	// kept is each section's selection while another page shows, so going
+	// back to a section returns to what it had open.
+	kept          map[store.Page]model.ID
 	tabs          map[model.Kind]string
 	focusSearch   bool
 	focusPassword bool
 }
 
-// Go changes page, closing the palette and any draft.
-func (n *Nav) Go(p store.Page) {
+// enter moves to page p, keeping the section being left and restoring the
+// one being entered. It closes the palette and any draft.
+func (n *Nav) enter(p store.Page) {
+	if n.Page.Section() {
+		if n.kept == nil {
+			n.kept = make(map[store.Page]model.ID)
+		}
+		n.kept[n.Page] = n.Selected
+	}
 	n.Page = p
-	n.Palette = false
+	n.Selected = ""
+	if p.Section() {
+		n.Selected = n.kept[p]
+	}
 	n.Draft = Draft{}
+	n.Palette = false
 }
 
-// Home returns to the view from above: the fleet page with nothing open.
-func (n *Nav) Home() {
-	n.Page = store.PageFleet
-	n.Selected = ""
-	n.Draft = Draft{}
-	n.Palette = false
+// Go changes page. Going to the section already shown returns it to its
+// overview, so its destination is also the way back to the top.
+func (n *Nav) Go(p store.Page) {
+	if p == n.Page && p.Section() {
+		n.Clear()
+		n.Palette = false
+		return
+	}
+	n.enter(p)
 }
+
+// Home returns to the view from above.
+func (n *Nav) Home() { n.Go(store.PageHome) }
 
 // AskPassword selects a server and asks its view to focus the password field.
 func (n *Nav) AskPassword(id model.ID) {
@@ -132,15 +141,13 @@ func (n *Nav) TakeFocusPassword() bool {
 	return f
 }
 
-// Select shows a resource in the detail pane, closing any draft.
+// Select opens a resource in its section's work pane, closing any draft.
 func (n *Nav) Select(id model.ID) {
-	n.Page = store.PageFleet
+	n.enter(store.PageFor(id.Kind()))
 	n.Selected = id
-	n.Draft = Draft{}
-	n.Palette = false
 }
 
-// Clear leaves the detail pane on the fleet overview.
+// Clear leaves the section's work pane on its overview.
 func (n *Nav) Clear() {
 	n.Selected = ""
 	n.Draft = Draft{}
@@ -149,20 +156,21 @@ func (n *Nav) Clear() {
 // Shows reports whether the work pane is showing resource id, so the list
 // marks a row as where you are only while its detail is actually open.
 func (n *Nav) Shows(id model.ID) bool {
-	return id != "" && id == n.Selected && n.Page == store.PageFleet && n.Draft == (Draft{})
+	return id != "" && id == n.Selected && n.Page.Section() && n.Draft == (Draft{})
 }
 
+// Open shows a draft in the work pane of the section it belongs to.
 func (n *Nav) Open(d Draft) {
-	n.Page = store.PageFleet
+	n.enter(d.Kind.Section())
 	n.Draft = d
-	n.Palette = false
 }
 
 func (n *Nav) CloseDraft() { n.Draft = Draft{} }
 
-// Back undoes one level: an overlay, a draft, the create page, then the
-// detail pane, which leaves the overview (or, on a compact window, the list).
-// It reports false when there was nothing to go back from.
+// Back undoes one level: an overlay, a draft, the catalogue (back to
+// Machines), Activity or Settings (back Home), then the detail pane, which
+// leaves the section's overview (or, on a compact window, its list). It
+// reports false when there was nothing to go back from.
 func (n *Nav) Back() bool {
 	switch {
 	case n.Confirm != nil:
@@ -171,8 +179,10 @@ func (n *Nav) Back() bool {
 		n.Palette = false
 	case n.Draft.Kind != DraftNone:
 		n.Draft = Draft{}
-	case n.Page != store.PageFleet:
-		n.Page = store.PageFleet
+	case n.Page == store.PageCreate:
+		n.enter(store.PageMachines)
+	case n.Page == store.PageActivity || n.Page == store.PageSettings:
+		n.enter(store.PageHome)
 	case n.Selected != "":
 		n.Selected = ""
 	default:
@@ -192,11 +202,9 @@ func (n *Nav) SetTab(k model.Kind, tab string) {
 
 func (n *Nav) Ask(c Confirm) { n.Confirm = &c }
 
-// FocusSearch asks the fleet list to focus its search field on the next frame.
-func (n *Nav) FocusSearch() {
-	n.Page = store.PageFleet
-	n.focusSearch = true
-}
+// FocusSearch asks the section's list to focus its search field on the next
+// frame.
+func (n *Nav) FocusSearch() { n.focusSearch = true }
 
 func (n *Nav) TakeFocusSearch() bool {
 	f := n.focusSearch
@@ -210,12 +218,18 @@ type Files interface {
 }
 
 type Env struct {
-	Th       *theme.Theme
+	Th *theme.Theme
+	// Desktop is set while Ryoport runs on a Ryoku desktop and wears its
+	// style, colours and reduced motion rather than choices of its own.
+	Desktop bool
+	// Visible is false while the window is minimised: views that poll for
+	// what they show (a container's logs) stop then, as the store does.
+	Visible  bool
 	Snap     *store.Snapshot
 	Ops      store.Ops
 	Nav      *Nav
-	Logos    *kit.Logos
-	Placards *kit.Placards
+	Logos    *appkit.Logos
+	Placards *kit.Placard
 	Class    Class
 	Now      time.Time
 	// Frame counts the window's frames, so a view can tell it was not drawn
