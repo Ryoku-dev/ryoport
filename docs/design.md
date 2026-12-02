@@ -178,8 +178,18 @@ and the container runs) and Storage (mounts, and how many environment
 variables it has, never their values).
 
 **Activity.** Jobs with cancel, things that need you with their fix, and the
-history by day, filterable by resource. Jobs are drawn on one time scale, so a
-long install looks long.
+history by day, filterable by resource. Under the title one line of proof
+("38 events in the last 7 days, 4 failed, 2 need you."). At full width the
+page spans up to 1680 dp with the resource picker level with the title, then
+three summary cards: events per day over the last 14 days as an engraved
+chart, the count of each outcome with a meter of the failed share, and the
+five most active resources, each a row that filters to it (again, or Show all,
+clears it; this card always ranks every resource). Below, History is one card
+of dense rows that open their resource (time, flake, text, the resource as a
+chip that filters, the detail after the text) beside a narrower column of In
+progress, Needs you and Last hour, each left out when empty; below 1100 dp of
+content that column moves above History. Jobs are drawn on one time scale, so
+a long install looks long.
 
 **Settings.** Appearance (on a Ryoku desktop only density, with a line
 pointing to Ryoku Settings › Appearance), new machine defaults, the VM engine, GPU

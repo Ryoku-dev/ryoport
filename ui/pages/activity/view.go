@@ -2,6 +2,7 @@ package activity
 
 import (
 	"image"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -34,9 +35,6 @@ const (
 	itemDay
 	itemEvent
 	itemEmpty
-	itemWideJobs
-	itemWideStatus
-	itemWideHistory
 )
 
 type activityItem struct {
@@ -67,12 +65,27 @@ type View struct {
 	dataDay      int
 	historyStart int
 	dataBuilt    bool
+
+	// the proof under the title and the big view's summary band
+	proof   string
+	daily   []float64
+	outcome outcome
+	active  []activeResource
+
+	// the big view's list blocks, history row tops and press targets
+	blocks     []wideBlock
+	tops       []int
+	eventRows  map[model.Event]*eventRow
+	activeRows map[model.ID]*press
+	showAll    kit.Plaque
 }
 
 func New() *View {
 	view := &View{
 		jobButtons: make(map[string]*kit.Plaque),
 		fixButtons: make(map[string]*kit.Plaque),
+		eventRows:  make(map[model.Event]*eventRow),
+		activeRows: make(map[model.ID]*press),
 	}
 	view.list.Axis = layout.Vertical
 	view.wideList.Axis = layout.Vertical
@@ -88,6 +101,7 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if index, changed := v.picker.Changed(gtx); changed && index >= 0 && index < len(v.filterIDs) {
 		v.filter = v.filterIDs[index]
 	}
+	v.handleWide(gtx, e)
 	selected := selectedFilter(v.filterIDs, v.filter)
 	v.filter = v.filterIDs[selected]
 	day := e.Now.Year()*400 + e.Now.YearDay()
@@ -96,10 +110,13 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		v.dataRev, v.dataFilter, v.dataDay, v.dataBuilt = e.Snap.Rev, v.filter, day, true
 	}
 	v.handleActions(gtx, e)
+	if e.Class == env.Expanded {
+		th := e.Th
+		return layout.Inset{Top: th.Sp.S4, Bottom: th.Sp.S5, Left: th.Sp.S5, Right: th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return v.layoutWide(gtx, e, v.filterLabels, selected)
+		})
+	}
 	return layout.Inset{Top: 34, Bottom: 34, Left: 36, Right: 36}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		if e.Class == env.Expanded {
-			return v.layoutExpanded(gtx, e, v.filterLabels, selected)
-		}
 		return v.list.Layout(gtx, e.Th, len(v.items), func(gtx layout.Context, index int) layout.Dimensions {
 			item := v.items[index]
 			switch item.kind {
@@ -163,6 +180,26 @@ func (v *View) rebuild(e *env.Env) {
 	}
 	v.spans = jobTimeline(filteredJobs, e.Now)
 
+	since := dayStart(e.Now, summaryDays)
+	v.proof = proofSentence(filteredEvents, len(v.alerts), e.Now)
+	v.daily = dailyCounts(filteredEvents, e.Now, summaryDays)
+	v.outcome = outcomes(filteredEvents, since)
+	v.active = mostActive(e.Snap.Events, since, activeLimit)
+	shown := make(map[model.Event]bool, len(filteredEvents))
+	for _, event := range filteredEvents {
+		shown[event] = true
+	}
+	for event := range v.eventRows {
+		if !shown[event] {
+			delete(v.eventRows, event)
+		}
+	}
+	for id := range v.activeRows {
+		if !slices.ContainsFunc(v.active, func(item activeResource) bool { return item.ID == id }) {
+			delete(v.activeRows, id)
+		}
+	}
+
 	v.items = append(v.items, activityItem{kind: itemPageTitle})
 	if len(v.jobs) > 0 {
 		v.items = append(v.items, activityItem{kind: itemSection, text: "In progress"})
@@ -218,167 +255,25 @@ func (v *View) handleActions(gtx layout.Context, e *env.Env) {
 	}
 }
 
+// layoutTitle is the medium and compact title: the page name with its proof
+// under it, and the resource picker.
 func (v *View) layoutTitle(gtx layout.Context, e *env.Env, labels []string, selected int) layout.Dimensions {
+	th := e.Th
 	return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Spacing: layout.SpaceBetween}.Layout(gtx,
-			layout.Rigid(kit.Text(e.Th, e.Th.T.Section, e.Th.R.Fg, "Activity")),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return v.picker.Layout(gtx, e.Th, "Resource", labels, selected)
-			}),
-		)
-	})
-}
-
-func (v *View) layoutExpanded(gtx layout.Context, e *env.Env, labels []string, selected int) layout.Dimensions {
-	var blocks [3]itemKind
-	count := 0
-	if len(v.jobs) > 0 {
-		blocks[count] = itemWideJobs
-		count++
-	}
-	if len(v.spans) > 0 || len(v.alerts) > 0 {
-		blocks[count] = itemWideStatus
-		count++
-	}
-	if len(v.groups) > 0 {
-		blocks[count] = itemWideHistory
-		count++
-	}
-	if count == 0 {
-		blocks[0] = itemEmpty
-		count = 1
-	}
-	width := min(gtx.Constraints.Max.X, gtx.Dp(1240))
-	return activityCenteredPane(gtx, width, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Bottom: 13}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return v.layoutTitle(gtx, e, labels, selected)
-				})
-			}),
+		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S4)}.Layout(gtx,
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return v.wideList.Layout(gtx, e.Th, count, func(gtx layout.Context, index int) layout.Dimensions {
-					switch blocks[index] {
-					case itemWideJobs:
-						return v.layoutWideJobs(gtx, e)
-					case itemWideStatus:
-						return v.layoutWideStatus(gtx, e)
-					case itemWideHistory:
-						return v.layoutWideHistory(gtx, e)
-					default:
-						return kit.Empty{Icon: icons.History, Title: "No activity yet", Body: "Work on a machine or connect to a server and its history will appear here."}.Layout(gtx, e.Th)
-					}
-				})
+				return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S1)}.Layout(gtx,
+					layout.Rigid(kit.Text(th, th.T.Section, th.R.Fg, "Activity")),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return kit.Label{Style: th.T.Proof, Color: th.R.Fg2, MaxLines: 2}.Layout(gtx, th, v.proof)
+					}),
+				)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return v.picker.Layout(gtx, th, "Resource", labels, selected)
 			}),
 		)
 	})
-}
-
-func (v *View) layoutWideJobs(gtx layout.Context, e *env.Env) layout.Dimensions {
-	return activityWideSection(gtx, e, "In progress", func(gtx layout.Context) layout.Dimensions {
-		return appkit.Columns(gtx, 520, 13, len(v.jobs), func(gtx layout.Context, index int) layout.Dimensions {
-			return v.layoutJob(gtx, e, v.jobs[index])
-		})
-	})
-}
-
-func (v *View) layoutWideStatus(gtx layout.Context, e *env.Env) layout.Dimensions {
-	hasTimeline := len(v.spans) > 0
-	hasAlerts := len(v.alerts) > 0
-	return layout.Inset{Bottom: 21}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		switch {
-		case hasTimeline && hasAlerts:
-			return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(21)}.Layout(gtx,
-				layout.Flexed(.64, func(gtx layout.Context) layout.Dimensions {
-					return v.layoutTimelinePanel(gtx, e)
-				}),
-				layout.Flexed(.36, func(gtx layout.Context) layout.Dimensions {
-					return v.layoutAlertPanel(gtx, e)
-				}),
-			)
-		case hasTimeline:
-			width := min(gtx.Constraints.Max.X, gtx.Dp(760))
-			return activityCenteredPane(gtx, width, func(gtx layout.Context) layout.Dimensions {
-				return v.layoutTimelinePanel(gtx, e)
-			})
-		case hasAlerts:
-			width := min(gtx.Constraints.Max.X, gtx.Dp(520))
-			return activityCenteredPane(gtx, width, func(gtx layout.Context) layout.Dimensions {
-				return v.layoutAlertPanel(gtx, e)
-			})
-		default:
-			return layout.Dimensions{}
-		}
-	})
-}
-
-func (v *View) layoutTimelinePanel(gtx layout.Context, e *env.Env) layout.Dimensions {
-	return activityPanel(gtx, e, "Last hour", func(gtx layout.Context) layout.Dimensions {
-		return appkit.Card(gtx, e.Th, e.Th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
-			return layout.UniformInset(16).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return activityColumn(gtx, len(v.spans)+1, 0, func(gtx layout.Context, index int) layout.Dimensions {
-					if index == 0 {
-						return layout.Inset{Left: 180}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							return layoutTimelineScale(gtx, e.Th)
-						})
-					}
-					return v.layoutTimelineRow(gtx, e, v.spans[index-1])
-				})
-			})
-		})
-	})
-}
-
-func (v *View) layoutAlertPanel(gtx layout.Context, e *env.Env) layout.Dimensions {
-	return activityPanel(gtx, e, "Needs you", func(gtx layout.Context) layout.Dimensions {
-		return activityColumn(gtx, len(v.alerts), 0, func(gtx layout.Context, index int) layout.Dimensions {
-			return v.layoutAlert(gtx, e, v.alerts[index])
-		})
-	})
-}
-
-func (v *View) layoutWideHistory(gtx layout.Context, e *env.Env) layout.Dimensions {
-	return activityWideSection(gtx, e, "History", func(gtx layout.Context) layout.Dimensions {
-		return appkit.Card(gtx, e.Th, e.Th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Left: 16, Right: 16, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				count := 0
-				if v.historyStart >= 0 {
-					count = len(v.items) - v.historyStart
-				}
-				return activityColumn(gtx, count, 0, func(gtx layout.Context, index int) layout.Dimensions {
-					item := v.items[v.historyStart+index]
-					switch item.kind {
-					case itemDay:
-						top := unit.Dp(13)
-						if index == 0 {
-							top = 8
-						}
-						return layout.Inset{Top: top, Bottom: 4}.Layout(gtx, kit.Text(e.Th, e.Th.T.Group, e.Th.R.Fg3, item.text))
-					case itemEvent:
-						group := v.groups[item.index>>16]
-						return v.layoutEvent(gtx, e, group.Events[item.index&0xffff])
-					default:
-						return layout.Dimensions{}
-					}
-				})
-			})
-		})
-	})
-}
-
-func activityWideSection(gtx layout.Context, e *env.Env, title string, body layout.Widget) layout.Dimensions {
-	return layout.Inset{Bottom: 21}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return activityPanel(gtx, e, title, body)
-	})
-}
-
-func activityPanel(gtx layout.Context, e *env.Env, title string, body layout.Widget) layout.Dimensions {
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Bottom: 8}.Layout(gtx, kit.Text(e.Th, e.Th.T.Title, e.Th.R.Fg, title))
-		}),
-		layout.Rigid(body),
-	)
 }
 
 func activityCenteredPane(gtx layout.Context, width int, body layout.Widget) layout.Dimensions {
@@ -448,14 +343,20 @@ func (v *View) layoutJob(gtx layout.Context, e *env.Env, job model.Job) layout.D
 }
 
 func (v *View) layoutTimelineRow(gtx layout.Context, e *env.Env, span timelineSpan) layout.Dimensions {
+	return v.layoutTimelineRowWidth(gtx, e, span, gtx.Dp(180))
+}
+
+// layoutTimelineRowWidth is a job's name in a column labelWidth wide and its
+// span on the hour's scale beside it.
+func (v *View) layoutTimelineRowWidth(gtx layout.Context, e *env.Env, span timelineSpan, labelWidth int) layout.Dimensions {
 	label := span.Job.Title
 	if span.Job.Phase != "" {
 		label += ", " + strings.ToLower(span.Job.Phase)
 	}
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Min.X = gtx.Dp(180)
-			gtx.Constraints.Max.X = gtx.Dp(180)
+			gtx.Constraints.Min.X = labelWidth
+			gtx.Constraints.Max.X = labelWidth
 			return kit.Label{Style: e.Th.T.Caption, Color: e.Th.R.Fg2, MaxLines: 1}.Layout(gtx, e.Th, label)
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -479,7 +380,9 @@ func (v *View) layoutAlert(gtx layout.Context, e *env.Env, alert model.Alert) la
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return kit.Flake(gtx, e.Th, appkit.Tone(tone), 1, 12) }),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-							layout.Rigid(kit.Text(e.Th, e.Th.T.Row, e.Th.R.Fg, alert.Title)),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return kit.Label{Style: e.Th.T.Row, Color: e.Th.R.Fg, MaxLines: 2}.Layout(gtx, e.Th, alert.Title)
+							}),
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 								return layout.Inset{Top: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 									return kit.Label{Style: e.Th.T.Caption, Color: e.Th.R.Fg2}.Layout(gtx, e.Th, alert.Body)
