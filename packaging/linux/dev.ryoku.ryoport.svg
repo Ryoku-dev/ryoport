@@ -1,7 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <title>Ryoport</title>
-  <path d="M112 0h288l112 112v288L400 512H112L0 400V112z" fill="#e3e3e3"/>
-  <path d="M196 112h120l84 84v120l-84 84H196l-84-84V196z" fill="none" stroke="#121212" stroke-width="24" stroke-linejoin="miter"/>
-  <path d="M250 262l34-52 40-22-24 39-42 43z" fill="#e0553a"/>
-  <circle cx="256" cy="256" r="18" fill="#121212"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="surface" x1="0" y1="0" x2="0.95" y2="1">
+      <stop stop-color="#22272d"/><stop offset="1" stop-color="#2d3540"/>
+    </linearGradient>
+    <linearGradient id="facet" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#2d3540"/><stop offset="1" stop-color="#485b70"/>
+    </linearGradient>
+    <clipPath id="tile"><rect x="4" y="4" width="248" height="248" rx="32"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect x="4" y="4" width="248" height="248" fill="url(#surface)"/>
+    <path d="M252 153V252H145Z" fill="url(#facet)"/>
+  </g>
+  <rect x="4.75" y="4.75" width="246.5" height="246.5" rx="31.25" fill="none" stroke="#fff" stroke-opacity=".09" stroke-width="1.5"/>
+  <g stroke="#f0eff1"><path d="M71 111 120 81q8-5 16 0l49 30q8 5 0 10l-49 30q-8 5-16 0l-49-30q-8-5 0-10Z" stroke="none" fill="#f0eff1"/><path d="m83 141-12 8q-5 3 0 6l52 31q5 3 10 0l52-31q5-3 0-6l-12-8" fill="none" stroke="#b9bcc2" stroke-width="8" stroke-linejoin="round"/></g>
 </svg>
