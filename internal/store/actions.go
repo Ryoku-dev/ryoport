@@ -293,7 +293,13 @@ func (s *Store) RestoreSeal(name string) {
 }
 
 func (s *Store) MakeTemplate(name, template string) {
-	s.machineAction(name, "Created template "+template, "create template "+template, func(ctx context.Context) error { return s.o.Build.MakeTemplate(ctx, name, template) })
+	s.machineAction(name, "Created template "+template, "create template "+template, func(ctx context.Context) error {
+		if err := s.o.Build.MakeTemplate(ctx, name, template); err != nil {
+			return err
+		}
+		s.refreshTemplates()
+		return nil
+	})
 }
 
 func (s *Store) Delete(name string, diskOnly bool) {
@@ -339,8 +345,13 @@ func (s *Store) VirtIO(name string) string {
 }
 
 func (s *Store) Create(osName, release, edition string) string {
+	defaults := s.Snapshot().Settings.Defaults
+	options := build.CreateOptions{
+		OS: osName, Release: release, Edition: edition,
+		Cores: defaults.Cores, RAMGB: defaults.RAMGB, DiskGB: defaults.DiskGB,
+	}
 	return s.startJob("Create "+osName, "", "Created", func(ctx context.Context, emit func(build.Event)) (string, error) {
-		return s.o.Build.Create(ctx, osName, release, edition, emit)
+		return s.o.Build.Create(ctx, options, emit)
 	})
 }
 
@@ -350,6 +361,8 @@ func (s *Store) Import(name, iso, guest, osName string) {
 }
 
 func (s *Store) Instant(options build.InstantOptions) string {
+	defaults := s.Snapshot().Settings.Defaults
+	options.Cores, options.RAMGB, options.DiskGB = defaults.Cores, defaults.RAMGB, defaults.DiskGB
 	name := options.Name
 	if name == "" {
 		name = options.OS + "-instant"

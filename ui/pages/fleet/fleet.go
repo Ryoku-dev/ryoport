@@ -79,7 +79,7 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 
 	v.handleEvents(gtx, e)
-	focusSearch := e.Nav.TakeFocusSearch()
+	focusSearch := e.Nav.Draft.Kind != env.DraftInstant && e.Nav.TakeFocusSearch()
 
 	return layout.Inset{Top: 16, Right: e.Th.Sp.S3, Bottom: e.Th.Sp.S3, Left: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -239,7 +239,7 @@ func (v *View) layoutTools(gtx layout.Context, e *env.Env, focusSearch bool) lay
 				v.search.Focus(gtx)
 			}
 			v.search.Placeholder, v.search.Hint = searchPlaceholder(v.page), "/"
-			dims := v.search.Layout(gtx, e.Th)
+			dims := appkit.Search(gtx, e.Th, &v.search)
 			v.query = v.search.Text()
 			return dims
 		}),
@@ -327,6 +327,7 @@ func (v *View) layoutRows(gtx layout.Context, e *env.Env) layout.Dimensions {
 }
 
 func (v *View) layoutEmpty(gtx layout.Context, e *env.Env) layout.Dimensions {
+	v.primary.Small, v.secondary.Small = true, true
 	switch v.page {
 	case store.PageServers:
 		v.primary.Kind, v.primary.Icon, v.primary.Label = kit.PlaqueGold, icons.Dns, "Add a server"
@@ -401,7 +402,7 @@ func (v *View) layoutIndeterminateBlade(gtx layout.Context, e *env.Env, size ima
 	height := max(1, gtx.Dp(2))
 	segment := max(1, size.X/4)
 	start := 0
-	if !anim.Reduced() {
+	if e.Focused && !anim.Reduced() {
 		phase := anim.Phase(gtx, 4*e.Th.Motion.Field)
 		start = int(float32(size.X+segment)*phase) - segment
 	}

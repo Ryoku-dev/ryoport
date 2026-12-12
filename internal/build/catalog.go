@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/ryoku-dev/ryoport/internal/fetch"
 	"github.com/ryoku-dev/ryoport/internal/vm"
@@ -107,25 +108,44 @@ func atomicWrite(path string, data []byte, mode os.FileMode) error {
 func (b *Builder) RawCatalog(ctx context.Context, refresh bool) ([]byte, error) {
 	cache := xdg.CatalogCache()
 	if !refresh {
-		if data, err := readRegular(cache); err == nil && len(data) > 0 {
+		if data, err := readCatalogCache(cache); err == nil {
 			return data, nil
 		}
 	}
-	cmd := exec.CommandContext(ctx, "quickget", "--list-json")
+	lookup, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(lookup, "quickget", "--list-json")
+	cmd.WaitDelay = 2 * time.Second
 	data, err := cmd.Output()
-	if err == nil && len(data) > 0 && json.Valid(data) {
-		if writeErr := atomicWrite(cache, data, 0o644); writeErr != nil {
-			return nil, writeErr
-		}
-		return data, nil
-	}
-	if cached, readErr := readRegular(cache); readErr == nil && len(cached) > 0 {
-		return cached, nil
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
 	}
 	if err == nil {
-		err = errors.New("quickget returned an invalid OS catalogue")
+		_, err = decodeCatalog(data)
+	}
+	if err == nil {
+		_ = atomicWrite(cache, data, 0o644)
+		return data, nil
+	}
+	if cached, readErr := readCatalogCache(cache); readErr == nil {
+		return cached, nil
+	}
+	if errors.Is(lookup.Err(), context.DeadlineExceeded) {
+		return nil, errors.New("Quickget took too long to respond. Check your connection and try again.")
+	}
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && len(exit.Stderr) > 0 {
+		err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(exit.Stderr)))
 	}
 	return nil, fmt.Errorf("could not fetch the OS catalogue: %w", err)
+}
+
+func readCatalogCache(path string) ([]byte, error) {
+	data, err := readRegular(path)
+	if err != nil {
+		return nil, err
+	}
+	_, err = decodeCatalog(data)
+	return data, err
 }
 
 func readRegular(path string) ([]byte, error) {
@@ -158,15 +178,28 @@ type catalogRow struct {
 	Option  string `json:"Option"`
 }
 
-// Catalog groups quickget rows in the shape consumed by the old QML catalogue.
+func decodeCatalog(data []byte) ([]catalogRow, error) {
+	var rows []catalogRow
+	if err := json.Unmarshal(data, &rows); err != nil {
+		return nil, fmt.Errorf("quickget catalogue: %w", err)
+	}
+	for _, row := range rows {
+		if row.OS != "" && row.Release != "" {
+			return rows, nil
+		}
+	}
+	return nil, errors.New("quickget returned no installable systems")
+}
+
+// Catalog groups quickget rows by operating system.
 func (b *Builder) Catalog(ctx context.Context, refresh bool) ([]OS, error) {
 	data, err := b.RawCatalog(ctx, refresh)
 	if err != nil {
 		return nil, err
 	}
-	var rows []catalogRow
-	if err := json.Unmarshal(data, &rows); err != nil {
-		return nil, fmt.Errorf("quickget catalogue: %w", err)
+	rows, err := decodeCatalog(data)
+	if err != nil {
+		return nil, err
 	}
 	bySlug := make(map[string]int)
 	systems := make([]OS, 0)

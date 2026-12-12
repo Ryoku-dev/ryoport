@@ -216,10 +216,12 @@ func (d *Draft) actions(gtx layout.Context, e *env.Env, profile backend.Profile,
 			if errs.Any() {
 				buttonGTX = gtx.Disabled()
 			}
+			d.save.Small = true
 			d.save.Kind, d.save.Icon, d.save.Label = kit.PlaqueGold, icons.Save, label
 			return d.save.Layout(buttonGTX, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			d.cancel.Small = true
 			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueLine, icons.Close, "Cancel"
 			return d.cancel.Layout(gtx, e.Th)
 		}),

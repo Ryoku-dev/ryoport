@@ -41,7 +41,7 @@ func Mark(e *env.Env, r model.Resource, size unit.Dp, ink color.NRGBA) layout.Wi
 		if icon == nil {
 			return layout.Dimensions{}
 		}
-		px := gtx.Dp(size)
+		px := min(gtx.Dp(size), gtx.Constraints.Max.X, gtx.Constraints.Max.Y)
 		gtx.Constraints = layout.Exact(image.Pt(px, px))
 		return icon.Layout(gtx, ink)
 	}

@@ -1,7 +1,6 @@
 package common
 
 import (
-	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"image"
 
 	"gioui.org/layout"
@@ -10,6 +9,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/ui/env"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 )
 
 type HeaderContent struct {
@@ -30,24 +30,24 @@ type Header struct {
 func (h *Header) Layout(gtx layout.Context, e *env.Env, c HeaderContent) layout.Dimensions {
 	th := e.Th
 	return h.field.Layout(gtx, th, appkit.Tone(c.Tone), func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Top: 30, Right: 36, Bottom: 26, Left: 36}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Top: th.Sp.S4, Right: 36, Bottom: th.Sp.S4, Left: 36}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			children := make([]layout.FlexChild, 0, 5)
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				compact := gtx.Constraints.Max.X < gtx.Dp(unit.Dp(640))
-				style := th.T.Name
+				style := th.T.Sentence
 				if compact {
-					style = th.T.Sentence
+					style = th.T.Section
 				}
 				name := func(gtx layout.Context) layout.Dimensions {
 					if c.Outline >= 0 {
-						return kit.BecomingName{Name: c.Name, Fraction: c.Outline, Tone: appkit.Tone(c.Tone), Compact: compact}.Layout(gtx, th)
+						return kit.BecomingName{Name: c.Name, Fraction: c.Outline, Tone: appkit.Tone(c.Tone), Compact: true}.Layout(gtx, th)
 					}
 					return kit.Label{Style: style, Color: th.R.Fg, MaxLines: 1}.Layout(gtx, th, c.Name)
 				}
 				row := make([]layout.FlexChild, 0, 2)
 				if c.Mark != nil {
 					row = append(row, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						size := gtx.Dp(unit.Dp(44))
+						size := gtx.Dp(unit.Dp(32))
 						gtx.Constraints = layout.Exact(image.Pt(size, size))
 						return c.Mark(gtx)
 					}))
@@ -78,7 +78,7 @@ func (h *Header) Layout(gtx layout.Context, e *env.Env, c HeaderContent) layout.
 			}
 			if c.Acts != nil {
 				children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Top: th.Sp.S4}.Layout(gtx, c.Acts)
+					return layout.Inset{Top: th.Sp.S3}.Layout(gtx, c.Acts)
 				}))
 			}
 			if c.Below != nil {

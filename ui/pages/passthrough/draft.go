@@ -145,10 +145,12 @@ func (d *Draft) actions(gtx layout.Context, e *env.Env, options backend.CreateOp
 			if !e.Snap.GPU.Ready || errs.Any() {
 				buttonGTX = gtx.Disabled()
 			}
+			d.create.Small = true
 			d.create.Kind, d.create.Icon, d.create.Label = kit.PlaqueGold, icons.Add, "Create"
 			return d.create.Layout(buttonGTX, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			d.cancel.Small = true
 			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueLine, icons.Close, "Cancel"
 			return d.cancel.Layout(gtx, e.Th)
 		}),

@@ -331,10 +331,7 @@ func (s *shell) transitionWorkPane(gtx layout.Context, work bool, body layout.Wi
 		dims := body(gtx)
 		call := record.Stop()
 		opacity := paint.PushOpacity(gtx.Ops, progress)
-		rise := int(float32(gtx.Dp(8)) * (1 - progress))
-		offset := op.Offset(image.Pt(0, rise)).Push(gtx.Ops)
 		call.Add(gtx.Ops)
-		offset.Pop()
 		opacity.Pop()
 		return dims
 	}

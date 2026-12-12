@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/build"
 	"github.com/ryoku-dev/ryoport/internal/config"
 	"github.com/ryoku-dev/ryoport/internal/console"
 	"github.com/ryoku-dev/ryoport/internal/docker"
@@ -66,6 +67,7 @@ type Store struct {
 	events         []model.Event
 	notices        []Notice
 	catalog        Catalog
+	catalogLoading bool
 	logosRequested map[string]bool
 	logoSlots      chan struct{}
 	update         update.Info
@@ -109,7 +111,7 @@ func New(o Options) *Store {
 		starting:       make(map[string]bool),
 		undo:           make(map[string]undoEntry),
 		locks:          make(map[model.ID]*sync.Mutex),
-		catalog:        Catalog{Logos: make(map[string]string)},
+		catalog:        Catalog{Cloud: build.Cloud(), ToolSets: build.ToolSets(), Logos: make(map[string]string)},
 		logosRequested: make(map[string]bool),
 		logoSlots:      make(chan struct{}, 12),
 
@@ -164,6 +166,7 @@ func (s *Store) Run(ctx context.Context) {
 	s.o.Invalidate()
 
 	s.startPollers()
+	go s.refreshTemplates()
 	if settingsErr == nil && settings.Updates.Check && (settings.Updates.LastCheck.IsZero() || s.o.Now().Sub(settings.Updates.LastCheck) >= 24*time.Hour) {
 		s.CheckUpdate()
 	}

@@ -2,8 +2,6 @@ package build
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -48,7 +46,7 @@ func TestCreateFailedDownloadCleansOnlyNewPartial(t *testing.T) {
 			}
 			body += "echo blocked\nexit 1\n"
 			writeExecutable(t, "quickget", body)
-			if _, err := builder.Create(context.Background(), "windows", "11", "", nil); err == nil {
+			if _, err := builder.Create(context.Background(), CreateOptions{OS: "windows", Release: "11"}, nil); err == nil {
 				t.Fatal("failed download succeeded")
 			}
 			_, err := os.Stat(builder.VM.Dir(made))
@@ -60,24 +58,6 @@ func TestCreateFailedDownloadCleansOnlyNewPartial(t *testing.T) {
 				t.Fatalf("new partial folder remains: %v", err)
 			}
 		})
-	}
-}
-
-func TestCreateFastConfigFailureCleansNewPartial(t *testing.T) {
-	testEnvironment(t)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("iso"))
-	}))
-	defer server.Close()
-	writeExecutable(t, "quickget", "#!/bin/sh\ncase \"$1\" in\n --url) echo '"+server.URL+"/install.iso';;\n --create-config) mkdir -p \"$2\"; echo blocked; exit 1;;\nesac\n")
-	builder := New(vm.New())
-	if _, err := builder.Create(context.Background(), "ubuntu", "26.04", "", nil); err == nil {
-		t.Fatal("config failure succeeded")
-	}
-	for _, name := range []string{"ubuntu-26.04", ".staging-ubuntu-26.04"} {
-		if _, err := os.Stat(filepath.Join(builder.VM.Root, name)); !os.IsNotExist(err) {
-			t.Fatalf("partial %s remains: %v", name, err)
-		}
 	}
 }
 

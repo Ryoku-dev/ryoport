@@ -5,7 +5,9 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/io/system"
 	"gioui.org/layout"
+	"gioui.org/op"
 
+	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 )
 
@@ -87,6 +89,11 @@ func (keys) Layout(gtx layout.Context, e *env.Env, shell *shell) {
 			shell.rail.CloseNew()
 		case shortcutSearch:
 			shell.rail.CloseNew()
+			if e.Nav.Page == store.PageCreate || e.Nav.Draft.Kind == env.DraftInstant {
+				e.Nav.FocusSearch()
+				gtx.Execute(op.InvalidateCmd{})
+				break
+			}
 			// Home, Activity and Settings have no list to search: their
 			// search is the palette, as Home's search field is.
 			if !e.Nav.Page.Section() {
@@ -98,9 +105,11 @@ func (keys) Layout(gtx layout.Context, e *env.Env, shell *shell) {
 			}
 			e.Nav.FocusSearch()
 			e.Nav.Palette = false
+			gtx.Execute(op.InvalidateCmd{})
 		case shortcutNew:
 			shell.rail.ToggleNew()
 			e.Nav.Palette = false
+			gtx.Execute(op.InvalidateCmd{})
 		case shortcutDestination:
 			if page := env.Destinations[found.Index].Page; env.Offers(page, e.Snap) {
 				e.Nav.Go(page)
@@ -108,8 +117,16 @@ func (keys) Layout(gtx layout.Context, e *env.Env, shell *shell) {
 			}
 		case shortcutRefresh:
 			e.Ops.Refresh()
+			if e.Nav.Page == store.PageCreate {
+				shell.catalog.Refresh(e.Ops)
+			}
 		case shortcutBack:
-			if !shell.rail.CloseNew() {
+			if shell.rail.CloseNew() {
+				break
+			}
+			if e.Nav.Page == store.PageCreate && e.Nav.Confirm == nil && !e.Nav.Palette && shell.catalog.Back() {
+				gtx.Execute(op.InvalidateCmd{})
+			} else {
 				e.Nav.Back()
 			}
 		case shortcutQuit:

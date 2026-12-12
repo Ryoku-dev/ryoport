@@ -131,6 +131,7 @@ func TestInstantWritesConfigAndSeed(t *testing.T) {
 	name, err := builder.Instant(context.Background(), InstantOptions{
 		OS: "debian", Name: "devbox", Disposable: true,
 		Tools: []string{"git", "spice"}, Pkgs: []string{"ripgrep"},
+		Cores: 2, RAMGB: 4, DiskGB: 48,
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -145,18 +146,58 @@ func TestInstantWritesConfigAndSeed(t *testing.T) {
 	if conf.Get("ryovm_burn") != "1" || conf.Get("ryovm_ssh_user") != "ryoku" || conf.Get("ryovm_tools") != "git,spice" {
 		t.Fatalf("instant config = %s", conf.Bytes())
 	}
+	if conf.Get("fixed_iso") != "devbox/seed.iso" || conf.Get("cpu_cores") != "2" || conf.Get("ram") != "4G" || conf.Get("disk_size") != "48G" {
+		t.Fatalf("instant sizing or seed path = %s", conf.Bytes())
+	}
 	seed, err := os.ReadFile(filepath.Join(capture, "user-data"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	text := string(seed)
-	for _, want := range []string{"name: ryoku", "plain_text_passwd: ryoku", "ssh_authorized_keys:", "path: /usr/local/bin/clip", "  - git", "  - spice-vdagent", "  - ripgrep", "  - bash-completion"} {
+	for _, want := range []string{"name: ryoku", "ssh_pwauth: false", "lock_passwd: true", "ssh_authorized_keys:", "path: /usr/local/bin/clip", "  - git", "  - spice-vdagent", "  - ripgrep", "  - bash-completion"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("seed missing %q\n%s", want, text)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(builder.VM.Dir(name), "seed.iso")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestInstantKeepsExistingMachineFolder(t *testing.T) {
+	testEnvironment(t)
+	builder := New(vm.New())
+	dir := builder.VM.Dir("devbox")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	disk := filepath.Join(dir, "disk.qcow2")
+	if err := os.WriteFile(disk, []byte("existing disk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := builder.Instant(context.Background(), InstantOptions{OS: "debian", Name: "devbox"}, nil); err == nil {
+		t.Fatal("created a machine over an existing folder")
+	}
+	if got, err := os.ReadFile(disk); err != nil || string(got) != "existing disk" {
+		t.Fatalf("existing disk = %q, %v", got, err)
+	}
+}
+
+func TestCatalogReplacesUnusableCache(t *testing.T) {
+	testEnvironment(t)
+	cache := xdg.CatalogCache()
+	if err := os.MkdirAll(filepath.Dir(cache), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cache, []byte(`[{"Display Name":"Old cache"}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeExecutable(t, "quickget", `#!/bin/sh
+printf '%s' '[{"OS":"debian","Release":"13"}]'
+`)
+	systems, err := New(vm.New()).Catalog(context.Background(), false)
+	if err != nil || len(systems) != 1 || systems[0].OS != "debian" {
+		t.Fatalf("catalogue = %v, %v", systems, err)
 	}
 }
 

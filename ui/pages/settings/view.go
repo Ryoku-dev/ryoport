@@ -12,7 +12,6 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/config"
 	"github.com/ryoku-dev/ryoport/internal/model"
-	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
@@ -45,13 +44,12 @@ type View struct {
 	pickedAt       layout.Position
 	pickedSettled  bool
 
-	initialized      bool
-	catalogRequested bool
-	mode             int
-	density          int
-	modeChoice       kit.Segmented
-	densityMode      kit.Segmented
-	reduce           kit.Toggle
+	initialized bool
+	mode        int
+	density     int
+	modeChoice  kit.Segmented
+	densityMode kit.Segmented
+	reduce      kit.Toggle
 
 	cores           kit.Stepper
 	ram             kit.Stepper
@@ -88,10 +86,6 @@ func New() *View {
 func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if !v.initialized {
 		v.initialize(e.Snap.Settings)
-	}
-	if !v.catalogRequested && !e.Snap.Loaded[store.SourceCatalog] {
-		v.catalogRequested = true
-		e.Ops.LoadCatalog(false)
 	}
 	v.handleSelections(gtx, e)
 	if v.extraPendingSet && e.Snap.Rev > v.extraPendingRev {

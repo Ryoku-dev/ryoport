@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Smaller controls.** Search fields, action buttons and resource headers use less space.
+- **Search and create machines.** The install media catalogue opens without KVM, and cloud images are searchable as soon as Ryoport starts. Both flows apply your machine size defaults. New cloud machines sign in with an SSH key.
+- **Browse the machine catalogue.** Search installers and cloud images together by system, version or edition. Filter by source, compare results and set up the selected machine beside the list. In a narrow window, Back keeps your search and place. You can also import a local ISO.
 - **Wears your Ryoku style.** Ryoport now draws in Lithic, Material, Adwaita or Fluent with Ryoku's colours or your wallpaper's, light or dark, as chosen in Ryoku Settings › Appearance, and follows a change at once. Type is Geologica and Martian Mono like the rest of Ryoku.
 - **A real Home.** Ryoport opens on a full-window dashboard: what needs you, what is running, a tile for each section, and how this computer is doing with CPU and memory graphs.
 - **Everything has its own place.** Machines, Servers and Containers are separate sections in the rail, each with its own list, search and overview. Ctrl 1 to 6 go to Home, Machines, Servers, Containers, Activity and Settings.

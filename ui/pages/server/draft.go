@@ -270,10 +270,12 @@ func (d *Draft) layoutActions(gtx layout.Context, e *env.Env, errors validationE
 			if errors.Any() {
 				saveGTX = gtx.Disabled()
 			}
+			d.save.Small = true
 			d.save.Kind, d.save.Icon, d.save.Label = kit.PlaqueGold, icons.Save, "Save"
 			return d.save.Layout(saveGTX, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			d.cancel.Small = true
 			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueLine, icons.Close, "Cancel"
 			return d.cancel.Layout(gtx, e.Th)
 		}),

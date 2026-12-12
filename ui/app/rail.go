@@ -29,6 +29,7 @@ type rail struct {
 	newPopover kit.Popover
 	newMenu    kit.Menu
 	menuItems  []kit.MenuItem
+	focusNew   bool
 }
 
 func (r *rail) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
@@ -69,6 +70,7 @@ func (r *rail) layout(gtx layout.Context, e *env.Env, class kit.FrameClass) layo
 	}
 	if r.kit.NewClicked() {
 		r.newPopover.Open = r.kit.NewOpen
+		r.focusNew = false
 	}
 	if index, ok := r.kit.Selected(); ok && index < len(r.pages) {
 		e.Nav.Go(r.pages[index])
@@ -138,6 +140,10 @@ func (r *rail) LayoutNewOverlay(gtx layout.Context, e *env.Env) {
 				r.menuItems[i] = kit.MenuItem{Icon: item.Icon, Label: item.Label}
 			}
 			dims := r.newMenu.Layout(gtx, e.Th, r.menuItems)
+			if r.focusNew && gtx.Source.Enabled() {
+				r.newMenu.FocusItem(gtx, 0)
+				r.focusNew = false
+			}
 			if selected, ok := r.newMenu.Clicked(gtx); ok && selected >= 0 && selected < len(items) {
 				r.newPopover.Open = false
 				items[selected].Do(e)
@@ -151,10 +157,12 @@ func (r *rail) LayoutNewOverlay(gtx layout.Context, e *env.Env) {
 
 func (r *rail) ToggleNew() {
 	r.newPopover.Open = !r.newPopover.Open
+	r.focusNew = r.newPopover.Open
 }
 
 func (r *rail) CloseNew() bool {
 	wasOpen := r.newPopover.Open
 	r.newPopover.Open = false
+	r.focusNew = false
 	return wasOpen
 }

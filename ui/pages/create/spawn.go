@@ -137,10 +137,12 @@ func (p *Spawn) actions(gtx layout.Context, e *env.Env, submitted bool) layout.D
 	}
 	return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			p.make.Small = true
 			p.make.Kind, p.make.Icon, p.make.Label = kit.PlaqueGold, icons.ContentCopy, "Make it"
 			return p.make.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			p.cancel.Small = true
 			p.cancel.Kind, p.cancel.Icon, p.cancel.Label = kit.PlaqueQuiet, icons.Close, "Cancel"
 			return p.cancel.Layout(gtx, e.Th)
 		}),

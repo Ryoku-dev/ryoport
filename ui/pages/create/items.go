@@ -175,7 +175,7 @@ func draftMark(e *env.Env, osSlug, fallbackName string, fallback *widget.Icon) l
 		if e == nil || fallback == nil {
 			return layout.Dimensions{}
 		}
-		size := gtx.Dp(44)
+		size := min(gtx.Dp(44), gtx.Constraints.Max.X, gtx.Constraints.Max.Y)
 		gtx.Constraints = layout.Exact(image.Pt(size, size))
 		return fallback.Layout(gtx, e.Th.R.Fg)
 	}

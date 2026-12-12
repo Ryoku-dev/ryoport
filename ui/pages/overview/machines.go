@@ -160,6 +160,7 @@ func (m *Machines) layoutHeader(gtx layout.Context, e *env.Env) layout.Dimension
 // actPlaque sets a plaque up and returns it for actHeader.
 func actPlaque(plaque *kit.Plaque, kind kit.PlaqueKind, icon *widget.Icon, label string) *kit.Plaque {
 	plaque.Kind, plaque.Icon, plaque.Label = kind, icon, label
+	plaque.Small = true
 	return plaque
 }
 

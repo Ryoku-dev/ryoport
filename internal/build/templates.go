@@ -176,14 +176,13 @@ func (b *Builder) Spawn(ctx context.Context, tmpl, name string, disposable bool)
 		return "", err
 	}
 	dir := b.VM.Dir(name)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := os.Mkdir(dir, 0o700); err != nil {
 		return "", err
 	}
 	complete := false
 	defer func() {
 		if !complete {
 			_ = os.RemoveAll(dir)
-			_ = os.Remove(b.VM.ConfPath(name))
 		}
 	}()
 	disk := filepath.Join(dir, "disk.qcow2")
@@ -198,7 +197,7 @@ func (b *Builder) Spawn(ctx context.Context, tmpl, name string, disposable bool)
 		{"guest_os", "linux"},
 		{"disk_img", name + "/disk.qcow2"},
 		{"preallocation", "metadata"},
-		{"extra_args", "-drive file=" + filepath.Join(dir, "seed.iso") + ",media=cdrom,readonly=on"},
+		{"fixed_iso", name + "/seed.iso"},
 		{"ryovm_os", meta.OS},
 		{"ryovm_ssh_user", "ryoku"},
 		{"ryovm_burn", "1"},

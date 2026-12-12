@@ -161,7 +161,7 @@ func (s *Store) finishJob(id, result, successVerb string, err error) {
 	s.mu.Unlock()
 	s.o.Invalidate()
 	time.AfterFunc(30*time.Minute, s.publish)
-	if err == nil {
+	if err == nil || result != "" {
 		switch target.Kind() {
 		case model.KindMachine:
 			go s.refreshMachines()
@@ -195,32 +195,46 @@ func sortJobs(jobs []model.Job) {
 }
 
 func (s *Store) LoadCatalog(refresh bool) {
+	s.mu.Lock()
+	if s.catalogLoading || (!refresh && s.loaded[SourceCatalog] && s.errors[SourceCatalog] == "") {
+		s.mu.Unlock()
+		return
+	}
+	s.catalogLoading = true
+	delete(s.errors, SourceCatalog)
+	delete(s.loaded, SourceCatalog)
+	s.publishLocked()
+	s.mu.Unlock()
+	s.o.Invalidate()
+
 	go func() {
 		catalog, err := s.o.Build.Catalog(s.currentContext(), refresh)
-		if err != nil {
-			s.setSourceError(SourceCatalog, err)
-			return
-		}
-		templates, templateErr := build.Templates()
-		if templateErr != nil {
-			s.setSourceError(SourceCatalog, templateErr)
-			return
-		}
 		s.mu.Lock()
-		s.catalog.OS = catalog
-		s.catalog.Cloud = build.Cloud()
-		s.catalog.Templates = templates
-		s.catalog.ToolSets = build.ToolSets()
-		if s.catalog.Logos == nil {
-			s.catalog.Logos = make(map[string]string)
+		s.catalogLoading = false
+		if err == nil {
+			s.catalog.OS = catalog
+		} else {
+			s.errors[SourceCatalog] = firstLine(err)
 		}
 		s.loaded[SourceCatalog] = true
-		delete(s.errors, SourceCatalog)
 		s.publishLocked()
 		s.mu.Unlock()
 		s.o.Invalidate()
-		go s.prefetchLogos(catalog)
+		s.prefetchLogos(catalog)
 	}()
+}
+
+func (s *Store) refreshTemplates() {
+	s.mu.Lock()
+	templates, err := build.Templates()
+	if err != nil {
+		s.pushNoticeLocked(model.EventWarn, "Couldn't load machine templates: "+firstLine(err), "", "")
+	} else {
+		s.catalog.Templates = templates
+	}
+	s.publishLocked()
+	s.mu.Unlock()
+	s.o.Invalidate()
 }
 
 func (s *Store) prefetchLogos(systems []build.OS) {

@@ -224,6 +224,7 @@ func (s *shell) Frame(frame gioapp.FrameEvent, ops *op.Ops, snapshot *store.Snap
 		Th:       s.theme,
 		Desktop:  s.appearance.desktop,
 		Visible:  s.config.Mode != gioapp.Minimized,
+		Focused:  s.config.Focused,
 		Snap:     snapshot,
 		Ops:      s.store,
 		Nav:      &s.nav,

@@ -185,10 +185,12 @@ func (p *Import) actions(gtx layout.Context, e *env.Env, submitted bool) layout.
 	}
 	return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			p.importISO.Small = true
 			p.importISO.Kind, p.importISO.Icon, p.importISO.Label = kit.PlaqueGold, icons.PlayArrow, "Make it"
 			return p.importISO.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			p.cancel.Small = true
 			p.cancel.Kind, p.cancel.Icon, p.cancel.Label = kit.PlaqueQuiet, icons.Close, "Cancel"
 			return p.cancel.Layout(gtx, e.Th)
 		}),

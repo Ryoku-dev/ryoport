@@ -5,32 +5,28 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
-	"github.com/ryoku-dev/ryoport/internal/fetch"
 	"github.com/ryoku-dev/ryoport/internal/qconf"
 	"github.com/ryoku-dev/ryoport/internal/vm"
 	"github.com/ryoku-dev/ryoport/internal/xdg"
 )
 
-var specialCreate = map[string]bool{
-	"windows": true, "windows-server": true, "macos": true,
-	"freebsd": true, "ghostbsd": true, "dragonflybsd": true,
-	"netbsd": true, "openbsd": true, "haiku": true, "freedos": true,
-	"kolibrios": true, "openindiana": true, "reactos": true,
-	"batocera": true, "slackware": true, "slax": true, "tinycore": true,
-	"slitaz": true, "slint": true, "easyos": true, "netboot": true,
+type CreateOptions struct {
+	OS, Release, Edition string
+	Cores, RAMGB, DiskGB int
 }
 
 // Create downloads and configures one quickget catalogue machine.
-func (b *Builder) Create(ctx context.Context, osName, release, edition string, emit func(Event)) (string, error) {
+func (b *Builder) Create(ctx context.Context, options CreateOptions, emit func(Event)) (string, error) {
+	osName, release, edition := options.OS, options.Release, options.Edition
 	if osName == "" || release == "" {
 		return "", failEvent(emit, errors.New("create needs <os> <release> [edition]"))
 	}
@@ -44,6 +40,11 @@ func (b *Builder) Create(ctx context.Context, osName, release, edition string, e
 	if err := xdg.EnsureDir(b.VM.Root); err != nil {
 		return "", failEvent(emit, err)
 	}
+	lock, err := lockQuickget(ctx, b.VM.Root)
+	if err != nil {
+		return "", failEvent(emit, err)
+	}
+	defer lock.Close()
 	if _, err := os.Stat(b.VM.ConfPath(name)); err == nil {
 		return "", failEvent(emit, fmt.Errorf("%s already exists", name))
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -52,107 +53,76 @@ func (b *Builder) Create(ctx context.Context, osName, release, edition string, e
 	_, dirErr := os.Lstat(b.VM.Dir(name))
 	newDir := errors.Is(dirErr, os.ErrNotExist)
 
-	if !specialCreate[osName] {
-		made, handled, err := b.createFast(ctx, name, osName, release, edition, emit)
-		if handled {
-			if err != nil {
-				b.cleanPartial(name, newDir)
-				return "", failEvent(emit, err)
-			}
-			emitEvent(emit, Event{Phase: PhaseDone, Name: made})
-			return made, nil
-		}
-	}
-	made, err := b.createFallback(ctx, name, osName, release, edition, emit)
+	made, err := b.createWithQuickget(ctx, name, osName, release, edition, emit)
 	if err != nil {
 		b.cleanPartial(name, newDir)
 		return "", failEvent(emit, err)
+	}
+	if options.Cores > 0 && options.RAMGB > 0 && options.DiskGB > 0 {
+		if err := b.configureNewMachine(made, options); err != nil {
+			return made, failEvent(emit, fmt.Errorf("created %s but could not apply its size: %w", made, err))
+		}
 	}
 	emitEvent(emit, Event{Phase: PhaseDone, Name: made})
 	return made, nil
 }
 
-func (b *Builder) createFast(ctx context.Context, name, osName, release, edition string, emit func(Event)) (string, bool, error) {
-	emitEvent(emit, Event{Phase: PhaseResolve})
-	args := []string{"--url", osName, release}
-	if edition != "" {
-		args = append(args, edition)
-	}
-	cmd := exec.CommandContext(ctx, "quickget", args...)
-	cmd.Dir = b.VM.Root
-	output, err := cmd.Output()
+func lockQuickget(ctx context.Context, root string) (*os.File, error) {
+	lock, err := os.OpenFile(filepath.Join(root, ".quickget.lock"), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
-		if ctx.Err() != nil {
-			return "", true, ctx.Err()
+		return nil, err
+	}
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return lock, nil
 		}
-		return "", false, nil
-	}
-	downloadURL := firstHTTPURL(string(output))
-	parsed, err := url.Parse(downloadURL)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return "", false, nil
-	}
-	base := filepath.Base(parsed.Path)
-	ext := strings.ToLower(filepath.Ext(base))
-	if base == "." || (ext != ".iso" && ext != ".img") {
-		return "", false, nil
-	}
-	stage := filepath.Join(b.VM.Root, ".staging-"+name)
-	if err := os.RemoveAll(stage); err != nil {
-		return "", true, err
-	}
-	if err := os.MkdirAll(stage, 0o700); err != nil {
-		return "", true, err
-	}
-	defer os.RemoveAll(stage)
-	emitEvent(emit, Event{Phase: PhaseDownload, Name: name})
-	dest := filepath.Join(stage, base)
-	err = fetch.DownloadClient(ctx, b.client(), downloadURL, dest, func(progress fetch.Progress) {
-		emitEvent(emit, Event{Phase: PhaseDownload, Name: name, Progress: &progress})
-	})
-	if err != nil {
-		return "", true, fmt.Errorf("download failed: %w", err)
-	}
-	emitEvent(emit, Event{Phase: PhaseConfig})
-	config := exec.CommandContext(ctx, "quickget", "--create-config", name, dest)
-	config.Dir = b.VM.Root
-	if output, err := config.CombinedOutput(); err != nil {
-		if ctx.Err() != nil {
-			return "", true, ctx.Err()
+		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
+			_ = lock.Close()
+			return nil, err
 		}
-		message := strings.TrimSpace(string(output))
-		if message == "" {
-			message = err.Error()
+		select {
+		case <-ctx.Done():
+		case <-ticker.C:
 		}
-		return "", true, fmt.Errorf("could not write the VM config: %s", message)
 	}
-	if err := stampOS(b.VM.ConfPath(name), osName); err != nil {
-		return "", true, err
-	}
-	return name, true, nil
+	_ = lock.Close()
+	return nil, ctx.Err()
 }
 
-func firstHTTPURL(output string) string {
-	for _, field := range strings.Fields(output) {
-		candidate := strings.Trim(field, "'\"()[]<>,")
-		if strings.HasPrefix(candidate, "https://") || strings.HasPrefix(candidate, "http://") {
-			return candidate
+func (b *Builder) configureNewMachine(name string, options CreateOptions) error {
+	path := b.VM.ConfPath(name)
+	conf, err := qconf.Read(path)
+	if err != nil {
+		return err
+	}
+	sizing := [][2]string{
+		{"cpu_cores", strconv.Itoa(options.Cores)},
+		{"ram", strconv.Itoa(options.RAMGB) + "G"},
+		{"disk_size", strconv.Itoa(options.DiskGB) + "G"},
+	}
+	for _, setting := range sizing {
+		if err := conf.Set(setting[0], setting[1]); err != nil {
+			return err
 		}
 	}
-	return ""
+	return conf.Write(path)
 }
 
-func (b *Builder) createFallback(ctx context.Context, requested, osName, release, edition string, emit func(Event)) (string, error) {
+func (b *Builder) createWithQuickget(ctx context.Context, requested, osName, release, edition string, emit func(Event)) (string, error) {
 	emitEvent(emit, Event{Phase: PhaseDownload, Name: requested})
 	before, err := confNames(b.VM.Root)
 	if err != nil {
 		return "", err
 	}
-	args := []string{"quickget", osName, release}
+	args := []string{osName, release}
 	if edition != "" {
 		args = append(args, edition)
 	}
-	cmd := exec.CommandContext(ctx, "setsid", args...)
+	cmd := exec.CommandContext(ctx, "quickget", args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Dir = b.VM.Root
 	cmd.Cancel = func() error {
 		if cmd.Process == nil {
@@ -255,7 +225,7 @@ func (b *Builder) newConfigs(before map[string]bool, prefix string) ([]string, e
 	}
 	var out []string
 	for name := range after {
-		if !before[name] && strings.HasPrefix(name, prefix) {
+		if !before[name] && (name == prefix || strings.HasPrefix(name, prefix+"-")) {
 			out = append(out, name)
 		}
 	}

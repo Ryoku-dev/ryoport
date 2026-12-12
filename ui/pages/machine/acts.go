@@ -84,6 +84,8 @@ func (a *actState) reset() {
 }
 
 func (v *View) actsWidget(e *env.Env, resource model.Resource, machine *store.Machine, job model.Job, making bool) layout.Widget {
+	v.acts.terminal.Small, v.acts.pause.Small, v.acts.stop.Small = true, true, true
+	v.acts.snapshots.Small, v.acts.hardware.Small, v.acts.cancel.Small, v.acts.more.Small = true, true, true, true
 	return func(gtx layout.Context) layout.Dimensions {
 		acts := availableActs(resource.State, making, job.Cancelable)
 		widgets := make([]layout.Widget, 0, len(acts))

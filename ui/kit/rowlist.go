@@ -2,6 +2,8 @@ package kit
 
 import (
 	"image"
+	"math"
+	"time"
 
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -9,7 +11,9 @@ import (
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	lithic "github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/spatial"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 )
 
 // RowList is the fleet's list: the library's row list draws the same
@@ -21,8 +25,11 @@ type RowList struct {
 	heights       []int
 	offsets       []int
 	defaultHeight int
-	slabY         anim.Tween
-	slabTarget    int
+	slabFrom      spatial.Span
+	slabPainted   spatial.Span
+	slabStart     time.Time
+	slabDuration  time.Duration
+	slabPosition  layout.Position
 	selected      int
 	selectedReady bool
 	slabVisible   bool
@@ -69,12 +76,10 @@ func (l *RowList) resize(n, fallback int) {
 
 func (l *RowList) Layout(gtx layout.Context, th *theme.Theme, n int, selected int, row func(gtx layout.Context, i int) layout.Dimensions) layout.Dimensions {
 	n = max(0, n)
-	gap := gtx.Dp(4)
+	gap := gtx.Dp(tokens.SizeRowListGap)
 	fallback := gtx.Dp(th.RowHeight())
 	l.resize(n, fallback)
 	l.List.Gap = gap
-	l.slabY.Duration = th.Motion.Select
-	l.slabY.Ease = anim.EaseChisel
 
 	macro := op.Record(gtx.Ops)
 	dims := l.List.Layout(gtx, th, n, func(gtx layout.Context, i int) layout.Dimensions {
@@ -97,31 +102,38 @@ func (l *RowList) Layout(gtx layout.Context, th *theme.Theme, n int, selected in
 		}
 		visible = targetY < dims.Size.Y && targetY+slabH > 0
 	}
-	changed := !l.selectedReady || l.selected != selected
 	if visible {
+		target := spatial.Span{Start: float64(targetY), End: float64(targetY + slabH), Cross: 1}
 		switch {
-		case !l.selectedReady || !l.slabVisible:
-			l.slabY = anim.Tween{Duration: th.Motion.Select, Ease: anim.EaseChisel}
-			l.slabY.Set(gtx, float32(targetY))
-		case changed:
-			l.slabY.Set(gtx, float32(targetY))
-		case l.slabTarget != targetY:
-			// Scrolling moves the selected row and slab together; only a
-			// selection change glides independently.
-			l.slabY = anim.Tween{Duration: th.Motion.Select, Ease: anim.EaseChisel}
-			l.slabY.Set(gtx, float32(targetY))
+		case !l.selectedReady || !l.slabVisible || anim.Reduced() || !sameListPosition(l.slabPosition, l.Position):
+			l.slabDuration = 0
+		case l.selected != selected:
+			l.slabFrom = l.slabPainted
+			l.slabStart = gtx.Now
+			distance := (target.Start - l.slabFrom.Start) / float64(max(1, gtx.Metric.PxPerDp))
+			l.slabDuration = spatial.GlideDuration(distance, tokens.MotionGlide, tokens.MotionGlideMax)
 		}
-		l.slabTarget = targetY
-		y := int(l.slabY.Value(gtx) + .5)
+		l.slabPainted = target
+		if l.slabDuration > 0 {
+			progress := float64(gtx.Now.Sub(l.slabStart)) / float64(l.slabDuration)
+			if progress < 1 {
+				l.slabPainted = spatial.GlideAt(l.slabFrom, target, max(0, progress))
+				gtx.Execute(op.InvalidateCmd{})
+			} else {
+				l.slabDuration = 0
+			}
+		}
+		span := l.slabPainted
+		width := int(math.Round(float64(dims.Size.X) * span.Cross))
+		bounds := image.Rect(0, int(math.Round(span.Start)), width, int(math.Round(span.End)))
 		stack := clip.Rect(image.Rectangle{Max: dims.Size}).Push(gtx.Ops)
-		// the selection wash in the design's row corner, as lithic.RowList
-		// draws it; the tablets above it set Listed
-		lithic.Fill(gtx, th, image.Rect(0, y, dims.Size.X, y+slabH), gtx.Dp(RowCut(th)), th.R.Select())
+		lithic.Fill(gtx, th, bounds, gtx.Dp(RowCut(th)), th.R.Select())
 		stack.Pop()
 	}
 	l.selected = selected
 	l.selectedReady = true
 	l.slabVisible = visible
+	l.slabPosition = l.Position
 	content.Add(gtx.Ops)
 	return dims
 }

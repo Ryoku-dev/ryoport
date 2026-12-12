@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -79,30 +78,20 @@ func (b *Builder) ResolveCloud(ctx context.Context, image CloudImage) (string, e
 	if err := json.Unmarshal(data, &rows); err != nil {
 		return "", err
 	}
-	type candidate struct{ version, link string }
-	var choices []candidate
+	var latest int
+	var link string
 	for _, row := range rows {
 		if row.Arch != "x86_64" || row.Variant != "Cloud" || !strings.HasSuffix(row.Link, ".qcow2") || !strings.Contains(row.Link, "Generic") || strings.Contains(row.Link, "UKI") {
 			continue
 		}
-		choices = append(choices, candidate{version: strings.Trim(string(row.Version), `"`), link: row.Link})
+		if version, err := strconv.Atoi(strings.Trim(string(row.Version), `"`)); err == nil && version >= latest {
+			latest, link = version, row.Link
+		}
 	}
-	if len(choices) == 0 {
-		return "", errors.New("Fedora catalogue has no Generic Cloud qcow2")
+	if link == "" {
+		return "", errors.New("Fedora catalogue has no stable Generic Cloud qcow2")
 	}
-	sort.SliceStable(choices, func(i, j int) bool {
-		return versionLess(choices[i].version, choices[j].version)
-	})
-	return choices[len(choices)-1].link, nil
-}
-
-func versionLess(left, right string) bool {
-	leftNumber, leftErr := strconv.ParseFloat(left, 64)
-	rightNumber, rightErr := strconv.ParseFloat(right, 64)
-	if leftErr == nil && rightErr == nil {
-		return leftNumber < rightNumber
-	}
-	return left < right
+	return link, nil
 }
 
 func httpRequest(ctx context.Context, url string) (*http.Request, error) {
@@ -331,9 +320,16 @@ func (b *Builder) writeSeed(ctx context.Context, dir, name string, wantSudo bool
 		}
 	}
 	var data strings.Builder
-	fmt.Fprintf(&data, "#cloud-config\nhostname: %s\nssh_pwauth: true\n", name)
+	fmt.Fprintf(&data, "#cloud-config\nhostname: %s\nssh_pwauth: false\n", name)
 	fmt.Fprintf(&data, "package_update: %t\npackage_upgrade: false\n", len(pkgs) > 0 || len(commands) > 0)
-	data.WriteString("chpasswd:\n  expire: false\nusers:\n  - name: ryoku\n    plain_text_passwd: ryoku\n    lock_passwd: false\n    sudo: \"ALL=(ALL) NOPASSWD:ALL\"\n    groups: [wheel, adm, sudo]\n    ssh_authorized_keys:\n")
+	data.WriteString("users:\n  - name: ryoku\n")
+	if fam == "apk" {
+		// Alpine's sshd rejects keys for locked accounts. Give it an unusable password hash.
+		data.WriteString("    lock_passwd: false\n    hashed_passwd: '*NP*'\n")
+	} else {
+		data.WriteString("    lock_passwd: true\n")
+	}
+	data.WriteString("    sudo: \"ALL=(ALL) NOPASSWD:ALL\"\n    ssh_authorized_keys:\n")
 	for _, key := range keys {
 		fmt.Fprintf(&data, "      - %s\n", key)
 	}

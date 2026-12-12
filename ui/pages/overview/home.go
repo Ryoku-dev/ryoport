@@ -399,10 +399,10 @@ func (h *Home) layoutSearch(gtx layout.Context, e *env.Env) layout.Dimensions {
 			e.Nav.Palette = true
 		}
 	}
-	gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(640))
+	gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(440))
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	h.search.Placeholder, h.search.Hint = "Search machines, servers, containers and actions", "Ctrl K"
-	return h.search.Layout(gtx, e.Th)
+	return appkit.Search(gtx, e.Th, &h.search)
 }
 
 // fleetProof backs the sentence with counts. It says nothing about when

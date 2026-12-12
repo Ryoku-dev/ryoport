@@ -88,13 +88,14 @@ github.com/go-text/typesetting/shaping
 # github.com/godbus/dbus/v5 v5.2.2
 ## explicit; go 1.20
 github.com/godbus/dbus/v5
-# github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261202041830-9914a68ec57c
+# github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261206224337-ea5340608e9a
 ## explicit; go 1.26
 github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim
 github.com/ryoku-dev/ryoku/docs/lithic/library/go/design
 github.com/ryoku-dev/ryoku/docs/lithic/library/go/fonts
 github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit
 github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette
+github.com/ryoku-dev/ryoku/docs/lithic/library/go/spatial
 github.com/ryoku-dev/ryoku/docs/lithic/library/go/symbols
 github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme
 github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens

@@ -29,6 +29,7 @@ import (
 )
 
 const maxVisibleResults = 6
+const resultHeight = 44
 
 type Palette struct {
 	search   kit.Search
@@ -143,11 +144,11 @@ func (p *Palette) handleKeys(gtx layout.Context, e *env.Env, results []int) (int
 func (p *Palette) overlay(gtx layout.Context, e *env.Env, entries []entry, results []int) layout.Dimensions {
 	window := gtx.Constraints.Max
 	margin := gtx.Dp(16)
-	width := min(gtx.Dp(640), max(0, window.X-2*margin))
-	padding := gtx.Dp(21)
-	searchHeight := gtx.Dp(44)
-	searchGap := gtx.Dp(13)
-	rowHeight := gtx.Dp(56)
+	width := min(gtx.Dp(520), max(0, window.X-2*margin))
+	padding := gtx.Dp(e.Th.Sp.S3)
+	searchHeight := gtx.Dp(appkit.SearchHeight)
+	searchGap := gtx.Dp(e.Th.Sp.S2)
+	rowHeight := gtx.Dp(resultHeight)
 	rowGap := gtx.Dp(4)
 	visible := min(len(results), maxVisibleResults)
 	listHeight := gtx.Dp(68)
@@ -180,13 +181,13 @@ func (p *Palette) overlay(gtx layout.Context, e *env.Env, entries []entry, resul
 
 	slabGTX := gtx
 	slabGTX.Constraints = layout.Exact(slabRect.Size())
-	layout.Inset{Top: 21, Bottom: 21, Left: 21, Right: 21}.Layout(slabGTX, func(gtx layout.Context) layout.Dimensions {
+	layout.UniformInset(e.Th.Sp.S3).Layout(slabGTX, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				p.search.Placeholder, p.search.Hint = "Find a machine or action", "Esc"
-				return p.search.Layout(gtx, e.Th)
+				return appkit.Search(gtx, e.Th, &p.search)
 			}),
-			layout.Rigid(layout.Spacer{Height: 13}.Layout),
+			layout.Rigid(layout.Spacer{Height: e.Th.Sp.S2}.Layout),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				if len(results) == 0 {
 					return p.empty(gtx, e)
@@ -210,7 +211,7 @@ func (p *Palette) overlay(gtx layout.Context, e *env.Env, entries []entry, resul
 }
 
 func (p *Palette) resultRow(gtx layout.Context, e *env.Env, item entry, selected bool) layout.Dimensions {
-	height := gtx.Dp(56)
+	height := gtx.Dp(resultHeight)
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	gtx.Constraints.Min.Y = height
 	gtx.Constraints.Max.Y = height
@@ -232,7 +233,7 @@ func (p *Palette) resultRow(gtx layout.Context, e *env.Env, item entry, selected
 		}
 
 		record := op.Record(gtx.Ops)
-		dims := layout.Inset{Top: 8, Bottom: 8, Left: 13, Right: 13}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		dims := layout.Inset{Top: e.Th.Sp.S1, Bottom: e.Th.Sp.S1, Left: e.Th.Sp.S2, Right: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			children := make([]layout.FlexChild, 0, 5)
 			if item.icon != nil {
 				children = append(children,

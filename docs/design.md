@@ -83,7 +83,7 @@ Ryoku repository under `docs/lithic/`.
 7. **Engraved data.** Charts are a fine line over a 45 degree hatch; numbers in
    Martian Mono; no area fills in colour.
 8. **One family, set monumentally.** The selected thing's name in Geologica
-   Bold at 52 dp is the one big line of a view; everything else at work sizes.
+   uses the sentence role, or the section role in a narrow pane.
 9. **Becoming is shown, not drawn.** A machine being made shows its name in
    outline, the stage and its progress on a blade, the four steps with the
    current one carrying the tool's latest line, and the tool's last lines.
@@ -199,11 +199,20 @@ beside one 760 dp column; at medium width the index becomes a section picker.
 **New.** New (Ctrl N) opens a menu: a machine from the catalogue, an instant
 cloud machine, a machine from an ISO, a machine from a template, a passthrough
 machine (when the host supports it), a server, a console. The catalogue takes
-the whole window: a searchable grid of systems across its full width; choosing a
-system (a click, or Enter in the search) opens it in a 720 dp dialog with its
-releases, editions, the size it will get and Create. Its logo is fetched while
-the tile is hovered, so the dialog opens complete. Everything else is a draft
-in the work pane of its section, under the same header as a resource (its
+the whole window beside the rail. One search covers both install media and
+cloud images. Filter by source without losing the query. Results show the
+matching version and edition or the size of a ready cloud image. Quick picks
+come first, followed by the remaining systems in alphabetical order.
+
+The selected row shows its setup alongside the results. Choose a release and
+edition for an installer or enter the machine name, tools and packages for a
+cloud image. Both show the machine size before creation. From search, Up and
+Down select a result and Enter moves focus into setup. In a narrow window,
+setup uses the whole pane and Back returns to the same result. Import ISO
+opens the local file draft directly.
+
+Everything else is a draft in the work pane of its
+section, under the same header as a resource (its
 mark, the title at the big size, one sentence, Make it or Save in gold): the
 form in a column of at most 600 dp and, from 820 dp of width, an aside beside
 it that shows what
@@ -215,10 +224,10 @@ folded shut, and no field complains before it was edited and left.
 **Menus and dialogs.** A menu sits 8 dp from its button. A press outside a
 menu or a dialog only closes it; it never also presses what was underneath.
 
-**Escape** closes the topmost thing: an open menu or dialog, then the
-palette, a draft, then the catalogue goes back to Machines and Activity or
-Settings go back Home, and finally the open detail closes to the section
-overview.
+**Escape** closes the topmost thing: an open menu or dialog, the palette, then a
+draft. Drafts opened from the catalogue return to its results. The catalogue goes
+back to Machines, Activity and Settings go back Home, and an open resource goes
+back to the section overview.
 
 ## Tokens
 

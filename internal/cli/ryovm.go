@@ -79,7 +79,7 @@ func mainRYOVM(args []string, stdout, stderr io.Writer) int {
 		if len(rest) > 2 {
 			edition = rest[2]
 		}
-		_, err := builder.Create(ctx, rest[0], rest[1], edition, buildEmitter(stdout))
+		_, err := builder.Create(ctx, build.CreateOptions{OS: rest[0], Release: rest[1], Edition: edition}, buildEmitter(stdout))
 		if err != nil {
 			return 1
 		}

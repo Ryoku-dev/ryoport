@@ -90,10 +90,11 @@ type Nav struct {
 
 	// kept is each section's selection while another page shows, so going
 	// back to a section returns to what it had open.
-	kept          map[store.Page]model.ID
-	tabs          map[model.Kind]string
-	focusSearch   bool
-	focusPassword bool
+	kept               map[store.Page]model.ID
+	tabs               map[model.Kind]string
+	focusSearch        bool
+	focusPassword      bool
+	draftFromCatalogue bool
 }
 
 // enter moves to page p, keeping the section being left and restoring the
@@ -111,6 +112,7 @@ func (n *Nav) enter(p store.Page) {
 		n.Selected = n.kept[p]
 	}
 	n.Draft = Draft{}
+	n.draftFromCatalogue = false
 	n.Palette = false
 }
 
@@ -151,6 +153,7 @@ func (n *Nav) Select(id model.ID) {
 func (n *Nav) Clear() {
 	n.Selected = ""
 	n.Draft = Draft{}
+	n.draftFromCatalogue = false
 }
 
 // Shows reports whether the work pane is showing resource id, so the list
@@ -165,7 +168,19 @@ func (n *Nav) Open(d Draft) {
 	n.Draft = d
 }
 
-func (n *Nav) CloseDraft() { n.Draft = Draft{} }
+// OpenFromCatalogue remembers where to return if the user leaves the draft.
+func (n *Nav) OpenFromCatalogue(d Draft) {
+	n.Open(d)
+	n.draftFromCatalogue = true
+}
+
+func (n *Nav) CloseDraft() {
+	if n.draftFromCatalogue {
+		n.enter(store.PageCreate)
+		return
+	}
+	n.Draft = Draft{}
+}
 
 // Back undoes one level: an overlay, a draft, the catalogue (back to
 // Machines), Activity or Settings (back Home), then the detail pane, which
@@ -178,7 +193,7 @@ func (n *Nav) Back() bool {
 	case n.Palette:
 		n.Palette = false
 	case n.Draft.Kind != DraftNone:
-		n.Draft = Draft{}
+		n.CloseDraft()
 	case n.Page == store.PageCreate:
 		n.enter(store.PageMachines)
 	case n.Page == store.PageActivity || n.Page == store.PageSettings:
@@ -225,6 +240,7 @@ type Env struct {
 	// Visible is false while the window is minimised: views that poll for
 	// what they show (a container's logs) stop then, as the store does.
 	Visible  bool
+	Focused  bool
 	Snap     *store.Snapshot
 	Ops      store.Ops
 	Nav      *Nav
