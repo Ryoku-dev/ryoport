@@ -1,4 +1,4 @@
-// Package update checks and installs signed Ryoport release artifacts.
+// Package update checks and installs Ryoport release artifacts.
 package update
 
 import (
@@ -24,14 +24,16 @@ import (
 )
 
 const (
-	defaultAPI  = "https://api.github.com/repos/ryoku-dev/ryoport/releases/latest"
-	repository  = "https://github.com/ryoku-dev/ryoport"
-	maxMetadata = 1024 * 1024
-	maxPackage  = 256 * 1024 * 1024
-	maxChecksum = 4 * 1024
+	defaultAPI      = "https://api.github.com/repos/ryoku-dev/ryoport/releases"
+	repository      = "https://github.com/ryoku-dev/ryoport"
+	releasesPerPage = 30
+	maxReleasePages = 10
+	maxMetadata     = 4 * 1024 * 1024
+	maxPackage      = 256 * 1024 * 1024
+	maxChecksum     = 4 * 1024
 )
 
-var releaseTag = regexp.MustCompile(`^v1\.(0|[1-9][0-9]*)\.[0-9]$`)
+var releaseTag = regexp.MustCompile(`^v2\.(0|[1-9][0-9]*)\.[0-9]$`)
 
 type Install int
 
@@ -152,19 +154,24 @@ func Detect() (Install, string) {
 }
 
 func (client *Client) Check(ctx context.Context) (Info, error) {
-	release, err := client.fetchRelease(ctx)
+	_, info, err := client.check(ctx)
+	return info, err
+}
+
+func (client *Client) check(ctx context.Context) (release, Info, error) {
+	install, manager := client.detectInstall()
+	candidate, err := client.fetchRelease(ctx, install)
 	if err != nil {
-		return Info{}, err
+		return release{}, Info{}, err
 	}
-	return client.releaseInfo(ctx, release), nil
+	return candidate, client.releaseInfo(ctx, candidate, install, manager), nil
 }
 
 func (client *Client) Apply(ctx context.Context, requested Info, progress func(done, total int64)) error {
-	release, err := client.fetchRelease(ctx)
+	release, fresh, err := client.check(ctx)
 	if err != nil {
 		return err
 	}
-	fresh := client.releaseInfo(ctx, release)
 	if requested.Latest == "" || requested.Latest != fresh.Latest {
 		return errors.New("the latest release changed; check for updates again")
 	}
@@ -233,15 +240,11 @@ func Relaunch() error {
 	return cmd.Process.Release()
 }
 
-func (client *Client) releaseInfo(ctx context.Context, release release) Info {
-	install, manager := client.detectInstall()
+func (client *Client) releaseInfo(ctx context.Context, release release, install Install, manager string) Info {
 	info := Info{
 		Current: version.Version,
 		URL:     repository + "/releases",
 		Install: install,
-	}
-	if release.Draft || release.Prerelease || !releaseTag.MatchString(release.Tag) {
-		return info
 	}
 	info.Latest = strings.TrimPrefix(release.Tag, "v")
 	info.Available = compareVersions(info.Latest, info.Current) > 0
@@ -251,17 +254,9 @@ func (client *Client) releaseInfo(ctx context.Context, release release) Info {
 	} else {
 		info.URL = repository + "/releases/tag/" + release.Tag
 	}
-	packageName, checksumName := assetNames(install, info.Latest)
-	packageAsset, packageOK := findAsset(release.Assets, packageName)
-	checksumAsset, checksumOK := findAsset(release.Assets, checksumName)
-	assetsOK := packageOK && checksumOK && packageAsset.URL != "" && checksumAsset.URL != "" &&
-		packageAsset.Size > 0 && packageAsset.Size <= maxPackage && checksumAsset.Size > 0 && checksumAsset.Size <= maxChecksum
-	if !assetsOK {
-		info.Reason = "This release has no complete update artifact and checksum for this installation."
-	}
 	switch install {
 	case InstallPacman, InstallTarball:
-		info.CanInstall = assetsOK
+		info.CanInstall = true
 	case InstallDistro:
 		info.Reason = "Updates for this install come from " + manager
 	case InstallSource:
@@ -275,32 +270,71 @@ func (client *Client) releaseInfo(ctx context.Context, release release) Info {
 	return info
 }
 
-func (client *Client) fetchRelease(ctx context.Context) (release, error) {
+func (r release) hasAssets(install Install) bool {
+	name, checksum := assetNames(install, strings.TrimPrefix(r.Tag, "v"))
+	pkg, ok := findAsset(r.Assets, name)
+	sum, sumOK := findAsset(r.Assets, checksum)
+	return ok && sumOK && pkg.URL != "" && sum.URL != "" &&
+		pkg.Size > 0 && pkg.Size <= maxPackage && sum.Size > 0 && sum.Size <= maxChecksum
+}
+
+// GitHub's latest endpoint excludes prereleases. Walk past pages of other
+// majors and skip partial uploads until the package and checksum are present.
+func (client *Client) fetchRelease(ctx context.Context, install Install) (release, error) {
+	for page := 1; page <= maxReleasePages; page++ {
+		releases, err := client.fetchPage(ctx, page)
+		if err != nil {
+			return release{}, err
+		}
+		var best release
+		for _, candidate := range releases {
+			if candidate.Draft || !releaseTag.MatchString(candidate.Tag) || !candidate.hasAssets(install) {
+				continue
+			}
+			if best.Tag == "" || compareVersions(candidate.Tag, best.Tag) > 0 {
+				best = candidate
+			}
+		}
+		if best.Tag != "" {
+			return best, nil
+		}
+		if len(releases) < releasesPerPage {
+			break
+		}
+	}
+	return release{}, errors.New("no complete Ryoport v2 release found for this installation")
+}
+
+func (client *Client) fetchPage(ctx context.Context, page int) ([]release, error) {
 	api := client.API
 	if api == "" {
 		api = defaultAPI
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, api, nil)
 	if err != nil {
-		return release{}, err
+		return nil, err
 	}
+	query := request.URL.Query()
+	query.Set("per_page", strconv.Itoa(releasesPerPage))
+	query.Set("page", strconv.Itoa(page))
+	request.URL.RawQuery = query.Encode()
 	request.Header.Set("Accept", "application/vnd.github+json")
 	request.Header.Set("User-Agent", "Ryoport/"+version.Version)
 	response, err := client.httpClient().Do(request)
 	if err != nil {
-		return release{}, fmt.Errorf("contact GitHub: %w", err)
+		return nil, fmt.Errorf("contact GitHub: %w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return release{}, fmt.Errorf("GitHub release request returned %s", response.Status)
+		return nil, fmt.Errorf("GitHub release request returned %s", response.Status)
 	}
 	body, err := readBounded(response.Body, maxMetadata)
 	if err != nil {
-		return release{}, err
+		return nil, err
 	}
-	var result release
+	var result []release
 	if err := json.Unmarshal(body, &result); err != nil {
-		return release{}, fmt.Errorf("decode GitHub release: %w", err)
+		return nil, fmt.Errorf("decode GitHub releases: %w", err)
 	}
 	return result, nil
 }

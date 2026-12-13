@@ -6,7 +6,7 @@ cd "$root"
 
 version="${1:-}"
 mode="${2:-}"
-[[ "$version" =~ ^1\.(0|[1-9][0-9]*)\.[0-9]$ ]] || { echo "expected a canonical v1 version" >&2; exit 1; }
+[[ "$version" =~ ^2\.(0|[1-9][0-9]*)\.[0-9]$ ]] || { echo "expected a canonical v2 version" >&2; exit 1; }
 [[ -z "$mode" || "$mode" == "--release" ]] || { echo "usage: $0 VERSION [--release]" >&2; exit 1; }
 
 top="$(sed -n 's/^## v\([0-9][0-9.]*\).*$/\1/p' CHANGELOG.md | sed -n '1p')"
@@ -19,11 +19,11 @@ trap cleanup EXIT
 if [[ "$mode" == "--release" && "$top" != "$version" ]]; then
   previous=""
   while IFS= read -r tag; do
-    if [[ "$tag" =~ ^v1\.(0|[1-9][0-9]*)\.[0-9]$ && "$tag" != "v$version" ]]; then
+    if [[ "$tag" =~ ^v2\.(0|[1-9][0-9]*)\.[0-9]$ && "$tag" != "v$version" ]]; then
       previous="$tag"
       break
     fi
-  done < <(git tag -l 'v1.*' --sort=-v:refname)
+  done < <(git tag -l 'v2.*' --sort=-v:refname)
 
   range="HEAD"
   [[ -z "$previous" ]] || range="$previous..HEAD"

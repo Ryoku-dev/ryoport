@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## v2.0.0
 
+- Ryoport 2 checks for new v2 prereleases and updates supported installations.
 - **Smaller controls.** Search fields, action buttons and resource headers use less space.
 - **Search and create machines.** The install media catalogue opens without KVM, and cloud images are searchable as soon as Ryoport starts. Both flows apply your machine size defaults. New cloud machines sign in with an SSH key.
 - **Browse the machine catalogue.** Search installers and cloud images together by system, version or edition. Filter by source, compare results and set up the selected machine beside the list. In a narrow window, Back keeps your search and place. You can also import a local ISO.

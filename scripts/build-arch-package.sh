@@ -16,7 +16,7 @@ fi
 
 command -v makepkg >/dev/null || { echo "makepkg not found" >&2; exit 1; }
 version="$(sed -n 's/^const Version = "\([0-9.]*\)"$/\1/p' "$root/internal/version/version.go")"
-[[ "$version" =~ ^1\.(0|[1-9][0-9]*)\.[0-9]$ ]] || { echo "could not read a canonical version" >&2; exit 1; }
+[[ "$version" =~ ^2\.(0|[1-9][0-9]*)\.[0-9]$ ]] || { echo "could not read a canonical version" >&2; exit 1; }
 name="ryoport-$version-1-x86_64.pkg.tar.zst"
 
 cd "$root/packaging/arch"

@@ -107,10 +107,14 @@ A second launch hands its arguments to the running instance over
 
 ## Releases
 
-Every push to `main` releases, like Ryotunes. `scripts/next-version.sh`
-reserves the next `v1.<minor>.<patch>` tag (patch is one digit, 1.0.9 rolls to
-1.1.0), the version lives in `internal/version` next to an embedded copy of
-`CHANGELOG.md`, and the release carries:
+After CI passes on a push to `hyperion`, the release workflow reserves a
+`v2.<minor>.<patch>` tag. `scripts/next-version.sh` starts at `2.0.0` and
+rolls `2.0.9` over to `2.1.0`. The workflow publishes the tagged commit
+as a prerelease. The stable v1 release on `main` keeps GitHub's Latest label.
+To rebuild an existing v2 prerelease, run Release on `hyperion` with its tag.
+
+`internal/version` contains the version and an embedded copy of `CHANGELOG.md`.
+Every release includes the following assets.
 
 | Asset | For |
 |---|---|
@@ -134,6 +138,7 @@ into `~/.local`, the marker is what tells Ryoport it may update that install.
 | RPM, XBPS, Nix | the system package manager; the app says so and links the release |
 | a source build | nobody; the app says it can't update itself |
 
-The check reads `https://api.github.com/repos/ryoku-dev/ryoport/releases/latest`
-at most once a day and when you ask. An install never restarts anything from a
-package hook: the app relaunches itself after the transaction returns.
+Ryoport 2 checks GitHub's release list at most once a day and when you ask.
+It looks for the newest v2 package and matching checksum for your installation,
+including prereleases. It skips drafts, incomplete uploads and other major
+versions. The app relaunches itself after the transaction returns.

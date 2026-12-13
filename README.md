@@ -1,6 +1,6 @@
 # Ryoport
 
-[![Release](https://img.shields.io/github/v/release/ryoku-dev/ryoport)](https://github.com/ryoku-dev/ryoport/releases/latest)
+[![Release](https://img.shields.io/github/v/release/ryoku-dev/ryoport?include_prereleases)](https://github.com/ryoku-dev/ryoport/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 
 Ryoport is Ryoku's fleet dashboard. It puts local quickemu machines, GPU-passthrough machines, SSH servers, serial, Telnet, RDP and VNC consoles, and Docker or Podman containers in one window.
@@ -9,17 +9,15 @@ It can create and operate machines, open remote sessions, show health and resour
 
 ## Install
 
+`hyperion` publishes [Ryoport 2 prereleases](https://github.com/ryoku-dev/ryoport/releases). Choose the newest `v2` tag for the downloads below. The [latest stable release](https://github.com/ryoku-dev/ryoport/releases/latest) follows `main`.
+
 ### Ryoku
 
-Ryoport comes with Ryoku from its v2 line, selected by default in the installer. If you skipped or removed it, run:
-
-```sh
-sudo ryoku-host pkg install ryoport
-```
+On the Ryoku unstable channel, open **Ryoku Hub → Installed apps → Ryoku apps** and choose **Install** beside **Ryoport**. Use the same route on older desktops that shipped Ryoport with the shell. Run `ryoku update` to keep it current.
 
 ### Arch Linux and CachyOS
 
-Download the `ryoport-<version>-1-x86_64.pkg.tar.zst` package and its checksum from the latest release, then run:
+Download the `ryoport-<version>-1-x86_64.pkg.tar.zst` package and its checksum from the same v2 prerelease. Install the verified package with pacman.
 
 ```sh
 sha256sum -c ryoport-*-1-x86_64.pkg.tar.zst.sha256
@@ -28,7 +26,7 @@ sudo pacman -U ./ryoport-*-1-x86_64.pkg.tar.zst
 
 ### Other Linux distributions
 
-Download `ryoport-<version>-linux-x86_64.tar.gz` and its checksum from the latest release, then run:
+Download `ryoport-<version>-linux-x86_64.tar.gz` and its checksum from the same v2 prerelease. Verify the archive before extracting it.
 
 ```sh
 sha256sum -c ryoport-*-linux-x86_64.tar.gz.sha256

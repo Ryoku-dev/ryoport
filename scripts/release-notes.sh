@@ -5,7 +5,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
 tag="${1:-}"
-[[ "$tag" =~ ^v1\.(0|[1-9][0-9]*)\.[0-9]$ ]] || { echo "expected a canonical v1 tag" >&2; exit 1; }
+[[ "$tag" =~ ^v2\.(0|[1-9][0-9]*)\.[0-9]$ ]] || { echo "expected a canonical v2 tag" >&2; exit 1; }
 version="${tag#v}"
 
 printf '# Ryoport %s\n\n' "$tag"
@@ -24,7 +24,7 @@ sha256sum -c ryoport-$version-1-x86_64.pkg.tar.zst.sha256
 sudo pacman -U ./ryoport-$version-1-x86_64.pkg.tar.zst
 \`\`\`
 
-Ryoku ships Ryoport with its v2 line, where \`ryoku update\` installs and updates it. Ryoku v1 keeps its own built-in Ryoport.
+This is a v2 prerelease. On the Ryoku unstable channel, run \`ryoku update\` to update an installed copy of Ryoport.
 
 ## Install on another Linux distribution
 

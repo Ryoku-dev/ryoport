@@ -27,7 +27,7 @@ type fakeRunner struct {
 func (runner *fakeRunner) Output(_ context.Context, name string, args ...string) ([]byte, error) {
 	runner.calls = append(runner.calls, name+" "+strings.Join(args, " "))
 	if len(args) >= 2 && args[0] == "-Q" && args[1] == "ryoport" {
-		return []byte("ryoport 1.0.0-1\n"), nil
+		return []byte("ryoport 2.0.0-1\n"), nil
 	}
 	return nil, errors.New("unexpected command")
 }
@@ -38,7 +38,7 @@ func (runner *fakeRunner) Run(_ context.Context, name string, args ...string) er
 }
 
 func TestCheckAcceptsCanonicalReleaseWithAssets(t *testing.T) {
-	server := releaseServer(t, releaseSpec{tag: "v1.99.9"})
+	server := releaseServer(t, releaseSpec{tag: "v2.99.9", prerelease: true})
 	defer server.Close()
 	client := &Client{API: server.URL + "/release", HTTP: server.Client(), detect: func() (Install, string) {
 		return InstallTarball, "marker"
@@ -47,17 +47,18 @@ func TestCheckAcceptsCanonicalReleaseWithAssets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Latest != "1.99.9" || !info.Available || !info.CanInstall || info.Install != InstallTarball {
+	if info.Latest != "2.99.9" || !info.Available || !info.CanInstall || info.Install != InstallTarball {
 		t.Fatalf("unexpected update info: %+v", info)
 	}
 }
 
-func TestCheckRejectsInvalidAndPrereleaseTags(t *testing.T) {
+func TestCheckRejectsDraftsAndNonV2Tags(t *testing.T) {
 	for _, test := range []releaseSpec{
-		{tag: "v1.01.0"},
-		{tag: "v2.0.0"},
-		{tag: "v1.2.3", prerelease: true},
-		{tag: "v1.2.3", draft: true},
+		{tag: "v1.99.9"},
+		{tag: "v3.0.0", prerelease: true},
+		{tag: "v2.01.0"},
+		{tag: "v2.1.0-rc1"},
+		{tag: "v2.1.0", draft: true},
 	} {
 		server := releaseServer(t, test)
 		client := &Client{API: server.URL + "/release", HTTP: server.Client(), detect: func() (Install, string) {
@@ -65,18 +66,54 @@ func TestCheckRejectsInvalidAndPrereleaseTags(t *testing.T) {
 		}}
 		info, err := client.Check(context.Background())
 		server.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if info.Latest != "" || info.Available || info.CanInstall {
+		if err == nil || !strings.Contains(err.Error(), "v2") || info.Latest != "" || info.Available || info.CanInstall {
 			t.Fatalf("release %+v was accepted: %+v", test, info)
 		}
 	}
 }
 
+func TestCheckFindsNewestCompleteV2AcrossOtherReleases(t *testing.T) {
+	build := func(version string) release {
+		pkg, sum := assetNames(InstallPacman, version)
+		return release{Tag: "v" + version, Prerelease: true, Assets: []asset{
+			{Name: pkg, Size: 32, URL: "https://example.org/" + pkg},
+			{Name: sum, Size: 128, URL: "https://example.org/" + sum},
+		}}
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/releases" {
+			t.Errorf("unexpected release endpoint %q", r.URL.Path)
+		}
+		switch r.URL.Query().Get("page") {
+		case "1":
+			releases := make([]release, releasesPerPage)
+			for i := range releases {
+				releases[i] = build("1.0.1")
+			}
+			_ = json.NewEncoder(w).Encode(releases)
+		case "2":
+			partial := build("2.11.0")
+			partial.Assets = partial.Assets[:1]
+			_ = json.NewEncoder(w).Encode([]release{partial, build("2.9.9"), build("2.10.0"), build("2.2.0")})
+		default:
+			t.Errorf("unexpected page %q", r.URL.RawQuery)
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	client := &Client{
+		API: server.URL + "/releases", HTTP: server.Client(), runner: &fakeRunner{},
+		detect: func() (Install, string) { return InstallPacman, "pacman" },
+	}
+	info, err := client.Check(context.Background())
+	if err != nil || info.Latest != "2.10.0" || !info.Available || !info.CanInstall {
+		t.Fatalf("Check() = %+v, %v", info, err)
+	}
+}
+
 func TestDistroInstallsDeferToTheirPackageManager(t *testing.T) {
 	for _, manager := range []string{"dnf", "xbps", "nix"} {
-		server := releaseServer(t, releaseSpec{tag: "v1.99.9"})
+		server := releaseServer(t, releaseSpec{tag: "v2.99.9", prerelease: true})
 		runner := &fakeRunner{}
 		client := &Client{
 			API: server.URL + "/release", HTTP: server.Client(), runner: runner,
@@ -138,7 +175,7 @@ func TestApplyRejectsVerificationFailures(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			server := releaseServer(t, releaseSpec{tag: "v1.99.9", checksum: test.checksum, oversized: test.oversized})
+			server := releaseServer(t, releaseSpec{tag: "v2.99.9", prerelease: true, checksum: test.checksum, oversized: test.oversized})
 			defer server.Close()
 			runner := &fakeRunner{}
 			client := &Client{
@@ -173,10 +210,10 @@ func TestApplyInstallsTarballUpdate(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(local, "bin", "ryoport"), []byte("old build"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	server := releaseServer(t, releaseSpec{tag: "v1.99.9", tarball: releaseTarball(t, "1.99.9")})
+	server := releaseServer(t, releaseSpec{tag: "v2.99.9", prerelease: true, tarball: releaseTarball(t, "2.99.9")})
 	defer server.Close()
 	client := &Client{
-		API: server.URL + "/release", HTTP: server.Client(), runner: stagedVersion("1.99.9"),
+		API: server.URL + "/release", HTTP: server.Client(), runner: stagedVersion("2.99.9"),
 		detect: func() (Install, string) { return InstallTarball, markerPath() },
 	}
 
@@ -189,14 +226,14 @@ func TestApplyInstallsTarballUpdate(t *testing.T) {
 	}
 
 	binary, err := os.ReadFile(filepath.Join(local, "bin", "ryoport"))
-	if err != nil || string(binary) != stagedScript("1.99.9") {
+	if err != nil || string(binary) != stagedScript("2.99.9") {
 		t.Fatalf("bin/ryoport = %q, %v", binary, err)
 	}
 	if target, err := os.Readlink(filepath.Join(local, "bin", "ryovm")); err != nil || target != "ryoport" {
 		t.Fatalf("bin/ryovm points at %q, %v", target, err)
 	}
 	marker, err := readMarker()
-	if err != nil || marker.Version != "1.99.9" || !slices.Contains(marker.Files, markerFile) {
+	if err != nil || marker.Version != "2.99.9" || !slices.Contains(marker.Files, markerFile) {
 		t.Fatalf("marker = %+v, %v", marker, err)
 	}
 	err = filepath.WalkDir(local, func(path string, entry fs.DirEntry, err error) error {
@@ -295,8 +332,10 @@ func releaseServer(t *testing.T, spec releaseSpec) *httptest.Server {
 				{Name: packageName + ".sha256", Size: 128, URL: server.URL + "/" + packageName + ".sha256"},
 				{Name: tarName, Size: int64(len(tarBody)), URL: server.URL + "/" + tarName},
 				{Name: tarName + ".sha256", Size: 128, URL: server.URL + "/" + tarName + ".sha256"},
+				{Name: "ryoport-" + version + ".tar.gz", Size: 32, URL: server.URL + "/source"},
+				{Name: "ryoport-" + version + ".tar.gz.sha256", Size: 128, URL: server.URL + "/source.sha256"},
 			}
-			_ = json.NewEncoder(writer).Encode(release{Tag: spec.tag, Draft: spec.draft, Prerelease: spec.prerelease, Body: "notes", Assets: assets})
+			_ = json.NewEncoder(writer).Encode([]release{{Tag: spec.tag, Draft: spec.draft, Prerelease: spec.prerelease, Body: "notes", Assets: assets}})
 		case "/" + packageName, "/" + tarName:
 			if spec.oversized {
 				writer.Header().Set("Content-Length", fmt.Sprint(maxPackage+1))

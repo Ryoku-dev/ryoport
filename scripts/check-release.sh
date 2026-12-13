@@ -10,7 +10,7 @@ package="$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD | sed -n '1p')"
 release="$(sed -n 's/.*<release version="\([0-9.]*\)".*/\1/p' packaging/linux/dev.ryoku.ryoport.metainfo.xml | sed -n '1p')"
 flake="$(sed -n 's/^        version = "\([0-9.]*\)";$/\1/p' flake.nix | sed -n '1p')"
 
-[[ "$version" =~ ^1\.(0|[1-9][0-9]*)\.[0-9]$ ]] || { echo "invalid version: $version" >&2; exit 1; }
+[[ "$version" =~ ^2\.(0|[1-9][0-9]*)\.[0-9]$ ]] || { echo "invalid version: $version" >&2; exit 1; }
 [[ "$version" == "$changelog" ]] || { echo "version.go and CHANGELOG.md disagree" >&2; exit 1; }
 [[ "$version" == "$package" ]] || { echo "version.go and PKGBUILD disagree" >&2; exit 1; }
 [[ "$version" == "$release" ]] || { echo "version.go and AppStream metadata disagree" >&2; exit 1; }

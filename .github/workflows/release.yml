@@ -2,11 +2,11 @@ name: Release
 
 on:
   push:
-    branches: [main]
+    branches: [hyperion]
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing tag to rebuild and publish, for example v1.0.2
+        description: Existing v2 prerelease tag to rebuild, for example v2.0.0
         required: true
 
 permissions:
@@ -14,13 +14,13 @@ permissions:
   checks: read
 
 concurrency:
-  group: release
+  group: release-hyperion
   cancel-in-progress: false
-  queue: max
 
 jobs:
   reserve:
     name: Release plan and reservation
+    if: github.ref == 'refs/heads/hyperion'
     runs-on: ubuntu-24.04
     outputs:
       action: ${{ steps.plan.outputs.action }}
@@ -29,7 +29,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.sha }}
           fetch-depth: 0
 
       - name: Plan
@@ -42,10 +41,11 @@ jobs:
           set -euo pipefail
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             tag="$INPUT_TAG"
-            [[ "$tag" =~ ^v1\.(0|[1-9][0-9]*)\.[0-9]$ ]] || { echo "expected a canonical v1 tag" >&2; exit 1; }
+            [[ "$tag" =~ ^v2\.(0|[1-9][0-9]*)\.[0-9]$ ]] || { echo "expected a canonical v2 tag" >&2; exit 1; }
             git rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "$tag does not exist" >&2; exit 1; }
+            git merge-base --is-ancestor "refs/tags/$tag" HEAD || { echo "$tag is not on hyperion" >&2; exit 1; }
             version="${tag#v}"
-            declared="$(sed -n 's/^const Version = "\([0-9.]*\)"$/\1/p' internal/version/version.go)"
+            declared="$(git show "refs/tags/$tag:internal/version/version.go" | sed -n 's/^const Version = "\([0-9.]*\)"$/\1/p')"
             [[ "$declared" == "$version" ]] || { echo "$tag contains version $declared" >&2; exit 1; }
             {
               echo "action=republish"
@@ -57,11 +57,11 @@ jobs:
 
           source_sha="$(git rev-parse HEAD)"
           reserved=""
-          for candidate in $(git tag -l 'v1.*'); do
-            [[ "$candidate" =~ ^v1\.(0|[1-9][0-9]*)\.[0-9]$ ]] || continue
-            tagged="$(git rev-parse "$candidate^{commit}")"
-            parent="$(git rev-parse "$candidate^{commit}^1" 2>/dev/null || printf none)"
-            if [[ "$tagged" == "$source_sha" || "$parent" == "$source_sha" ]]; then
+          for candidate in $(git tag -l 'v2.*'); do
+            [[ "$candidate" =~ ^v2\.(0|[1-9][0-9]*)\.[0-9]$ ]] || continue
+            tagged="$(git rev-parse "refs/tags/$candidate^{commit}")"
+            source="$(git tag -l --format='%(contents:body)' "$candidate" | sed -n 's/^Source-Commit: //p')"
+            if [[ "$tagged" == "$source_sha" || "$source" == "$source_sha" ]]; then
               reserved="$candidate"
               break
             fi
@@ -82,7 +82,7 @@ jobs:
               binary = f"ryoport-{version}-linux-x86_64.tar.gz"
               source = f"ryoport-{version}.tar.gz"
               required = {package, package + ".sha256", binary, binary + ".sha256", source, source + ".sha256"}
-              complete = not release["isDraft"] and not release["isPrerelease"] and required <= {asset["name"] for asset in release["assets"]}
+              complete = not release["isDraft"] and release["isPrerelease"] and required <= {asset["name"] for asset in release["assets"]}
           except (ValueError, KeyError):
               complete = False
           sys.exit(0 if complete else 1)
@@ -116,9 +116,9 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          for attempt in $(seq 1 120); do
+          for _ in {1..120}; do
             checks="$(gh api "repos/$REPOSITORY/commits/$SOURCE_SHA/check-runs?per_page=100")"
-            relevant="$(jq '[.check_runs[] | select(.name | test("release"; "i") | not)]' <<<"$checks")"
+            relevant="$(jq '[.check_runs[] | select(.name == "Checks" and .app.slug == "github-actions")]' <<<"$checks")"
             count="$(jq 'length' <<<"$relevant")"
             pending="$(jq '[.[] | select(.status != "completed")] | length' <<<"$relevant")"
             if (( count > 0 && pending == 0 )); then
@@ -133,7 +133,9 @@ jobs:
 
       - name: Check out the reserved tag
         if: steps.plan.outputs.action == 'republish'
-        run: git checkout --force --detach "${{ steps.plan.outputs.tag }}"
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: git checkout --detach "refs/tags/$TAG"
 
       - name: Sync release files
         if: steps.plan.outputs.action == 'release'
@@ -147,20 +149,18 @@ jobs:
         if: steps.plan.outputs.action == 'release'
         env:
           TAG: ${{ steps.plan.outputs.tag }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           SOURCE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add CHANGELOG.md internal/version/version.go internal/version/CHANGELOG.md packaging/arch/PKGBUILD packaging/linux/dev.ryoku.ryoport.metainfo.xml flake.nix
-          git commit --allow-empty -m "release: $TAG"
-          git tag -a "$TAG" -m "Ryoport $TAG" -m "Source-Commit: $SOURCE_SHA"
-          git push origin "refs/tags/$TAG"
-          remote_head="$(git ls-remote origin "refs/heads/$DEFAULT_BRANCH" | cut -f1)"
-          if [[ "$remote_head" == "$SOURCE_SHA" ]]; then
-            git push origin "HEAD:refs/heads/$DEFAULT_BRANCH" || echo "The branch moved or is protected; the tag remains reserved."
+          if ! git diff --cached --quiet; then
+            git commit -m "release: $TAG"
           fi
+          git tag -a "$TAG" -m "Ryoport $TAG" -m "Source-Commit: $SOURCE_SHA"
+          # If the branch moved, the next push will release the newer tip.
+          git push --atomic origin HEAD:refs/heads/hyperion "refs/tags/$TAG"
 
   package:
     name: Build the Arch package
@@ -175,7 +175,7 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.reserve.outputs.tag }}
+          ref: refs/tags/${{ needs.reserve.outputs.tag }}
 
       - name: Build the package
         run: scripts/build-arch-package.sh "$GITHUB_WORKSPACE/dist"
@@ -194,7 +194,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.reserve.outputs.tag }}
+          ref: refs/tags/${{ needs.reserve.outputs.tag }}
 
       - name: Install Linux dependencies
         run: |
@@ -223,7 +223,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.reserve.outputs.tag }}
+          ref: refs/tags/${{ needs.reserve.outputs.tag }}
           fetch-depth: 0
 
       - uses: actions/download-artifact@v4
@@ -243,6 +243,7 @@ jobs:
         run: |
           set -euo pipefail
           name="ryoport-$VERSION"
+          git cat-file -e "$TAG:vendor/modules.txt"
           git archive --format=tar --prefix="$name/" "$TAG" | gzip -n > "dist/$name.tar.gz"
           ( cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256" )
 
@@ -258,20 +259,15 @@ jobs:
         run: |
           set -euo pipefail
           assets=(dist/*.pkg.tar.zst dist/*.tar.gz dist/*.sha256)
-          latest="$(gh release list --limit 1000 --json isLatest,tagName --jq '.[] | select(.isLatest) | .tagName')"
-          promote="$(python3 - "$TAG" "$latest" <<'PY'
-          import re
-          import sys
-
-          def version(tag):
-              return tuple(map(int, tag[1:].split("."))) if re.fullmatch(r"v1\.(0|[1-9][0-9]*)\.[0-9]", tag) else (0, 0, 0)
-
-          print("true" if version(sys.argv[1]) >= version(sys.argv[2]) else "false")
-          PY
-          )"
+          target="$(git rev-parse "refs/tags/$TAG^{commit}")"
+          flags=(--prerelease --latest=false --target "$target" --notes-file dist/NOTES.md)
           if gh release view "$TAG" >/dev/null 2>&1; then
+            [[ "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" == true ]] || {
+              echo "Refusing to replace stable assets for $TAG" >&2
+              exit 1
+            }
             gh release upload "$TAG" "${assets[@]}" --clobber
-            gh release edit "$TAG" --draft=false --prerelease=false --latest="$promote" --notes-file dist/NOTES.md
+            gh release edit "$TAG" --draft=false "${flags[@]}"
           else
-            gh release create "$TAG" "${assets[@]}" --latest="$promote" --title "Ryoport $TAG" --notes-file dist/NOTES.md
+            gh release create "$TAG" "${assets[@]}" --verify-tag --title "Ryoport $TAG" "${flags[@]}"
           fi
