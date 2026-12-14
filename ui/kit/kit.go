@@ -36,18 +36,29 @@ func Tone(t model.Tone) palette.Tone {
 	return palette.Idle
 }
 
-// RowCut is the corner of a row in th's design, as the library's tablets
-// and row list draw it: square in Lithic, the small radius in a round design.
-func RowCut(th *theme.Theme) unit.Dp {
-	if th.Design.Profile().Round {
-		return th.Cut.Small
+// RowCorner is the corner of a row: square in Lithic.
+func RowCorner(th *theme.Theme) float32 {
+	if spec := th.Spec(); spec.Look.Layer {
+		return spec.Corner.Row
 	}
 	return 0
 }
 
+// SelectionFill is the plane of a chosen row.
+func SelectionFill(th *theme.Theme) color.NRGBA {
+	if spec := th.Spec(); spec.Look.Layer {
+		return th.R.Paint(spec.Paint.RowOn)
+	}
+	return th.R.Select()
+}
+
 // SelectionInks are the inks on a chosen row: its title and its quiet second
-// line, as the library's tablet sets them over the selection wash.
+// line, as the library's tablet sets them over the selection.
 func SelectionInks(th *theme.Theme) (ink, quiet color.NRGBA) {
+	if spec := th.Spec(); spec.Look.Layer {
+		ink = th.R.Paint(spec.Paint.RowOnInk)
+		return ink, ink
+	}
 	ink, quiet = th.R.OnContainer, th.R.Fg3
 	if ink.A == 0 {
 		ink = th.R.Fg
@@ -65,7 +76,27 @@ func Card(gtx layout.Context, th *theme.Theme, cut unit.Dp, body layout.Widget) 
 	record := op.Record(gtx.Ops)
 	dims := body(gtx)
 	call := record.Stop()
-	lithic.SlabSurface(gtx, th, image.Rectangle{Max: dims.Size}, gtx.Dp(cut), th.R.Slab)
+	CardSurface(gtx, th, image.Rectangle{Max: dims.Size}, cut)
 	call.Add(gtx.Ops)
+	return dims
+}
+
+// CardSurface is the plane of a Card. The library gives a cut the corner of
+// its size, so outside Lithic this asks with the cut that a card's corner has.
+func CardSurface(gtx layout.Context, th *theme.Theme, bounds image.Rectangle, cut unit.Dp) {
+	if spec := th.Spec(); spec.Look.Layer {
+		for cut = 1; cut < 99 && th.Design.Corner(float32(cut), 999, 999) < spec.Corner.Card; cut++ {
+		}
+	}
+	lithic.SlabSurface(gtx, th, bounds, gtx.Dp(cut), th.R.Slab)
+}
+
+// ToneCard is a Card with the state of what it holds notched into its corner,
+// which only Lithic does: elsewhere the card's words and icons say it.
+func ToneCard(gtx layout.Context, th *theme.Theme, cut unit.Dp, tone model.Tone, body layout.Widget) layout.Dimensions {
+	dims := Card(gtx, th, cut, body)
+	if th.Spec().Look.Engraved {
+		lithic.ToneMark(gtx, th, image.Rectangle{Max: dims.Size}, Tone(tone))
+	}
 	return dims
 }

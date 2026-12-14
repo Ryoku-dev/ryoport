@@ -120,7 +120,7 @@ func (s *Servers) handle(gtx layout.Context, e *env.Env) {
 	for _, list := range [][]model.Resource{s.slowest, s.unreachable} {
 		for _, resource := range list {
 			if row := s.rows[resource.ID]; row != nil {
-				if row.press.click.Clicked(gtx) {
+				if row.press.Clicked(gtx) {
 					e.Nav.Select(resource.ID)
 				}
 				if row.action.Clicked(gtx) {
@@ -191,7 +191,7 @@ func (s *Servers) layoutList(gtx layout.Context, e *env.Env, title string, resou
 		return layout.Dimensions{}
 	}
 	return section(gtx, e, title, func(gtx layout.Context) layout.Dimensions {
-		return flatColumn(gtx, len(resources), func(gtx layout.Context, index int) layout.Dimensions {
+		return flatColumn(gtx, e.Th, len(resources), func(gtx layout.Context, index int) layout.Dimensions {
 			resource := resources[index]
 			row := s.rows[resource.ID]
 			if row == nil {
@@ -222,12 +222,21 @@ func serverRow(gtx layout.Context, e *env.Env, resource model.Resource, row *res
 	if server := e.Snap.Servers[resource.ID.Key()]; server != nil && server.Reach != nil && server.Reach.RTTMs >= 0 {
 		figure = format.Latency(server.Reach.RTTMs)
 	}
-	return row.press.Layout(gtx, e.Th, appkit.RowCut(e.Th), resource.Name, resource.State.Tone(), 0, func(gtx layout.Context) layout.Dimensions {
+	return row.press.Card(gtx, e.Th, resource.Name, 0, resource.State.Tone(), func(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Top: e.Th.Sp.S3, Bottom: e.Th.Sp.S3, Left: e.Th.Sp.S4, Right: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			state := kit.Claim(e.Th, appkit.Tone(resource.State.Tone()), claim)
+			narrow := gtx.Constraints.Max.X < gtx.Dp(300)
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
 				layout.Rigid(common.Mark(e, resource, 32, e.Th.R.Fg)),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					// beside its button a narrow card has room for the name and the state
+					if narrow {
+						return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S1)}.Layout(gtx,
+							layout.Rigid(kit.Text(e.Th, e.Th.T.Title, e.Th.R.Fg, resource.Name)),
+							layout.Rigid(state),
+						)
+					}
 					return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S1)}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							return kit.Label{Style: e.Th.T.Title, Color: e.Th.R.Fg, MaxLines: 1}.Layout(gtx, e.Th, resource.Name)
@@ -238,8 +247,11 @@ func serverRow(gtx layout.Context, e *env.Env, resource model.Resource, row *res
 					)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if narrow {
+						return layout.Dimensions{}
+					}
 					return layout.Flex{Axis: layout.Vertical, Alignment: layout.End, Gap: gtx.Dp(e.Th.Sp.S1)}.Layout(gtx,
-						layout.Rigid(kit.Claim(e.Th, appkit.Tone(resource.State.Tone()), claim)),
+						layout.Rigid(state),
 						layout.Rigid(kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, figure)),
 					)
 				}),

@@ -18,6 +18,7 @@ type accessTab struct {
 	deploy   []kit.Plaque
 	keyName  kit.TextField
 	makeKey  kit.Plaque
+	keys     common.Group
 }
 
 func (a *accessTab) Layout(gtx layout.Context, e *env.Env, server *store.Server) layout.Dimensions {
@@ -53,13 +54,13 @@ func (a *accessTab) Layout(gtx layout.Context, e *env.Env, server *store.Server)
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(common.SectionTitle(e.Th, "What Ryoport knows", nil)),
-		layout.Rigid(kit.Facts(e.Th, facts)),
+		layout.Rigid(common.Facts(e.Th, facts)),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if server.Probe != nil && !server.Probe.NeedAuth {
 				return layout.Dimensions{}
 			}
 			return layout.Inset{Top: e.Th.Sp.S3}.Layout(gtx,
-				kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, "Nothing else is probed until Ryoport can sign in."))
+				common.Quiet(e.Th, e.Th.T.Caption, "Nothing else is probed until Ryoport can sign in."))
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: e.Th.Sp.S5}.Layout(gtx, common.SectionTitle(e.Th, "Password", nil))
@@ -108,32 +109,27 @@ func (a *accessTab) layoutKeys(gtx layout.Context, e *env.Env, alias string) lay
 	if len(a.deploy) < len(e.Snap.Keys.Files) {
 		a.deploy = append(a.deploy, make([]kit.Plaque, len(e.Snap.Keys.Files)-len(a.deploy))...)
 	}
-	children := make([]layout.FlexChild, 0, len(e.Snap.Keys.Agent)+len(e.Snap.Keys.Files)+3)
+	rows := make([]common.Row, 0, len(e.Snap.Keys.Agent)+len(e.Snap.Keys.Files))
 	for _, key := range e.Snap.Keys.Agent {
-		key := key
 		label := key.Comment
 		if label == "" {
 			label = key.Type + " agent key"
 		}
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return keyLine(gtx, e, label, key.Fingerprint, nil)
-		}))
+		rows = append(rows, keyRow(e, label, key.Fingerprint, nil))
 	}
 	for i, key := range e.Snap.Keys.Files {
-		i, key := i, key
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			if a.deploy[i].Clicked(gtx) {
-				e.Ops.DeployKey(alias, key.Path)
-			}
-			button := func(gtx layout.Context) layout.Dimensions {
-				a.deploy[i].Kind, a.deploy[i].Icon, a.deploy[i].Label = kit.PlaqueLine, icons.Upload, "Deploy"
-				return a.deploy[i].Layout(gtx, e.Th)
-			}
-			return keyLine(gtx, e, key.Path, key.Fingerprint, button)
+		if a.deploy[i].Clicked(gtx) {
+			e.Ops.DeployKey(alias, key.Path)
+		}
+		rows = append(rows, keyRow(e, key.Path, key.Fingerprint, func(gtx layout.Context) layout.Dimensions {
+			a.deploy[i].Kind, a.deploy[i].Icon, a.deploy[i].Label = kit.PlaqueLine, icons.Upload, "Deploy"
+			return a.deploy[i].Layout(gtx, e.Th)
 		}))
 	}
+	children := make([]layout.FlexChild, 0, 3)
+	children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.keys.Layout(gtx, e.Th, rows...) }))
 	if len(e.Snap.Keys.Agent) == 0 && len(e.Snap.Keys.Files) == 0 {
-		children = append(children, layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg3, "No SSH keys found.")))
+		children = append(children, layout.Rigid(common.Quiet(e.Th, e.Th.T.Body, "No SSH keys found.")))
 	}
 	children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Top: e.Th.Sp.S4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -161,19 +157,19 @@ func (a *accessTab) layoutKeys(gtx layout.Context, e *env.Env, alias string) lay
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
-func keyLine(gtx layout.Context, e *env.Env, label, fingerprint string, action layout.Widget) layout.Dimensions {
-	if action == nil {
-		action = func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{} }
-	}
-	return layout.Inset{Top: e.Th.Sp.S2, Bottom: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+func keyRow(e *env.Env, label, fingerprint string, action layout.Widget) common.Row {
+	return common.Row{Title: label, Detail: fingerprint, Control: action, Ruled: func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Top: e.Th.Sp.S2, Bottom: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			children := []layout.FlexChild{layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg, label)),
 					layout.Rigid(kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, fingerprint)),
 				)
-			}),
-			layout.Rigid(action),
-		)
-	})
+			})}
+			if action != nil {
+				children = append(children, layout.Rigid(action))
+			}
+			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx, children...)
+		})
+	}}
 }

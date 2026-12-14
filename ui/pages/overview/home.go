@@ -70,7 +70,7 @@ type eventSlot struct {
 // resourceRow is a running row or a pinned tile: the button that opens the
 // resource and the plaque that runs its primary action.
 type resourceRow struct {
-	press  pressable
+	press  appkit.Press
 	action kit.Plaque
 }
 
@@ -80,7 +80,7 @@ type Home struct {
 	list     appkit.List
 	masthead kit.Masthead
 	search   kit.Search
-	tiles    [3]pressable
+	tiles    [3]appkit.Press
 	alerts   alertRows
 	running  map[model.ID]*resourceRow
 	pins     map[model.ID]*resourceRow
@@ -113,7 +113,7 @@ func (h *Home) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	h.refresh(e.Snap)
 	h.handle(gtx, e)
 
-	return layout.Inset{Top: e.Th.Sp.S4, Bottom: e.Th.Sp.S5, Left: e.Th.Sp.S5, Right: e.Th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	return layout.Inset{Top: e.Th.Sp.S4, Left: e.Th.Sp.S5, Right: e.Th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		width := min(gtx.Constraints.Max.X, gtx.Dp(homeMaxWidth))
 		return centered(gtx, width, func(gtx layout.Context) layout.Dimensions {
 			wide := gtx.Metric.PxToDp(width)
@@ -319,14 +319,14 @@ func sectionOfAlert(alert model.Alert) store.Page {
 
 func (h *Home) handle(gtx layout.Context, e *env.Env) {
 	for i := range h.sections {
-		if h.tiles[i].click.Clicked(gtx) {
+		if h.tiles[i].Clicked(gtx) {
 			e.Nav.Go(h.sections[i].page)
 		}
 	}
 	h.alerts.handle(gtx, e, h.needs)
 	for _, resource := range h.up {
 		if row := h.running[resource.ID]; row != nil {
-			if row.press.click.Clicked(gtx) {
+			if row.press.Clicked(gtx) {
 				e.Nav.Select(resource.ID)
 			}
 			if row.action.Clicked(gtx) {
@@ -336,7 +336,7 @@ func (h *Home) handle(gtx layout.Context, e *env.Env) {
 	}
 	for _, resource := range h.pinned {
 		if row := h.pins[resource.ID]; row != nil {
-			if row.press.click.Clicked(gtx) {
+			if row.press.Clicked(gtx) {
 				e.Nav.Select(resource.ID)
 			}
 			if row.action.Clicked(gtx) {
@@ -357,11 +357,15 @@ func (h *Home) handle(gtx layout.Context, e *env.Env) {
 func (h *Home) layoutHeader(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if !e.Th.Spec().Look.Engraved {
+				return layout.Dimensions{}
+			}
 			h.masthead.Number, h.masthead.Where = "00", "Home"
 			h.masthead.Facts = h.masthead.Facts[:0]
-			return h.masthead.Layout(gtx, e.Th, -1)
+			return layout.Inset{Bottom: e.Th.Sp.S4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return h.masthead.Layout(gtx, e.Th, -1)
+			})
 		}),
-		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S4}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			spans, attention := common.FleetSentence(e.Snap)
 			if attention >= 0 && attention < len(spans) {
@@ -476,23 +480,15 @@ func (h *Home) layoutTile(gtx layout.Context, e *env.Env, index int) layout.Dime
 	if summary.problem != "" {
 		tone = model.ToneAttention
 	}
-	return h.tiles[index].Layout(gtx, e.Th, e.Th.Cut.Mid, summary.title, tone, 0, func(gtx layout.Context) layout.Dimensions {
+	return h.tiles[index].Card(gtx, e.Th, summary.title, e.Th.Cut.Mid, tone, func(gtx layout.Context) layout.Dimensions {
 		return layout.UniformInset(e.Th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							size := gtx.Dp(22)
-							gtx.Constraints = layout.Exact(image.Pt(size, size))
-							return summary.icon.Layout(gtx, e.Th.R.Fg2)
-						}),
+						layout.Rigid(appkit.Icon(e.Th, summary.icon, 22, e.Th.R.Fg2)),
 						layout.Flexed(1, kit.Text(e.Th, e.Th.T.Title, e.Th.R.Fg, summary.title)),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							size := gtx.Dp(18)
-							gtx.Constraints = layout.Exact(image.Pt(size, size))
-							return icons.ArrowForward.Layout(gtx, e.Th.R.Fg3)
-						}),
+						layout.Rigid(appkit.Icon(e.Th, icons.ArrowForward, 18, e.Th.R.Fg3)),
 					)
 				}),
 				layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
@@ -594,7 +590,7 @@ func reachLine(gtx layout.Context, e *env.Env, tones []model.Tone) layout.Dimens
 
 func (h *Home) layoutPinned(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return section(gtx, e, "Pinned", func(gtx layout.Context) layout.Dimensions {
-		return appkit.Columns(gtx, 260, e.Th.Sp.S3, len(h.pinned), func(gtx layout.Context, index int) layout.Dimensions {
+		return appkit.Columns(gtx, 320, e.Th.Sp.S3, len(h.pinned), func(gtx layout.Context, index int) layout.Dimensions {
 			resource := h.pinned[index]
 			row := h.pins[resource.ID]
 			if row == nil {
@@ -620,14 +616,14 @@ func (h *Home) layoutRunning(gtx layout.Context, e *env.Env) layout.Dimensions {
 		if len(h.up) == 0 {
 			return quietSlab(gtx, e, "Nothing is running right now. Start a machine or connect to a server from its section.")
 		}
-		return flatColumn(gtx, len(h.up), func(gtx layout.Context, index int) layout.Dimensions {
+		return flatColumn(gtx, e.Th, len(h.up), func(gtx layout.Context, index int) layout.Dimensions {
 			resource := h.up[index]
 			row := h.running[resource.ID]
 			if row == nil {
 				row = new(resourceRow)
 				h.running[resource.ID] = row
 			}
-			return h.layoutResource(gtx, e, resource, row, appkit.RowCut(e.Th), 34, true)
+			return h.layoutResource(gtx, e, resource, row, 0, 34, true)
 		})
 	})
 }
@@ -647,7 +643,7 @@ func (h *Home) layoutResource(gtx layout.Context, e *env.Env, resource model.Res
 			})
 		}
 	}
-	return row.press.Layout(gtx, e.Th, cut, resource.Name, resource.State.Tone(), 0, func(gtx layout.Context) layout.Dimensions {
+	return row.press.Card(gtx, e.Th, resource.Name, cut, resource.State.Tone(), func(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Top: e.Th.Sp.S3, Bottom: e.Th.Sp.S3, Left: e.Th.Sp.S4, Right: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			text := func(gtx layout.Context) layout.Dimensions {
@@ -780,11 +776,7 @@ func (h *Home) layoutRecent(gtx layout.Context, e *env.Env) layout.Dimensions {
 							}
 							return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S1)}.Layout(gtx,
 								layout.Rigid(kit.Text(e.Th, e.Th.T.Label, ink, "All activity")),
-								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-									size := gtx.Dp(16)
-									gtx.Constraints = layout.Exact(image.Pt(size, size))
-									return icons.ArrowForward.Layout(gtx, ink)
-								}),
+								layout.Rigid(appkit.Icon(e.Th, icons.ArrowForward, 16, ink)),
 							)
 						})
 					})

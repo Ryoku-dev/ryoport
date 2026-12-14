@@ -236,8 +236,14 @@ design (Lithic, Material, Adwaita or Fluent), Ryoku's colours or the
 wallpaper's, light or dark, contrast, tint and reduced motion. It follows a
 change while it runs. The roles, the planes and the corners come from the
 Lithic Go library, which maps them the same way for every Ryoku app; its
-palette documentation holds the mapping. In Material, Adwaita and Fluent the
-cuts above become that design's radii and pills.
+palette documentation holds the mapping.
+
+The stone in this page is Lithic's. In Material, Adwaita and Fluent the same
+pages are drawn with that design's own parts: its corners, rail, tabs, fields,
+switches, dialogs and list rows, its icon drawing and its motion. Figures and
+facts sit on cards, the header is plain type on the pane, a state is a dot
+beside its word, and the notch, hatch, ruler and flake are not drawn. Buttons
+that do not fit on one line wrap to the next in every style.
 
 Anywhere else Ryoport draws Lithic in its own dark or light signature, chosen
 in Settings, with the host distro's colour from `/etc/os-release` as gold.

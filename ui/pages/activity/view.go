@@ -76,7 +76,7 @@ type View struct {
 	blocks     []wideBlock
 	tops       []int
 	eventRows  map[model.Event]*eventRow
-	activeRows map[model.ID]*press
+	activeRows map[model.ID]*appkit.Press
 	showAll    kit.Plaque
 }
 
@@ -85,7 +85,7 @@ func New() *View {
 		jobButtons: make(map[string]*kit.Plaque),
 		fixButtons: make(map[string]*kit.Plaque),
 		eventRows:  make(map[model.Event]*eventRow),
-		activeRows: make(map[model.ID]*press),
+		activeRows: make(map[model.ID]*appkit.Press),
 	}
 	view.list.Axis = layout.Vertical
 	view.wideList.Axis = layout.Vertical
@@ -112,42 +112,59 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	v.handleActions(gtx, e)
 	if e.Class == env.Expanded {
 		th := e.Th
-		return layout.Inset{Top: th.Sp.S4, Bottom: th.Sp.S5, Left: th.Sp.S5, Right: th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Top: th.Sp.S4, Left: th.Sp.S5, Right: th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return v.layoutWide(gtx, e, v.filterLabels, selected)
 		})
 	}
-	return layout.Inset{Top: 34, Bottom: 34, Left: 36, Right: 36}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return v.list.Layout(gtx, e.Th, len(v.items), func(gtx layout.Context, index int) layout.Dimensions {
-			item := v.items[index]
-			switch item.kind {
-			case itemPageTitle:
-				return v.layoutTitle(gtx, e, v.filterLabels, selected)
-			case itemSection:
-				return layout.Inset{Top: 21, Bottom: 8}.Layout(gtx, kit.Text(e.Th, e.Th.T.Title, e.Th.R.Fg, item.text))
-			case itemJob:
-				return v.layoutJob(gtx, e, v.jobs[item.index])
-			case itemScale:
-				return layout.Inset{Left: 180}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return layoutTimelineScale(gtx, e.Th)
-				})
-			case itemTimeline:
-				return v.layoutTimelineRow(gtx, e, v.spans[item.index])
-			case itemAlert:
-				return v.layoutAlert(gtx, e, v.alerts[item.index])
-			case itemDay:
-				return layout.Inset{Top: 13, Bottom: 4}.Layout(gtx, kit.Text(e.Th, e.Th.T.Group, e.Th.R.Fg3, item.text))
-			case itemEvent:
-				group := v.groups[item.index>>16]
-				return v.layoutEvent(gtx, e, group.Events[item.index&0xffff])
-			case itemEmpty:
-				return layout.Inset{Top: 21}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return kit.Empty{Icon: icons.History, Title: "No activity yet", Body: "Work on a machine or connect to a server and its history will appear here."}.Layout(gtx, e.Th)
-				})
-			default:
-				return layout.Dimensions{}
-			}
+	// the list reaches into the right margin, so its scroll rail runs beside
+	// the rows
+	gutter := e.Th.Sp.S3
+	return layout.Inset{Top: 34, Left: 36, Right: 36 - gutter}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return v.list.Layout(gtx, e.Th, len(v.items)+1, func(gtx layout.Context, index int) layout.Dimensions {
+			return layout.Inset{Right: gutter}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return v.layoutItem(gtx, e, index, selected)
+			})
 		})
 	})
+}
+
+func (v *View) layoutItem(gtx layout.Context, e *env.Env, index, selected int) layout.Dimensions {
+	if index == len(v.items) {
+		return layout.Spacer{Height: 34}.Layout(gtx)
+	}
+	item := v.items[index]
+	switch item.kind {
+	case itemPageTitle:
+		return v.layoutTitle(gtx, e, v.filterLabels, selected)
+	case itemSection:
+		inset := layout.Inset{Top: 21, Bottom: 8}
+		if e.Th.Spec().Look.Layer {
+			inset.Bottom = 0
+			return inset.Layout(gtx, common.SectionTitle(e.Th, item.text, nil))
+		}
+		return inset.Layout(gtx, kit.Text(e.Th, e.Th.T.Title, e.Th.R.Fg, item.text))
+	case itemJob:
+		return v.layoutJob(gtx, e, v.jobs[item.index])
+	case itemScale:
+		return layout.Inset{Left: 180}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layoutTimelineScale(gtx, e.Th)
+		})
+	case itemTimeline:
+		return v.layoutTimelineRow(gtx, e, v.spans[item.index])
+	case itemAlert:
+		return v.layoutAlert(gtx, e, v.alerts[item.index])
+	case itemDay:
+		return layout.Inset{Top: 13, Bottom: 4}.Layout(gtx, kit.Text(e.Th, e.Th.T.Group, e.Th.R.Fg3, item.text))
+	case itemEvent:
+		group := v.groups[item.index>>16]
+		return v.layoutEvent(gtx, e, group.Events[item.index&0xffff])
+	case itemEmpty:
+		return layout.Inset{Top: 21}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return kit.Empty{Icon: icons.History, Title: "No activity yet", Body: "Work on a machine or connect to a server and its history will appear here."}.Layout(gtx, e.Th)
+		})
+	default:
+		return layout.Dimensions{}
+	}
 }
 
 func (v *View) rebuild(e *env.Env) {

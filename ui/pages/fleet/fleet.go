@@ -321,6 +321,9 @@ func (v *View) layoutRows(gtx layout.Context, e *env.Env) layout.Dimensions {
 			break
 		}
 	}
+	// row heights do not hang on the width, so the last frame says if it scrolls
+	at := v.rows.Position
+	v.rows.Clear = at.BeforeEnd || at.First > 0 || at.Offset > 0
 	return v.rows.Layout(gtx, e.Th, len(v.entries), selected, func(gtx layout.Context, index int) layout.Dimensions {
 		return v.layoutEntry(gtx, e, v.entries[index])
 	})

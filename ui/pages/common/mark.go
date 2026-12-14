@@ -1,7 +1,6 @@
 package common
 
 import (
-	"image"
 	"image/color"
 
 	"gioui.org/layout"
@@ -12,6 +11,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 )
 
 func Mark(e *env.Env, r model.Resource, size unit.Dp, ink color.NRGBA) layout.Widget {
@@ -36,15 +36,7 @@ func Mark(e *env.Env, r model.Resource, size unit.Dp, ink color.NRGBA) layout.Wi
 	if path != "" && e != nil && e.Logos != nil {
 		return e.Logos.Widget(path, size, r.Name, ink)
 	}
-	icon := KindIcon(r.Kind)
-	return func(gtx layout.Context) layout.Dimensions {
-		if icon == nil {
-			return layout.Dimensions{}
-		}
-		px := min(gtx.Dp(size), gtx.Constraints.Max.X, gtx.Constraints.Max.Y)
-		gtx.Constraints = layout.Exact(image.Pt(px, px))
-		return icon.Layout(gtx, ink)
-	}
+	return appkit.Icon(e.Th, KindIcon(r.Kind), size, ink)
 }
 
 func KindIcon(k model.Kind) *widget.Icon {

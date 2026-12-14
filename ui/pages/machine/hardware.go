@@ -27,6 +27,7 @@ type hardwareState struct {
 	lastDisplay             string
 	lastTPM, lastSecureBoot bool
 	initialized             bool
+	rows                    common.Group
 }
 
 func (h *hardwareState) reset() { h.initialized = false }
@@ -88,37 +89,37 @@ func (v *View) layoutHardware(gtx layout.Context, e *env.Env, resource model.Res
 	}
 	if !editable {
 		children = append(children,
-			layout.Rigid(kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, "Stop the machine to change its hardware.")),
+			layout.Rigid(common.Note(e.Th, e.Th.T.Caption, "Stop the machine to change its hardware.")),
 			layout.Rigid(layout.Spacer{Height: 13}.Layout),
 		)
 	}
-	children = append(children,
-		layout.Rigid(hardwareRow(e, "Processor", "Virtual CPU cores", func(gtx layout.Context) layout.Dimensions {
+	rows := []common.Row{
+		hardwareRow(e, "Processor", "Virtual CPU cores", func(gtx layout.Context) layout.Dimensions {
 			v.hardware.cores.Unit = "cores"
 			return v.hardware.cores.Layout(controlGTX(gtx), e.Th)
-		})),
-		layout.Rigid(hardwareRow(e, "Memory", "Memory reserved for the guest", func(gtx layout.Context) layout.Dimensions {
+		}),
+		hardwareRow(e, "Memory", "Memory reserved for the guest", func(gtx layout.Context) layout.Dimensions {
 			v.hardware.ram.Unit = "GB"
 			return v.hardware.ram.Layout(controlGTX(gtx), e.Th)
-		})),
-		layout.Rigid(hardwareRow(e, "Disk size", "The configured virtual disk capacity", func(gtx layout.Context) layout.Dimensions {
+		}),
+		hardwareRow(e, "Disk size", "The configured virtual disk capacity", func(gtx layout.Context) layout.Dimensions {
 			v.hardware.disk.Unit = "GB"
 			return v.hardware.disk.Layout(controlGTX(gtx), e.Th)
-		})),
-		layout.Rigid(hardwareRow(e, "Display", "How the machine opens", func(gtx layout.Context) layout.Dimensions {
+		}),
+		hardwareRow(e, "Display", "How the machine opens", func(gtx layout.Context) layout.Dimensions {
 			pickerGTX := controlGTX(gtx)
 			pickerGTX.Constraints.Max.X = min(pickerGTX.Constraints.Max.X, pickerGTX.Dp(240))
 			return v.hardware.display.Layout(pickerGTX, e.Th, "", displayOptions[:], v.hardware.displayIndex)
-		})),
-		layout.Rigid(hardwareRow(e, "TPM", "A virtual trusted platform module", func(gtx layout.Context) layout.Dimensions {
+		}),
+		hardwareRow(e, "TPM", "A virtual trusted platform module", func(gtx layout.Context) layout.Dimensions {
 			v.hardware.tpm.Label = ""
 			return v.hardware.tpm.Layout(controlGTX(gtx), e.Th)
-		})),
-		layout.Rigid(hardwareRow(e, "Secure boot", "Verify the guest boot chain", func(gtx layout.Context) layout.Dimensions {
+		}),
+		hardwareRow(e, "Secure boot", "Verify the guest boot chain", func(gtx layout.Context) layout.Dimensions {
 			v.hardware.secureBoot.Label = ""
 			return v.hardware.secureBoot.Layout(controlGTX(gtx), e.Th)
-		})),
-	)
+		}),
+	}
 	facts := []kit.Fact{
 		{Label: "Guest address", Value: guestIP(machine), Mono: true},
 		{Label: "Guest OS", Value: guestOS(e, machine)},
@@ -127,9 +128,10 @@ func (v *View) layoutHardware(gtx layout.Context, e *env.Env, resource model.Res
 		{Label: "Snapshots", Value: strconv.Itoa(len(userSnapshots(machine.Snapshots))), Mono: true},
 	}
 	children = append(children,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.hardware.rows.Layout(gtx, e.Th, rows...) }),
 		layout.Rigid(layout.Spacer{Height: 21}.Layout),
 		layout.Rigid(common.SectionTitle(e.Th, "Machine facts", nil)),
-		layout.Rigid(kit.Facts(e.Th, facts)),
+		layout.Rigid(common.Facts(e.Th, facts)),
 	)
 	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 	if editable {
@@ -160,8 +162,8 @@ func (h *hardwareState) apply(gtx layout.Context, e *env.Env, name string, befor
 	}
 }
 
-func hardwareRow(e *env.Env, label, detail string, control layout.Widget) layout.Widget {
-	return func(gtx layout.Context) layout.Dimensions {
+func hardwareRow(e *env.Env, label, detail string, control layout.Widget) common.Row {
+	return common.Row{Title: label, Detail: detail, Control: control, Ruled: func(gtx layout.Context) layout.Dimensions {
 		content := func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg, label)),
@@ -186,7 +188,7 @@ func hardwareRow(e *env.Env, label, detail string, control layout.Widget) layout
 		}
 		paint.FillShape(gtx.Ops, e.Th.R.Vein, clip.Rect{Min: image.Pt(0, dims.Size.Y-1), Max: image.Pt(dims.Size.X, dims.Size.Y)}.Op())
 		return dims
-	}
+	}}
 }
 
 func displayConfig(value string) string {

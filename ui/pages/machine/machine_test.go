@@ -29,7 +29,7 @@ func TestProofForRunningMachine(t *testing.T) {
 	if got, want := spanText(spans), "Running for 3 h 12 min. 4 cores, 8 GB. Guest 10.0.2.15."; got != want {
 		t.Fatalf("proof = %q, want %q", got, want)
 	}
-	if len(spans) != 4 || !spans[2].Mono || spans[2].Text != "10.0.2.15" {
+	if len(spans) != 3 || !spans[2].Mono || spans[2].Text != "10.0.2.15." {
 		t.Fatalf("guest address is not the mono proof span: %#v", spans)
 	}
 }
@@ -43,7 +43,7 @@ func TestProofForRunningMachineUsesStartEvent(t *testing.T) {
 	if got, want := spanText(proofFor(machine, resource, events, now)), "Running for 2 h. 2 cores, 4 GB."; got != want {
 		t.Fatalf("proof = %q, want %q", got, want)
 	}
-	if got, want := startedNote(resource, events, now), "◷ Started 2 h ago from Ryoport."; got != want {
+	if got, want := startedNote(resource, events, now), "Started 2 h ago from Ryoport."; got != want {
 		t.Fatalf("started note = %q, want %q", got, want)
 	}
 }

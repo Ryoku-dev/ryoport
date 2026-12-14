@@ -33,75 +33,6 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
-// pressable is a card or row that is one button: its plane lifts on hover,
-// darkens on press and wears the focus ring, so it reads as clickable. The
-// washes ease in and out and ask for no frame at rest.
-type pressable struct {
-	click        kit.Click
-	hover, focus anim.Tween
-}
-
-// Layout lays body on a card at least minHeight tall and makes it the
-// button. trailing, when set, stands at the right outside the button: Gio
-// hands a press to every area under it, so an action plaque inside the
-// button would also open the row.
-func (p *pressable) Layout(gtx layout.Context, th *theme.Theme, cut unit.Dp, label string, tone model.Tone, minHeight int, body, trailing layout.Widget) layout.Dimensions {
-	button := func(gtx layout.Context) layout.Dimensions {
-		return p.click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			semantic.Button.Add(gtx.Ops)
-			semantic.LabelOp(label).Add(gtx.Ops)
-			dims := body(gtx)
-			dims.Size.Y = max(dims.Size.Y, minHeight)
-			return dims
-		})
-	}
-	record := op.Record(gtx.Ops)
-	var dims layout.Dimensions
-	if trailing == nil {
-		dims = button(gtx)
-	} else {
-		dims = layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, button),
-			layout.Rigid(trailing),
-		)
-	}
-	call := record.Stop()
-	bounds := image.Rectangle{Max: dims.Size}
-	corner := gtx.Dp(cut)
-	kit.SlabSurface(gtx, th, bounds, corner, th.R.Slab)
-	p.hover.Ease = anim.EaseChisel
-	if p.click.Hovered() && gtx.Source.Enabled() {
-		p.hover.Duration = th.Motion.HoverIn
-		p.hover.Set(gtx, 1)
-	} else {
-		p.hover.Duration = th.Motion.HoverOut
-		p.hover.Set(gtx, 0)
-	}
-	if lift := p.hover.Value(gtx); lift > 0 {
-		kit.Fill(gtx, th, bounds, corner, fade(th.R.Hover(), lift))
-	}
-	if p.click.Pressed() {
-		kit.Fill(gtx, th, bounds, corner, th.R.Press())
-	}
-	call.Add(gtx.Ops)
-	kit.ToneMark(gtx, th, bounds, appkit.Tone(tone))
-	p.focus.Ease = anim.EaseChisel
-	if gtx.Focused(&p.click.Clickable) && gtx.Source.Enabled() {
-		p.focus.Duration = th.Motion.FocusIn
-		p.focus.Set(gtx, 1)
-	} else {
-		p.focus.Duration = th.Motion.FocusOut
-		p.focus.Set(gtx, 0)
-	}
-	kit.FocusRingAlpha(gtx, th, bounds, corner, p.focus.Value(gtx))
-	return dims
-}
-
-func fade(c color.NRGBA, by float32) color.NRGBA {
-	c.A = uint8(float32(c.A)*min(max(by, 0), 1) + .5)
-	return c
-}
-
 // easedChart is an engraved chart whose newest point eases in once from the
 // value before it when a sample arrives, then holds still.
 type easedChart struct {
@@ -120,7 +51,7 @@ func (c *easedChart) Layout(gtx layout.Context, th *theme.Theme, series *model.S
 	if !at.Equal(c.last) {
 		if !c.last.IsZero() && len(c.shown) > 0 {
 			c.from = c.shown[len(c.shown)-1]
-			c.tween = anim.Tween{Duration: th.Motion.Notch, Ease: anim.EaseChisel}
+			c.tween = anim.Tween{Duration: th.Motion.Notch, Curve: th.Spec().Motion.CurveMove}
 			c.tween.Set(gtx, 0)
 			c.tween.Set(gtx, 1)
 		}
@@ -139,6 +70,9 @@ func (c *easedChart) Layout(gtx layout.Context, th *theme.Theme, series *model.S
 func section(gtx layout.Context, e *env.Env, title string, body layout.Widget) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if e.Th.Spec().Look.Layer {
+				return common.SectionTitle(e.Th, title, nil)(gtx)
+			}
 			return layout.Inset{Bottom: e.Th.Sp.S2}.Layout(gtx, kit.Text(e.Th, e.Th.T.Title, e.Th.R.Fg, title))
 		}),
 		layout.Rigid(body),
@@ -154,18 +88,19 @@ func quietSlab(gtx layout.Context, e *env.Env, text string) layout.Dimensions {
 }
 
 func rowSlab(gtx layout.Context, e *env.Env, tone model.Tone, body layout.Widget) layout.Dimensions {
-	dims := appkit.Card(gtx, e.Th, appkit.RowCut(e.Th), func(gtx layout.Context) layout.Dimensions {
+	return appkit.ToneCard(gtx, e.Th, 0, tone, func(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Top: e.Th.Sp.S3, Bottom: e.Th.Sp.S3, Left: e.Th.Sp.S4, Right: e.Th.Sp.S3}.Layout(gtx, body)
 	})
-	kit.ToneMark(gtx, e.Th, image.Rectangle{Max: dims.Size}, appkit.Tone(tone))
-	return dims
 }
 
 // flatColumn stacks rows with a small gap, each as tall as it needs.
-func flatColumn(gtx layout.Context, count int, row func(layout.Context, int) layout.Dimensions) layout.Dimensions {
+func flatColumn(gtx layout.Context, th *theme.Theme, count int, row func(layout.Context, int) layout.Dimensions) layout.Dimensions {
 	y := 0
 	width := gtx.Constraints.Min.X
-	gap := gtx.Dp(unit.Dp(4))
+	gap := gtx.Dp(th.Sp.S1)
+	if th.Spec().Look.Layer {
+		gap = gtx.Dp(th.Sp.S2)
+	}
 	for index := range count {
 		child := gtx
 		child.Constraints.Min.Y = 0
@@ -474,13 +409,32 @@ func (a *alertRows) button(key string) *kit.Plaque {
 }
 
 func (a *alertRows) Layout(gtx layout.Context, e *env.Env, items []attentionItem) layout.Dimensions {
-	return flatColumn(gtx, len(items), func(gtx layout.Context, index int) layout.Dimensions {
+	return flatColumn(gtx, e.Th, len(items), func(gtx layout.Context, index int) layout.Dimensions {
 		item := items[index]
 		alert := item.alert
 		click := a.click(alert.ID)
 		button := a.button(alert.ID)
 		return rowSlab(gtx, e, item.tone, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
+			children := make([]layout.FlexChild, 0, 3)
+			narrow := gtx.Constraints.Max.X < gtx.Dp(340)
+			act := func(gtx layout.Context) layout.Dimensions {
+				label, icon := alertPresentation(alert)
+				button.Small = true
+				button.Kind = kit.PlaqueGold
+				if alert.Fix == model.FixNone {
+					button.Kind = kit.PlaqueQuiet
+				}
+				button.Icon, button.Label = icon, label
+				return button.Layout(gtx, e.Th)
+			}
+			if !e.Th.Spec().Look.Engraved {
+				icon := icons.Warning
+				if item.tone == model.ToneBad {
+					icon = icons.Error
+				}
+				children = append(children, layout.Rigid(appkit.Icon(e.Th, icon, 24, e.Th.R.Stone(appkit.Tone(item.tone)))))
+			}
+			children = append(children,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					body := func(gtx layout.Context) layout.Dimensions {
 						return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S1)}.Layout(gtx,
@@ -495,26 +449,26 @@ func (a *alertRows) Layout(gtx layout.Context, e *env.Env, items []attentionItem
 							}),
 						)
 					}
-					if alert.Target == "" {
-						return body(gtx)
+					words := body
+					if alert.Target != "" {
+						words = func(gtx layout.Context) layout.Dimensions {
+							return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								semantic.Button.Add(gtx.Ops)
+								semantic.LabelOp(alert.Title).Add(gtx.Ops)
+								return body(gtx)
+							})
+						}
 					}
-					return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						semantic.Button.Add(gtx.Ops)
-						semantic.LabelOp(alert.Title).Add(gtx.Ops)
-						return body(gtx)
-					})
-				}),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					label, icon := alertPresentation(alert)
-					button.Small = true
-					button.Kind = kit.PlaqueGold
-					if alert.Fix == model.FixNone {
-						button.Kind = kit.PlaqueQuiet
+					if narrow {
+						return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx, layout.Rigid(words), layout.Rigid(act))
 					}
-					button.Icon, button.Label = icon, label
-					return button.Layout(gtx, e.Th)
+					return words(gtx)
 				}),
 			)
+			if !narrow {
+				children = append(children, layout.Rigid(act))
+			}
+			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx, children...)
 		})
 	})
 }

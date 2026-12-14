@@ -4,12 +4,14 @@ import (
 	"gioui.org/layout"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/docker"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
-type storageTab struct{}
+type storageTab struct{ rows common.Group }
 
 func (s *storageTab) Layout(gtx layout.Context, e *env.Env, c *store.Container) layout.Dimensions {
 	th := e.Th
@@ -17,18 +19,15 @@ func (s *storageTab) Layout(gtx layout.Context, e *env.Env, c *store.Container) 
 		if len(c.Mounts) == 0 {
 			return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, "No mounts. What it writes lives inside the container and goes when it is removed.")
 		}
-		children := make([]layout.FlexChild, 0, len(c.Mounts))
-		for _, mount := range c.Mounts {
-			mount := mount
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return mountRow(gtx, e, mount)
-			}))
+		rows := make([]common.Row, len(c.Mounts))
+		for i, mount := range c.Mounts {
+			rows[i] = mountRow(th, mount)
 		}
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+		return s.rows.Layout(gtx, th, rows...)
 	}
 	return stack(gtx, th.Sp.S5,
-		section(th, "Mounts", nil, mounts),
-		section(th, "Environment", nil, func(gtx layout.Context) layout.Dimensions {
+		section(th, "Mounts", mounts),
+		section(th, "Environment", func(gtx layout.Context) layout.Dimensions {
 			return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, envSentence(c.EnvCount))
 		}),
 	)
@@ -42,8 +41,7 @@ func envSentence(count int) string {
 }
 
 // mountRow reads "data → /data" over its kind and where the data lives.
-func mountRow(gtx layout.Context, e *env.Env, mount docker.Mount) layout.Dimensions {
-	th := e.Th
+func mountRow(th *theme.Theme, mount docker.Mount) common.Row {
 	source := mount.Source
 	if mount.Type == "volume" && mount.Name != "" {
 		source = mount.Name
@@ -52,21 +50,20 @@ func mountRow(gtx layout.Context, e *env.Env, mount docker.Mount) layout.Dimensi
 	if source != mount.Source && mount.Source != "" {
 		where += ", stored at " + mount.Source
 	}
-	return lineRow(gtx, e, func(gtx layout.Context) layout.Dimensions {
+	title, access := source+" → "+mount.Destination, kit.Text(th, th.T.Caption, th.R.Fg2, "Read and write")
+	if mount.ReadOnly {
+		access = kit.Text(th, th.T.Caption, th.R.Fg2, "Read only")
+	}
+	return common.Row{Title: title, Detail: where, Control: access, Ruled: lineRow(th, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S1)}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return kit.Label{Style: th.T.Mono, Color: th.R.Fg}.Layout(gtx, th, source+" → "+mount.Destination)
+				return kit.Label{Style: th.T.Mono, Color: th.R.Fg}.Layout(gtx, th, title)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return kit.Label{Style: th.T.Caption, Color: th.R.Fg3, MaxLines: 2}.Layout(gtx, th, where)
 			}),
 		)
-	}, func(gtx layout.Context) layout.Dimensions {
-		if !mount.ReadOnly {
-			return kit.Text(th, th.T.Caption, th.R.Fg2, "Read and write")(gtx)
-		}
-		return kit.Marks(th, []kit.Mark{{Text: "Read only"}})(gtx)
-	})
+	}, access)}
 }
 
 func mountKind(kind string) string {

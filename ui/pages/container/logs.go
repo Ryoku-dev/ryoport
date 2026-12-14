@@ -19,6 +19,7 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 const (
@@ -82,21 +83,32 @@ func (l *logsTab) Layout(gtx layout.Context, e *env.Env, name string, c *store.C
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: th.Sp.S4, Right: th.Sp.S5, Bottom: th.Sp.S3, Left: th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				proof := func(gtx layout.Context) layout.Dimensions {
+					return kit.Label{Style: th.T.Caption, Color: th.R.Fg2, MaxLines: 2}.Layout(gtx, th, logProof(c, e.Now))
+				}
+				copyAll := func(gtx layout.Context) layout.Dimensions {
+					if len(c.Logs) == 0 {
+						gtx = gtx.Disabled()
+					}
+					l.copy.Kind, l.copy.Icon, l.copy.Label = kit.PlaqueQuiet, icons.ContentCopy, "Copy all"
+					return l.copy.Layout(gtx, th)
+				}
+				follow := func(gtx layout.Context) layout.Dimensions {
+					l.follow.Kind, l.follow.Icon, l.follow.Label = kit.PlaqueLine, icons.Terminal, "Follow in terminal"
+					return l.follow.Layout(gtx, th)
+				}
+				if gtx.Constraints.Max.X < gtx.Dp(520) {
+					return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
+						layout.Rigid(proof),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return common.Acts(gtx, th.Sp.S2, follow, copyAll)
+						}),
+					)
+				}
 				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						return kit.Label{Style: th.T.Caption, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th, logProof(c, e.Now))
-					}),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						if len(c.Logs) == 0 {
-							gtx = gtx.Disabled()
-						}
-						l.copy.Kind, l.copy.Icon, l.copy.Label = kit.PlaqueQuiet, icons.ContentCopy, "Copy all"
-						return l.copy.Layout(gtx, th)
-					}),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						l.follow.Kind, l.follow.Icon, l.follow.Label = kit.PlaqueLine, icons.Terminal, "Follow in terminal"
-						return l.follow.Layout(gtx, th)
-					}),
+					layout.Flexed(1, proof),
+					layout.Rigid(copyAll),
+					layout.Rigid(follow),
 				)
 			})
 		}),

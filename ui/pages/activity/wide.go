@@ -2,20 +2,16 @@ package activity
 
 import (
 	"image"
-	"image/color"
 	"math"
 	"strconv"
 
 	"gioui.org/gesture"
-	"gioui.org/io/pointer"
-	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
@@ -76,68 +72,14 @@ type wideGeometry struct {
 	card        int   // the history card's height
 }
 
-// press is a row or chip that is one button: it lifts under the pointer,
-// darkens while pressed, wears the focus ring and shows the hand cursor. A
-// settled wash asks for no frame.
-type press struct {
-	kit.Click
-	wash, focus anim.Tween
-}
-
-func (p *press) Layout(gtx layout.Context, th *theme.Theme, label string, cut int, selected, lit bool, body layout.Widget) layout.Dimensions {
-	macro := op.Record(gtx.Ops)
-	dims := p.Click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		semantic.Button.Add(gtx.Ops)
-		semantic.LabelOp(label).Add(gtx.Ops)
-		semantic.SelectedOp(selected).Add(gtx.Ops)
-		pointer.CursorPointer.Add(gtx.Ops)
-		return body(gtx)
-	})
-	call := macro.Stop()
-	bounds := image.Rectangle{Max: dims.Size}
-	if selected {
-		kit.Fill(gtx, th, bounds, cut, th.R.Select())
-	}
-	paintWash(gtx, th, &p.wash, bounds, cut, (p.Hovered() || lit) && gtx.Source.Enabled(), p.Pressed())
-	call.Add(gtx.Ops)
-	p.focus.Ease = anim.EaseChisel
-	if gtx.Focused(&p.Click.Clickable) && gtx.Source.Enabled() {
-		p.focus.Duration = th.Motion.FocusIn
-		p.focus.Set(gtx, 1)
-	} else {
-		p.focus.Duration = th.Motion.FocusOut
-		p.focus.Set(gtx, 0)
-	}
-	kit.FocusRingAlpha(gtx, th, bounds, cut, p.focus.Value(gtx))
-	return dims
-}
-
-// paintWash fades the hover wash in and out and lays the press tone while
-// pressed.
-func paintWash(gtx layout.Context, th *theme.Theme, wash *anim.Tween, bounds image.Rectangle, cut int, hovered, pressed bool) {
-	wash.Ease = anim.EaseChisel
-	if hovered {
-		wash.Duration = th.Motion.HoverIn
-		wash.Set(gtx, 1)
-	} else {
-		wash.Duration = th.Motion.HoverOut
-		wash.Set(gtx, 0)
-	}
-	if pressed {
-		kit.Fill(gtx, th, bounds, cut, th.R.Press())
-	} else if amount := wash.Value(gtx); amount > 0 {
-		kit.Fill(gtx, th, bounds, cut, palette.WithAlpha(th.R.Hover(), amount))
-	}
-}
-
 // eventRow is one history row's state: the row opens its resource when it
 // has one, the chip filters to it, and a row that opens nothing still lights
 // under the pointer so the eye keeps its line.
 type eventRow struct {
-	open  press
-	chip  press
+	open  appkit.Press
+	chip  appkit.Press
 	hover gesture.Hover
-	wash  anim.Tween
+	plane kit.PressPlane
 	lit   bool
 }
 
@@ -150,10 +92,10 @@ func (v *View) eventRow(event model.Event) *eventRow {
 	return row
 }
 
-func (v *View) activePress(id model.ID) *press {
+func (v *View) activePress(id model.ID) *appkit.Press {
 	row := v.activeRows[id]
 	if row == nil {
-		row = new(press)
+		row = new(appkit.Press)
 		v.activeRows[id] = row
 	}
 	return row
@@ -205,7 +147,7 @@ func (v *View) layoutWide(gtx layout.Context, e *env.Env, labels []string, selec
 		return v.wideList.Layout(gtx, th, len(v.blocks), func(gtx layout.Context, index int) layout.Dimensions {
 			block := v.blocks[index]
 			inset := layout.Inset{Right: th.Sp.S4}
-			if block.kind == wideHeader || block.kind == wideBand || block.kind == wideSide {
+			if block.kind == wideHeader || block.kind == wideBand || block.kind == wideSide || index == len(v.blocks)-1 {
 				inset.Bottom = th.Sp.S5
 			}
 			return inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -242,6 +184,9 @@ func (v *View) measureWide(gtx layout.Context, th *theme.Theme, content, inner i
 	if g.two {
 		g.left = int(float32(inner-g.gap) * wideHistoryShare)
 		g.right = inner - g.gap - g.left
+	}
+	if spec := th.Spec(); spec.Look.Layer {
+		g.title = gtx.Sp(th.T.Group.Line) + gtx.Dp(unit.Dp(spec.Size.SlabTitleGap))
 	}
 	entries := v.historyEntries()
 	g.tops = v.tops[:0]
@@ -352,7 +297,7 @@ func recordCard(gtx layout.Context, th *theme.Theme, width int, body layout.Widg
 // placeCard lays the card plane at size and the recorded content on it.
 func placeCard(gtx layout.Context, th *theme.Theme, at, size image.Point, content op.CallOp) {
 	offset := op.Offset(at).Push(gtx.Ops)
-	kit.SlabSurface(gtx, th, image.Rectangle{Max: size}, gtx.Dp(th.Cut.Mid), th.R.Slab)
+	appkit.CardSurface(gtx, th, image.Rectangle{Max: size}, th.Cut.Mid)
 	content.Add(gtx.Ops)
 	offset.Pop()
 }
@@ -509,13 +454,13 @@ func (v *View) layoutActiveRow(gtx layout.Context, e *env.Env, item activeResour
 		label = "Show all resources"
 	}
 	size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(activeRowHeight))
-	return v.activePress(item.ID).Layout(gtx, th, label, gtx.Dp(appkit.RowCut(th)), chosen, false, func(gtx layout.Context) layout.Dimensions {
+	return v.activePress(item.ID).Layout(gtx, th, label, appkit.RowCorner(th), chosen, false, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Exact(size)
 		return layout.Inset{Left: th.Sp.S2, Right: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
 				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-					layout.Rigid(kindIcon(kind, 16, quiet)),
+					layout.Rigid(appkit.Icon(th, common.KindIcon(kind), 16, quiet)),
 					layout.Flexed(1, kit.Text(th, th.T.Body, ink, name)),
 					layout.Rigid(kit.Text(th, th.T.MonoSm, quiet, strconv.Itoa(item.Count))),
 				)
@@ -532,18 +477,6 @@ func resourceName(e *env.Env, id model.ID) (string, model.Kind) {
 		}
 	}
 	return id.Key(), id.Kind()
-}
-
-func kindIcon(kind model.Kind, size unit.Dp, ink color.NRGBA) layout.Widget {
-	icon := common.KindIcon(kind)
-	return func(gtx layout.Context) layout.Dimensions {
-		px := gtx.Dp(size)
-		gtx.Constraints = layout.Exact(image.Pt(px, px))
-		if icon == nil {
-			return layout.Dimensions{Size: image.Pt(px, px)}
-		}
-		return icon.Layout(gtx, ink)
-	}
 }
 
 // layoutSide is what runs now and what waits on the reader: jobs, things
@@ -609,8 +542,8 @@ func sideSection(gtx layout.Context, th *theme.Theme, title int, name string, bo
 // titleBox draws a section title in a box exactly height tall.
 func titleBox(gtx layout.Context, th *theme.Theme, height int, name string) layout.Dimensions {
 	child := gtx
-	child.Constraints = layout.Constraints{Max: image.Pt(gtx.Constraints.Max.X, height)}
-	kit.Text(th, th.T.Title, th.R.Fg, name)(child)
+	child.Constraints.Min = image.Point{}
+	common.SectionTitle(th, name, nil)(child)
 	return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, height)}
 }
 
@@ -697,7 +630,7 @@ func (v *View) layoutHistorySlice(gtx layout.Context, e *env.Env, g wideGeometry
 	size := image.Pt(g.left, to-from)
 	area := clip.Rect(image.Rectangle{Max: size}).Push(gtx.Ops)
 	shift := op.Offset(image.Pt(0, -from)).Push(gtx.Ops)
-	kit.SlabSurface(gtx, th, image.Rect(0, 0, g.left, g.card), gtx.Dp(th.Cut.Mid), th.R.Slab)
+	appkit.CardSurface(gtx, th, image.Rect(0, 0, g.left, g.card), th.Cut.Mid)
 	shift.Pop()
 	area.Pop()
 	pad := gtx.Dp(th.Sp.S2)
@@ -732,7 +665,7 @@ func (v *View) layoutHistoryRow(gtx layout.Context, e *env.Env, event model.Even
 	th := e.Th
 	row := v.eventRow(event)
 	size := gtx.Constraints.Max
-	cut := gtx.Dp(appkit.RowCut(th))
+	corner := appkit.RowCorner(th)
 	if hairline {
 		paint.FillShape(gtx.Ops, th.R.Vein, clip.Rect(image.Rect(0, 0, size.X, max(1, gtx.Dp(1)))).Op())
 	}
@@ -757,7 +690,7 @@ func (v *View) layoutHistoryRow(gtx layout.Context, e *env.Env, event model.Even
 		macro := op.Record(gtx.Ops)
 		child := gtx
 		child.Constraints = layout.Constraints{Max: image.Pt(size.X/3, gtx.Dp(historyChipHeight))}
-		chipSize = row.chip.Layout(child, th, "Show only "+name, gtx.Dp(th.Cut.Small), false, false, func(gtx layout.Context) layout.Dimensions {
+		chipSize = row.chip.Layout(child, th, "Show only "+name, th.Spec().Corner.Chip, false, false, func(gtx layout.Context) layout.Dimensions {
 			return v.layoutChip(gtx, th, name, kind)
 		}).Size
 		chipCall = macro.Stop()
@@ -824,7 +757,7 @@ func (v *View) layoutHistoryRow(gtx layout.Context, e *env.Env, event model.Even
 
 	bounds := image.Rectangle{Max: size}
 	if opens {
-		row.open.Layout(gtx, th, event.Text, cut, false, row.chip.Hovered(), body)
+		row.open.Layout(gtx, th, event.Text, corner, false, row.chip.Hovered(), body)
 	} else {
 		macro := op.Record(gtx.Ops)
 		body(gtx)
@@ -833,7 +766,7 @@ func (v *View) layoutHistoryRow(gtx layout.Context, e *env.Env, event model.Even
 		row.hover.Add(gtx.Ops)
 		area.Pop()
 		row.lit = row.hover.Update(gtx.Source)
-		paintWash(gtx, th, &row.wash, bounds, cut, (row.lit || row.chip.Hovered()) && gtx.Source.Enabled(), false)
+		row.plane.Wash(gtx, th, &row.open.Click, bounds, corner, row.lit || row.chip.Hovered())
 		call.Add(gtx.Ops)
 	}
 	if showChip {
@@ -852,13 +785,21 @@ func (v *View) layoutChip(gtx layout.Context, th *theme.Theme, name string, kind
 	child.Constraints.Min = image.Point{}
 	dims := layout.Inset{Left: th.Sp.S2, Right: th.Sp.S2}.Layout(child, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S1)}.Layout(gtx,
-			layout.Rigid(kindIcon(kind, 14, th.R.Fg3)),
+			layout.Rigid(appkit.Icon(th, common.KindIcon(kind), 14, th.R.Fg3)),
 			layout.Rigid(kit.Text(th, th.T.Caption, th.R.Fg2, name)),
 		)
 	})
 	call := macro.Stop()
 	size := image.Pt(dims.Size.X, height)
-	kit.Stroke(gtx, th, image.Rectangle{Max: size}, gtx.Dp(th.Cut.Small), max(1, gtx.Dp(1)), th.R.Vein)
+	spec := th.Spec()
+	stroke := th.R.Vein
+	if spec.Look.Layer {
+		// Adwaita's chip is a pill with no line
+		if stroke = th.R.Paint(spec.Paint.ChipStroke); stroke.A == 0 {
+			kit.FillPart(gtx, th, image.Rectangle{Max: size}, spec.Corner.Chip, th.R.Paint(spec.Paint.Key))
+		}
+	}
+	kit.StrokePart(gtx, th, image.Rectangle{Max: size}, spec.Corner.Chip, stroke)
 	offset := op.Offset(image.Pt(0, (height-dims.Size.Y)/2)).Push(gtx.Ops)
 	call.Add(gtx.Ops)
 	offset.Pop()

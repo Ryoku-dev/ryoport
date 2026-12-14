@@ -136,8 +136,8 @@ func (v *View) actions(gtx layout.Context, e *env.Env, resource model.Resource, 
 		{Divider: true},
 		{Icon: icons.Delete, Label: "Remove", Danger: true},
 	}
-	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+	return common.Acts(gtx, e.Th.Sp.S2,
+		func(gtx layout.Context) layout.Dimensions {
 			return v.openTip.Layout(gtx, e.Th, blocker, func(gtx layout.Context) layout.Dimensions {
 				buttonGTX := gtx
 				if blocker != "" {
@@ -146,12 +146,12 @@ func (v *View) actions(gtx layout.Context, e *env.Env, resource model.Resource, 
 				v.open.Kind, v.open.Icon, v.open.Label = kit.PlaqueGold, icons.OpenInNew, "Connect"
 				return v.open.Layout(buttonGTX, e.Th)
 			})
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		},
+		func(gtx layout.Context) layout.Dimensions {
 			v.edit.Kind, v.edit.Icon, v.edit.Label = kit.PlaqueLine, icons.Edit, "Edit"
 			return v.edit.Layout(gtx, e.Th)
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		},
+		func(gtx layout.Context) layout.Dimensions {
 			return v.overflow.Layout(gtx,
 				func(gtx layout.Context) layout.Dimensions {
 					v.more.Kind, v.more.Icon, v.more.Description = kit.PlaqueLine, icons.MoreHoriz, "More actions"
@@ -161,7 +161,7 @@ func (v *View) actions(gtx layout.Context, e *env.Env, resource model.Resource, 
 					return v.menu.Layout(gtx, e.Th, items)
 				},
 			)
-		}),
+		},
 	)
 }
 
@@ -213,7 +213,7 @@ func (v *View) body(gtx layout.Context, e *env.Env, profile console.Profile) lay
 	advice := e.Snap.Host.Consoles.Advice[profile.Kind]
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(common.SectionTitle(e.Th, "Profile", nil)),
-		layout.Rigid(kit.Facts(e.Th, facts)),
+		layout.Rigid(common.Facts(e.Th, facts)),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if available {
 				return layout.Dimensions{}

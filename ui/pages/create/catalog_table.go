@@ -7,14 +7,10 @@ import (
 	"strconv"
 	"strings"
 
-	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/unit"
-	"gioui.org/widget"
 
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
@@ -27,10 +23,7 @@ type catalogTable struct {
 	quickCount int
 }
 
-type catalogRow struct {
-	kit.Click
-	hover anim.Tween
-}
+type catalogRow struct{ appkit.Press }
 
 // The alphabetic separator is a list row, never a keyboard destination.
 func (t *catalogTable) position(index int) int {
@@ -70,7 +63,10 @@ func (c *Catalog) layoutTable(gtx layout.Context, e *env.Env) layout.Dimensions 
 		return layout.UniformInset(e.Th.Sp.S2).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S1)}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return tableHeader(gtx, e, title, c.source)
+					t.list.Clear = true
+					return layout.Inset{Right: t.list.Gutter(e.Th)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return tableHeader(gtx, e, title, c.source)
+					})
 				}),
 				layout.Rigid(catalogRule(e)),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -211,7 +207,7 @@ func (r *catalogRow) Layout(gtx layout.Context, e *env.Env, entry catalogEntry, 
 				return kit.Text(th, th.T.Body, quiet, host)(gtx)
 			}
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-				layout.Rigid(catalogIcon(icon, quiet)),
+				layout.Rigid(appkit.Icon(th, icon, 18, quiet)),
 				layout.Flexed(1, kit.Text(th, th.T.Body, quiet, source)),
 			)
 		}
@@ -220,7 +216,7 @@ func (r *catalogRow) Layout(gtx layout.Context, e *env.Env, entry catalogEntry, 
 				layout.Flexed(1, kit.Text(th, th.T.Body, quiet, details)),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					if selected {
-						return catalogIcon(icons.Check, title)(gtx)
+						return appkit.Icon(th, icons.Check, 18, title)(gtx)
 					}
 					return layout.Dimensions{}
 				}),
@@ -231,31 +227,10 @@ func (r *catalogRow) Layout(gtx layout.Context, e *env.Env, entry catalogEntry, 
 }
 
 func (r *catalogRow) surface(gtx layout.Context, e *env.Env, label string, selected bool, body layout.Widget) layout.Dimensions {
-	th := e.Th
-	bounds := image.Rectangle{Max: gtx.Constraints.Max}
-	cut := gtx.Dp(appkit.RowCut(th))
-	r.hover.Duration, r.hover.Ease = th.Motion.HoverOut, anim.EaseChisel
-	if r.Hovered() {
-		r.hover.Duration = th.Motion.HoverIn
-		r.hover.Set(gtx, 1)
-	} else {
-		r.hover.Set(gtx, 0)
-	}
-	dims := r.Click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		semantic.Button.Add(gtx.Ops)
-		semantic.LabelOp(label).Add(gtx.Ops)
-		semantic.SelectedOp(selected).Add(gtx.Ops)
-		if r.Pressed() {
-			kit.Fill(gtx, th, bounds, cut, th.R.Press())
-		} else if hover := r.hover.Value(gtx); hover > 0 {
-			kit.Fill(gtx, th, bounds, cut, palette.WithAlpha(th.R.Hover(), hover))
-		}
+	r.Listed = true
+	return r.Press.Layout(gtx, e.Th, label, appkit.RowCorner(e.Th), selected, false, func(gtx layout.Context) layout.Dimensions {
 		return layout.Center.Layout(gtx, body)
 	})
-	if gtx.Focused(&r.Clickable) {
-		kit.FocusRing(gtx, th, bounds, cut)
-	}
-	return dims
 }
 
 func catalogLogo(e *env.Env, entry catalogEntry, size unit.Dp, ink color.NRGBA) layout.Widget {
@@ -263,14 +238,6 @@ func catalogLogo(e *env.Env, entry catalogEntry, size unit.Dp, ink color.NRGBA) 
 		return layout.Spacer{Width: size, Height: size}.Layout
 	}
 	return e.Logos.Widget(e.Snap.Catalog.Logos[entry.id.slug], size, entry.name, ink)
-}
-
-func catalogIcon(icon *widget.Icon, ink color.NRGBA) layout.Widget {
-	return func(gtx layout.Context) layout.Dimensions {
-		side := gtx.Dp(18)
-		gtx.Constraints = layout.Exact(image.Pt(side, side))
-		return icon.Layout(gtx, ink)
-	}
 }
 
 func optionCount(n int, noun string) string {

@@ -27,6 +27,7 @@ type sharingState struct {
 	add, overviewAdd, folder kit.Plaque
 	err                      string
 	addOpen                  bool
+	devices, ports, folders  common.Group
 }
 
 func (s *sharingState) reset() {
@@ -96,31 +97,25 @@ func (v *View) layoutSharing(gtx layout.Context, e *env.Env, resource model.Reso
 		layout.Rigid(common.SectionTitle(e.Th, "USB devices", nil)),
 	}
 	if !editable {
-		children = append(children, layout.Rigid(kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, "Stop the machine to change USB devices or port forwards.")))
+		children = append(children, layout.Rigid(common.Note(e.Th, e.Th.T.Caption, "Stop the machine to change USB devices or port forwards.")))
 	}
 	if len(machine.USB) == 0 {
-		children = append(children, layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg3, "No assignable USB devices are connected.")))
+		children = append(children, layout.Rigid(common.Note(e.Th, e.Th.T.Body, "No assignable USB devices are connected.")))
 	} else {
-		for _, device := range machine.USB {
-			device := device
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return v.usbRow(gtx, e, resource.Name, device, editable)
-			}))
+		rows := make([]common.Row, len(machine.USB))
+		for i, device := range machine.USB {
+			rows[i] = v.usbRow(e, resource.Name, device, editable)
 		}
+		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.sharing.devices.Layout(gtx, e.Th, rows...) }))
 	}
 	children = append(children,
 		layout.Rigid(layout.Spacer{Height: 34}.Layout),
 		layout.Rigid(common.SectionTitle(e.Th, "Port forwards", nil)),
 	)
 	if len(machine.Forwards) == 0 {
-		children = append(children, layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg3, "No ports are forwarded into this machine.")))
+		children = append(children, layout.Rigid(common.Note(e.Th, e.Th.T.Body, "No ports are forwarded into this machine.")))
 	} else {
-		for i, forward := range machine.Forwards {
-			i, forward := i, forward
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return forwardRow(gtx, e, forward, &v.sharing.remove[i], editable)
-			}))
-		}
+		children = append(children, layout.Rigid(v.forwardRows(e, machine, editable)))
 	}
 	children = append(children,
 		layout.Rigid(layout.Spacer{Height: 13}.Layout),
@@ -130,13 +125,13 @@ func (v *View) layoutSharing(gtx layout.Context, e *env.Env, resource model.Reso
 		layout.Rigid(layout.Spacer{Height: 34}.Layout),
 		layout.Rigid(common.SectionTitle(e.Th, "Shared folder", nil)),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return hardwareRow(e, "Machine folder", machine.Dir, func(gtx layout.Context) layout.Dimensions {
+			return v.sharing.folders.Layout(gtx, e.Th, hardwareRow(e, "Machine folder", machine.Dir, func(gtx layout.Context) layout.Dimensions {
 				if machine.Dir == "" {
 					gtx = gtx.Disabled()
 				}
 				v.sharing.folder.Kind, v.sharing.folder.Icon, v.sharing.folder.Label = kit.PlaqueLine, icons.FolderOpen, "Open"
 				return v.sharing.folder.Layout(gtx, e.Th)
-			})(gtx)
+			}))
 		}),
 	)
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
@@ -182,30 +177,24 @@ func (v *View) layoutOverviewSharing(gtx layout.Context, e *env.Env, resource mo
 		if editable {
 			message = "No USB devices are set for the next start. USB devices attach when the machine starts."
 		}
-		children = append(children, layout.Rigid(kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, message)))
+		children = append(children, layout.Rigid(common.Note(e.Th, e.Th.T.Caption, message)))
 	} else {
-		for _, device := range machine.USB {
-			device := device
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return v.overviewUSBRow(gtx, e, resource.Name, device, editable)
-			}))
+		rows := make([]common.Row, len(machine.USB))
+		for i, device := range machine.USB {
+			rows[i] = v.overviewUSBRow(gtx, e, resource.Name, device, editable)
 		}
+		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.sharing.devices.Layout(gtx, e.Th, rows...) }))
 	}
 	children = append(children,
 		layout.Rigid(layout.Spacer{Height: 21}.Layout),
 		layout.Rigid(common.SectionTitle(e.Th, "Port forwards", add)),
 	)
 	if !editable {
-		children = append(children, layout.Rigid(kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, "Stop the machine to change these. Changes apply on the next start.")))
+		children = append(children, layout.Rigid(common.Note(e.Th, e.Th.T.Caption, "Stop the machine to change these. Changes apply on the next start.")))
 	}
-	for i, forward := range machine.Forwards {
-		i, forward := i, forward
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return forwardRow(gtx, e, forward, &v.sharing.remove[i], editable)
-		}))
-	}
+	children = append(children, layout.Rigid(v.forwardRows(e, machine, editable)))
 	if len(machine.Forwards) == 0 {
-		children = append(children, layout.Rigid(kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, "No ports are forwarded.")))
+		children = append(children, layout.Rigid(common.Note(e.Th, e.Th.T.Caption, "No ports are forwarded.")))
 	}
 	if v.sharing.addOpen {
 		children = append(children,
@@ -218,7 +207,7 @@ func (v *View) layoutOverviewSharing(gtx layout.Context, e *env.Env, resource mo
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
-func (v *View) overviewUSBRow(gtx layout.Context, e *env.Env, name string, device vm.USBDevice, editable bool) layout.Dimensions {
+func (v *View) overviewUSBRow(gtx layout.Context, e *env.Env, name string, device vm.USBDevice, editable bool) common.Row {
 	control := v.sharing.usbFor(device)
 	if editable && control.button.Clicked(gtx) {
 		e.Ops.SetUSB(name, device.ID, !device.Assigned)
@@ -237,33 +226,38 @@ func (v *View) overviewUSBRow(gtx layout.Context, e *env.Env, name string, devic
 		}
 		control.button.Kind, control.button.Icon, control.button.Label = kind, icon, label
 		return control.button.Layout(gtx, e.Th)
-	})(gtx)
+	})
 }
 
-func (v *View) usbRow(gtx layout.Context, e *env.Env, name string, device vm.USBDevice, editable bool) layout.Dimensions {
+func (v *View) usbRow(e *env.Env, name string, device vm.USBDevice, editable bool) common.Row {
 	control := v.sharing.usbFor(device)
-	before := control.toggle.Value
-	dims := hardwareRow(e, device.Name, device.ID, func(gtx layout.Context) layout.Dimensions {
+	return hardwareRow(e, device.Name, device.ID, func(gtx layout.Context) layout.Dimensions {
 		if !editable {
 			gtx = gtx.Disabled()
 		}
+		before := control.toggle.Value
 		control.toggle.Label = "Attached"
-		return control.toggle.Layout(gtx, e.Th)
-	})(gtx)
-	if editable && control.toggle.Value != before {
-		e.Ops.SetUSB(name, device.ID, control.toggle.Value)
-	}
-	return dims
+		dims := control.toggle.Layout(gtx, e.Th)
+		if editable && control.toggle.Value != before {
+			e.Ops.SetUSB(name, device.ID, control.toggle.Value)
+		}
+		return dims
+	})
 }
 
-func forwardRow(gtx layout.Context, e *env.Env, forward vm.PortForward, remove *kit.Plaque, editable bool) layout.Dimensions {
-	return hardwareRow(e, forward.Host+" to "+forward.Guest, "TCP port forward", func(gtx layout.Context) layout.Dimensions {
-		if !editable {
-			gtx = gtx.Disabled()
-		}
-		remove.Kind, remove.Icon, remove.Label = kit.PlaqueLine, icons.Close, "Remove"
-		return remove.Layout(gtx, e.Th)
-	})(gtx)
+func (v *View) forwardRows(e *env.Env, machine *store.Machine, editable bool) layout.Widget {
+	rows := make([]common.Row, len(machine.Forwards))
+	for i, forward := range machine.Forwards {
+		rows[i] = hardwareRow(e, forward.Host+" to "+forward.Guest, "TCP port forward", func(gtx layout.Context) layout.Dimensions {
+			if !editable {
+				gtx = gtx.Disabled()
+			}
+			remove := &v.sharing.remove[i]
+			remove.Kind, remove.Icon, remove.Label = kit.PlaqueLine, icons.Close, "Remove"
+			return remove.Layout(gtx, e.Th)
+		})
+	}
+	return func(gtx layout.Context) layout.Dimensions { return v.sharing.ports.Layout(gtx, e.Th, rows...) }
 }
 
 func (v *View) forwardEditor(gtx layout.Context, e *env.Env, editable bool) layout.Dimensions {
@@ -276,7 +270,7 @@ func (v *View) forwardEditor(gtx layout.Context, e *env.Env, editable bool) layo
 		v.sharing.forward.Label, v.sharing.forward.Placeholder, v.sharing.forward.Help, v.sharing.forward.Error = "Add a port forward", "2222:22", "Host port first, guest port second.", v.sharing.err
 		return v.sharing.forward.Layout(gtx, e.Th)
 	}
-	if gtx.Constraints.Max.X < gtx.Dp(520) {
+	if e.Th.Spec().Look.Layer || gtx.Constraints.Max.X < gtx.Dp(520) {
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(8)}.Layout(gtx,
 			layout.Rigid(field),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {

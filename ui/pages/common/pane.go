@@ -22,6 +22,7 @@ func (p *Pane) Layout(gtx layout.Context, e *env.Env, header layout.Widget, tabs
 	if len(tabs) > 0 {
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: th.Sp.S2, Right: th.Sp.S5, Left: th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
 				p.Tabs.Labels, p.Tabs.Selected = tabs, selected
 				return p.Tabs.Layout(gtx, th)
 			})

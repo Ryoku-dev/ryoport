@@ -34,9 +34,9 @@ type Overview struct {
 	fix      kit.Plaque
 	fixAt    time.Time
 	fixFor   docker.Problem
-	projects map[string]*hoverCard
-	loose    hoverCard
-	recent   []hoverCard
+	projects map[string]*appkit.Press
+	loose    appkit.Press
+	recent   []appkit.Press
 
 	// Derived once per snapshot rather than once per frame.
 	snap         *store.Snapshot
@@ -46,7 +46,7 @@ type Overview struct {
 }
 
 func NewOverview() *Overview {
-	return &Overview{projects: make(map[string]*hoverCard), recent: make([]hoverCard, recentCount)}
+	return &Overview{projects: make(map[string]*appkit.Press), recent: make([]appkit.Press, recentCount)}
 }
 
 func (o *Overview) derive(snap *store.Snapshot) {
@@ -78,7 +78,7 @@ func (o *Overview) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	header := func(gtx layout.Context) layout.Dimensions {
 		return o.header.Layout(gtx, e, common.HeaderContent{
 			Tone:    o.tone(caps),
-			Mark:    glyph(icons.DeployedCode, unit.Dp(44), th.R.Fg),
+			Mark:    appkit.Icon(th, icons.DeployedCode, 44, th.R.Fg),
 			Name:    "Containers",
 			Outline: -1,
 			Proof:   []common.Span{{Text: o.proof(caps, len(e.Snap.Containers))}},
@@ -295,7 +295,7 @@ func layoutEngine(gtx layout.Context, e *env.Env, caps docker.Caps) layout.Dimen
 	if caps.Socket != "" {
 		facts = append(facts, kit.Fact{Label: "Socket", Value: caps.Socket, Mono: true})
 	}
-	return section(th, "Engine", nil, func(gtx layout.Context) layout.Dimensions {
+	return section(th, "Engine", func(gtx layout.Context) layout.Dimensions {
 		return appkit.Card(gtx, th, th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: th.Sp.S2, Right: th.Sp.S4, Bottom: th.Sp.S2, Left: th.Sp.S4}.Layout(gtx, kit.Facts(th, facts))
 		})
@@ -317,14 +317,14 @@ func (o *Overview) layoutLoad(gtx layout.Context, e *env.Env) layout.Dimensions 
 		}
 	}
 	return stack(gtx, th.Sp.S4,
-		section(th, "CPU of running containers", kit.Text(th, th.T.Mono, th.R.Fg, cpu), func(gtx layout.Context) layout.Dimensions {
+		common.Figure(th, "CPU of running containers", kit.Text(th, th.T.Mono, th.R.Fg, cpu), func(gtx layout.Context) layout.Dimensions {
 			empty := "Nothing running"
 			if t.Running > 0 {
 				empty = "Measuring"
 			}
 			return kit.EngravedChart{Values: t.CPU, Min: 0, Max: chartTop(t.CPU), Height: unit.Dp(120), Ticks: chartTicks, Empty: empty}.Layout(gtx, th)
 		}),
-		func(gtx layout.Context) layout.Dimensions {
+		common.OnCard(th, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Axis: layout.Horizontal, Spacing: layout.SpaceBetween}.Layout(gtx,
@@ -340,7 +340,7 @@ func (o *Overview) layoutLoad(gtx layout.Context, e *env.Env) layout.Dimensions 
 					return kit.BladeMeter{Fraction: fraction, Ink: th.R.Fg2}.Layout(gtx, th)
 				}),
 			)
-		},
+		}),
 	)
 }
 
@@ -350,13 +350,13 @@ func (o *Overview) layoutProjects(gtx layout.Context, e *env.Env) layout.Dimensi
 	if len(o.totals.Standalone) > 0 {
 		count++
 	}
-	return section(th, "Projects", nil, func(gtx layout.Context) layout.Dimensions {
+	return section(th, "Projects", func(gtx layout.Context) layout.Dimensions {
 		return appkit.Columns(gtx, 260, th.Sp.S3, count, func(gtx layout.Context, index int) layout.Dimensions {
 			if index < len(o.projectList) {
 				project := o.projectList[index]
 				card := o.projects[project.Name]
 				if card == nil {
-					card = &hoverCard{}
+					card = &appkit.Press{}
 					o.projects[project.Name] = card
 				}
 				tone := model.ToneIdle
@@ -366,9 +366,9 @@ func (o *Overview) layoutProjects(gtx layout.Context, e *env.Env) layout.Dimensi
 				case project.Running > 0:
 					tone = model.ToneAlive
 				}
-				return card.Layout(gtx, th, "Open "+project.Name, tone, func(gtx layout.Context) layout.Dimensions {
+				return card.Card(gtx, th, "Open "+project.Name, th.Cut.Mid, tone, func(gtx layout.Context) layout.Dimensions {
 					return projectBody(gtx, e, project.Name, countOf(project.Running, len(project.Names), project.Failed), project.WorkingDir, true, project.Names)
-				})
+				}, nil)
 			}
 			names := o.totals.Standalone
 			running, failed := 0, 0
@@ -389,9 +389,9 @@ func (o *Overview) layoutProjects(gtx layout.Context, e *env.Env) layout.Dimensi
 			case running > 0:
 				tone = model.ToneAlive
 			}
-			return o.loose.Layout(gtx, th, "Open the first container outside a project", tone, func(gtx layout.Context) layout.Dimensions {
+			return o.loose.Card(gtx, th, "Open the first container outside a project", th.Cut.Mid, tone, func(gtx layout.Context) layout.Dimensions {
 				return projectBody(gtx, e, "Not in a project", countOf(running, len(names), failed), "Started on their own", false, names)
-			})
+			}, nil)
 		})
 	})(gtx)
 }
@@ -437,7 +437,7 @@ func projectBody(gtx layout.Context, e *env.Env, name, count, where string, wher
 
 func (o *Overview) layoutRecent(e *env.Env) layout.Widget {
 	th := e.Th
-	return section(th, "Recent", nil, func(gtx layout.Context) layout.Dimensions {
+	return section(th, "Recent", func(gtx layout.Context) layout.Dimensions {
 		return appkit.Card(gtx, th, th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: th.Sp.S2, Right: th.Sp.S3, Bottom: th.Sp.S2, Left: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				if len(o.recentEvents) == 0 {
@@ -448,7 +448,7 @@ func (o *Overview) layoutRecent(e *env.Env) layout.Widget {
 					i, event := i, event
 					children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						gtx.Constraints.Min.X = gtx.Constraints.Max.X
-						return o.recent[i].Row(gtx, th, event.Text, func(gtx layout.Context) layout.Dimensions {
+						return o.recent[i].Layout(gtx, th, event.Text, appkit.RowCorner(th), false, false, func(gtx layout.Context) layout.Dimensions {
 							return layout.Inset{Top: th.Sp.S2, Right: th.Sp.S2, Bottom: th.Sp.S2, Left: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 								return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
 									layout.Rigid(func(gtx layout.Context) layout.Dimensions {

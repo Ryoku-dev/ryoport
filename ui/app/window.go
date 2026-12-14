@@ -218,6 +218,7 @@ func (s *shell) Frame(frame gioapp.FrameEvent, ops *op.Ops, snapshot *store.Snap
 		return
 	}
 	s.applySettings(snapshot)
+	s.logos.Letter = s.theme.T.Row
 	s.frame++
 
 	e := &env.Env{

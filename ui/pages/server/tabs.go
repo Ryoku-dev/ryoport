@@ -1,10 +1,11 @@
 package server
 
 import (
-	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"math"
 	"sort"
 	"strings"
+
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 
 	"gioui.org/layout"
 	"gioui.org/unit"
@@ -17,7 +18,7 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
-type overviewTab struct{}
+type overviewTab struct{ services common.Group }
 
 func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, id model.ID, server *store.Server) layout.Dimensions {
 	if server.Probe == nil {
@@ -43,7 +44,7 @@ func (o *overviewTab) layoutKnown(gtx layout.Context, e *env.Env, server *store.
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(common.SectionTitle(e.Th, "What Ryoport knows", nil)),
-		layout.Rigid(kit.Facts(e.Th, []kit.Fact{
+		layout.Rigid(common.Facts(e.Th, []kit.Fact{
 			{Label: "Address", Value: server.HostName, Mono: true},
 			{Label: "Port", Value: formatInt(server.Port), Mono: true},
 			{Label: "User", Value: server.User},
@@ -52,7 +53,7 @@ func (o *overviewTab) layoutKnown(gtx layout.Context, e *env.Env, server *store.
 		})),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: e.Th.Sp.S3}.Layout(gtx,
-				kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, "Nothing else is probed until Ryoport can sign in."))
+				common.Quiet(e.Th, e.Th.T.Caption, "Nothing else is probed until Ryoport can sign in."))
 		}),
 	)
 }
@@ -72,11 +73,10 @@ func (o *overviewTab) layoutMeasures(gtx layout.Context, e *env.Env, id model.ID
 	}
 	disk := float64(probe.DiskPct) / 100
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(common.SectionTitle(e.Th, "Load over the last 10 minutes",
-			kit.Text(e.Th, e.Th.T.Mono, e.Th.R.Fg, percentValue(current)))),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return kit.EngravedChart{Values: values, Min: math.NaN(), Max: math.NaN(), Height: unit.Dp(184), Ticks: []string{"10 min", "5 min", "now"}}.Layout(gtx, e.Th)
-		}),
+		layout.Rigid(common.Figure(e.Th, "Load over the last 10 minutes",
+			kit.Text(e.Th, e.Th.T.Mono, e.Th.R.Fg, percentValue(current)), func(gtx layout.Context) layout.Dimensions {
+				return kit.EngravedChart{Values: values, Min: math.NaN(), Max: math.NaN(), Height: unit.Dp(184), Ticks: []string{"10 min", "5 min", "now"}}.Layout(gtx, e.Th)
+			})),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: e.Th.Sp.S4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return metricBlade(gtx, e, "Memory",
@@ -101,34 +101,29 @@ func (o *overviewTab) layoutServices(gtx layout.Context, e *env.Env, id model.ID
 	}
 	sort.Strings(names)
 
-	children := make([]layout.FlexChild, 0, len(names)+5)
+	children := make([]layout.FlexChild, 0, 4)
 	children = append(children, layout.Rigid(common.SectionTitle(e.Th, "Services", nil)))
 	if len(names) == 0 {
-		children = append(children, layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg3, "No watched services.")))
-	} else {
-		for _, name := range names {
-			name, status := name, probe.Services[name]
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return serviceLine(gtx, e, name, status, serviceStatusTone(status))
-			}))
-		}
+		children = append(children, layout.Rigid(common.Quiet(e.Th, e.Th.T.Body, "No watched services.")))
+	}
+	rows := make([]common.Row, 0, len(names)+1)
+	for _, name := range names {
+		status := probe.Services[name]
+		rows = append(rows, serviceRow(e, name, status, serviceStatusTone(status), 0))
 	}
 	if probe.FailedUnits > 0 {
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				label := "failed unit"
-				if probe.FailedUnits != 1 {
-					label = "failed units"
-				}
-				return serviceLine(gtx, e, "System", formatInt(probe.FailedUnits)+" "+label, model.ToneBad)
-			})
-		}))
+		label := " failed unit"
+		if probe.FailedUnits != 1 {
+			label = " failed units"
+		}
+		rows = append(rows, serviceRow(e, "System", formatInt(probe.FailedUnits)+label, model.ToneBad, e.Th.Sp.S3))
 	}
+	children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return o.services.Layout(gtx, e.Th, rows...) }))
 
 	lines := eventLines(e.Snap.Events, id)
 	history := common.TimeLines(e, lines)
 	if len(lines) == 0 {
-		history = kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, "Nothing changed since you last looked.")
+		history = common.Quiet(e.Th, e.Th.T.Caption, "Nothing changed since you last looked.")
 	}
 	children = append(children,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -140,6 +135,10 @@ func (o *overviewTab) layoutServices(gtx layout.Context, e *env.Env, id model.ID
 }
 
 func metricBlade(gtx layout.Context, e *env.Env, label, value string, frac float64) layout.Dimensions {
+	return common.OnCard(e.Th, func(gtx layout.Context) layout.Dimensions { return meter(gtx, e, label, value, frac) })(gtx)
+}
+
+func meter(gtx layout.Context, e *env.Env, label, value string, frac float64) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal, Spacing: layout.SpaceBetween}.Layout(gtx,
@@ -153,16 +152,19 @@ func metricBlade(gtx layout.Context, e *env.Env, label, value string, frac float
 	)
 }
 
-func serviceLine(gtx layout.Context, e *env.Env, name, status string, tone model.Tone) layout.Dimensions {
-	return layout.Inset{Top: e.Th.Sp.S2, Bottom: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return kit.Flake(gtx, e.Th, appkit.Tone(tone), -1, unit.Dp(10))
-			}),
-			layout.Flexed(1, kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg, name)),
-			layout.Rigid(kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, status)),
-		)
-	})
+// serviceRow is a service and its state. above is the room Lithic leaves over it.
+func serviceRow(e *env.Env, name, status string, tone model.Tone, above unit.Dp) common.Row {
+	return common.Row{Title: name, Control: kit.Claim(e.Th, appkit.Tone(tone), displayWord(status)), Ruled: func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Top: above + e.Th.Sp.S2, Bottom: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return kit.Flake(gtx, e.Th, appkit.Tone(tone), -1, unit.Dp(10))
+				}),
+				layout.Flexed(1, kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg, name)),
+				layout.Rigid(kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, status)),
+			)
+		})
+	}}
 }
 
 func serviceStatusTone(status string) model.Tone {

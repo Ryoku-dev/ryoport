@@ -21,6 +21,7 @@ type snapshotState struct {
 	take            kit.Plaque
 	restore, remove []kit.Plaque
 	err             string
+	rows            common.Group
 }
 
 func (s *snapshotState) reset() {
@@ -87,7 +88,7 @@ func (v *View) layoutSnapshots(gtx layout.Context, e *env.Env, resource model.Re
 			v.snapshots.name.Label, v.snapshots.name.Placeholder, v.snapshots.name.Help, v.snapshots.name.Error = "Snapshot name", "before-upgrade", "Use a name that says what you can return to.", v.snapshots.err
 			return v.snapshots.name.Layout(gtx, e.Th)
 		}
-		if gtx.Constraints.Max.X < gtx.Dp(520) {
+		if e.Th.Spec().Look.Layer || gtx.Constraints.Max.X < gtx.Dp(520) {
 			return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(8)}.Layout(gtx,
 				layout.Rigid(field),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -108,61 +109,56 @@ func (v *View) layoutSnapshots(gtx layout.Context, e *env.Env, resource model.Re
 		layout.Rigid(common.SectionTitle(e.Th, "Snapshots", nil)),
 	}
 	if !editable {
-		children = append(children, layout.Rigid(kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, "Stop the machine to manage its snapshots.")))
+		children = append(children, layout.Rigid(common.Note(e.Th, e.Th.T.Caption, "Stop the machine to manage its snapshots.")))
 	}
 	children = append(children,
 		layout.Rigid(take),
 		layout.Rigid(layout.Spacer{Height: 21}.Layout),
 	)
 	if len(snapshots) == 0 {
-		children = append(children, layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg3, "No snapshots yet. Take one before a risky change.")))
+		children = append(children, layout.Rigid(common.Note(e.Th, e.Th.T.Body, "No snapshots yet. Take one before a risky change.")))
 	} else {
+		rows := make([]common.Row, len(snapshots))
 		for i, snapshot := range snapshots {
-			i, snapshot := i, snapshot
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return snapshotRow(gtx, e, snapshot.Name, snapshot.Date, &v.snapshots.restore[i], &v.snapshots.remove[i], editable)
-			}))
+			rows[i] = snapshotRow(e, snapshot.Name, snapshot.Date, &v.snapshots.restore[i], &v.snapshots.remove[i], editable)
 		}
+		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.snapshots.rows.Layout(gtx, e.Th, rows...) }))
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
-func snapshotRow(gtx layout.Context, e *env.Env, name, date string, restore, remove *kit.Plaque, editable bool) layout.Dimensions {
-	dims := layout.Inset{Top: 10, Bottom: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		copy := func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg, name)),
-				layout.Rigid(kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, date)),
-			)
+func snapshotRow(e *env.Env, name, date string, restore, remove *kit.Plaque, editable bool) common.Row {
+	actions := func(gtx layout.Context) layout.Dimensions {
+		if !editable {
+			gtx = gtx.Disabled()
 		}
-		actions := func(gtx layout.Context) layout.Dimensions {
-			if !editable {
-				gtx = gtx.Disabled()
-			}
-			return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(8)}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					restore.Kind, restore.Icon, restore.Label = kit.PlaqueLine, icons.Restore, "Restore"
-					return restore.Layout(gtx, e.Th)
-				}),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					remove.Kind, remove.Icon, remove.Label = kit.PlaqueDangerLine, icons.Delete, "Delete"
-					return remove.Layout(gtx, e.Th)
-				}),
-			)
-		}
-		if gtx.Constraints.Max.X < gtx.Dp(460) {
-			return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(8)}.Layout(gtx,
-				layout.Rigid(copy),
-				layout.Rigid(actions),
-			)
-		}
-		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, copy),
-			layout.Rigid(actions),
+		return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(8)}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				restore.Kind, restore.Icon, restore.Label = kit.PlaqueLine, icons.Restore, "Restore"
+				return restore.Layout(gtx, e.Th)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				remove.Kind, remove.Icon, remove.Label = kit.PlaqueDangerLine, icons.Delete, "Delete"
+				return remove.Layout(gtx, e.Th)
+			}),
 		)
-	})
-	paint.FillShape(gtx.Ops, e.Th.R.Vein, clip.Rect{Min: image.Pt(0, dims.Size.Y-1), Max: image.Pt(dims.Size.X, dims.Size.Y)}.Op())
-	return dims
+	}
+	return common.Row{Title: name, Detail: date, Control: actions, Wide: true, Ruled: func(gtx layout.Context) layout.Dimensions {
+		dims := layout.Inset{Top: 10, Bottom: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			copy := func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg, name)),
+					layout.Rigid(kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, date)),
+				)
+			}
+			if gtx.Constraints.Max.X < gtx.Dp(460) {
+				return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(8)}.Layout(gtx, layout.Rigid(copy), layout.Rigid(actions))
+			}
+			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, layout.Flexed(1, copy), layout.Rigid(actions))
+		})
+		paint.FillShape(gtx.Ops, e.Th.R.Vein, clip.Rect{Min: image.Pt(0, dims.Size.Y-1), Max: image.Pt(dims.Size.X, dims.Size.Y)}.Op())
+		return dims
+	}}
 }
 
 func userSnapshots(snapshots []vm.Snapshot) []vm.Snapshot {

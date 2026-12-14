@@ -52,17 +52,16 @@ type Logos struct {
 	cache      map[logoKey]*logoEntry
 	invalidate func()
 	shaper     *text.Shaper
-	letter     theme.TextStyle
+	// Letter is the type of the initial a logo falls back to.
+	Letter theme.TextStyle
 }
 
-// NewLogos keeps th's shaper and row type for the initial a logo falls back
-// to; both stay the same when the desktop changes the theme.
 func NewLogos(invalidate func(), th *theme.Theme) *Logos {
 	return &Logos{
 		cache:      make(map[logoKey]*logoEntry),
 		invalidate: invalidate,
 		shaper:     th.Shaper,
-		letter:     th.T.Row,
+		Letter:     th.T.Row,
 	}
 }
 
@@ -127,7 +126,7 @@ func (l *Logos) fallback(gtx layout.Context, size image.Point, fallback string, 
 	layout.Center.Layout(labelCtx, func(gtx layout.Context) layout.Dimensions {
 		material := op.Record(gtx.Ops)
 		paint.ColorOp{Color: ink}.Add(gtx.Ops)
-		return widget.Label{MaxLines: 1, Alignment: text.Middle}.Layout(gtx, l.shaper, l.letter.Face, l.letter.Size, letter, material.Stop())
+		return widget.Label{MaxLines: 1, Alignment: text.Middle}.Layout(gtx, l.shaper, l.Letter.Face, l.Letter.Size, letter, material.Stop())
 	})
 	return layout.Dimensions{Size: size}
 }

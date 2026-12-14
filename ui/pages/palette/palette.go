@@ -2,7 +2,6 @@ package palette
 
 import (
 	"image"
-	"image/color"
 	"strconv"
 	"strings"
 	"time"
@@ -18,8 +17,6 @@ import (
 	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
@@ -35,7 +32,7 @@ type Palette struct {
 	search   kit.Search
 	list     appkit.List
 	scrim    kit.Click
-	clicks   map[string]*kit.Click
+	clicks   map[string]*appkit.Press
 	selected int
 	query    string
 }
@@ -52,7 +49,7 @@ type entry struct {
 }
 
 func New() *Palette {
-	return &Palette{clicks: make(map[string]*kit.Click)}
+	return &Palette{clicks: make(map[string]*appkit.Press)}
 }
 
 func (p *Palette) Open(gtx layout.Context) {
@@ -146,7 +143,7 @@ func (p *Palette) overlay(gtx layout.Context, e *env.Env, entries []entry, resul
 	margin := gtx.Dp(16)
 	width := min(gtx.Dp(520), max(0, window.X-2*margin))
 	padding := gtx.Dp(e.Th.Sp.S3)
-	searchHeight := gtx.Dp(appkit.SearchHeight)
+	searchHeight := gtx.Dp(appkit.SearchHeight(e.Th))
 	searchGap := gtx.Dp(e.Th.Sp.S2)
 	rowHeight := gtx.Dp(resultHeight)
 	rowGap := gtx.Dp(4)
@@ -175,9 +172,7 @@ func (p *Palette) overlay(gtx layout.Context, e *env.Env, entries []entry, resul
 	y = max(margin, min(y, window.Y-margin-height))
 	offset := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
 	slabRect := image.Rect(0, 0, width, height)
-	// the overlay plane the library's dialogs and menus stand on
-	kit.Fill(gtx, e.Th, slabRect, gtx.Dp(e.Th.Cut.Large), e.Th.R.Stone4)
-	kit.Stroke(gtx, e.Th, slabRect, gtx.Dp(e.Th.Cut.Large), max(1, gtx.Dp(1)), e.Th.R.Vein)
+	kit.DialogSurface(gtx, e.Th, slabRect)
 
 	slabGTX := gtx
 	slabGTX.Constraints = layout.Exact(slabRect.Size())
@@ -192,6 +187,7 @@ func (p *Palette) overlay(gtx layout.Context, e *env.Env, entries []entry, resul
 				if len(results) == 0 {
 					return p.empty(gtx, e)
 				}
+				p.list.Clear = len(results) > maxVisibleResults
 				return p.list.Layout(gtx, e.Th, len(results), func(gtx layout.Context, i int) layout.Dimensions {
 					bottom := unit.Dp(0)
 					if i+1 < len(results) {
@@ -216,32 +212,19 @@ func (p *Palette) resultRow(gtx layout.Context, e *env.Env, item entry, selected
 	gtx.Constraints.Min.Y = height
 	gtx.Constraints.Max.Y = height
 	click := p.clicks[item.key]
-	dims := click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		semantic.Button.Add(gtx.Ops)
-		semantic.LabelOp(item.label).Add(gtx.Ops)
+	corner := e.Th.Spec().Corner.Row
+	dims := click.Layout(gtx, e.Th, item.label, corner, selected, false, func(gtx layout.Context) layout.Dimensions {
 		semantic.DescriptionOp(item.detail).Add(gtx.Ops)
-		semantic.SelectedOp(selected).Add(gtx.Ops)
-
 		ink, quiet := e.Th.R.Fg, e.Th.R.Fg3
-		var fill color.NRGBA
 		if selected {
 			ink, quiet = appkit.SelectionInks(e.Th)
-			fill = e.Th.R.Select()
-		} else if click.Hovered() {
-			// rows on the overlay lift toward the ink, as the library's menu rows do
-			fill = palette.Mix(e.Th.R.Stone4, e.Th.R.Fg, tokens.AlphaHoverPlane)
 		}
 
-		record := op.Record(gtx.Ops)
-		dims := layout.Inset{Top: e.Th.Sp.S1, Bottom: e.Th.Sp.S1, Left: e.Th.Sp.S2, Right: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Top: e.Th.Sp.S1, Bottom: e.Th.Sp.S1, Left: e.Th.Sp.S2, Right: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			children := make([]layout.FlexChild, 0, 5)
 			if item.icon != nil {
 				children = append(children,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						size := gtx.Dp(20)
-						gtx.Constraints = layout.Exact(image.Pt(size, size))
-						return item.icon.Layout(gtx, ink)
-					}),
+					layout.Rigid(appkit.Icon(e.Th, item.icon, 20, ink)),
 					layout.Rigid(layout.Spacer{Width: 13}.Layout),
 				)
 			}
@@ -259,10 +242,6 @@ func (p *Palette) resultRow(gtx layout.Context, e *env.Env, item entry, selected
 			}
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, children...)
 		})
-		call := record.Stop()
-		kit.Fill(gtx, e.Th, image.Rectangle{Max: dims.Size}, gtx.Dp(e.Th.Cut.Mid), fill)
-		call.Add(gtx.Ops)
-		return dims
 	})
 	if click.Clicked(gtx) {
 		p.execute(e, item)
@@ -290,7 +269,7 @@ func (p *Palette) execute(e *env.Env, item entry) {
 func (p *Palette) prepareClicks(entries []entry) {
 	for _, item := range entries {
 		if p.clicks[item.key] == nil {
-			p.clicks[item.key] = new(kit.Click)
+			p.clicks[item.key] = new(appkit.Press)
 		}
 	}
 	if len(p.clicks) <= len(entries)+32 {

@@ -11,6 +11,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
@@ -34,6 +35,10 @@ var scrollOnX11 = os.Getenv("WAYLAND_DISPLAY") == ""
 // list keeps its position private, and pages here jump to a row they choose.
 type List struct {
 	widget.List
+
+	// Clear keeps the rows off the scroll rail outside Lithic, for a list
+	// whose rows run to its edge.
+	Clear bool
 
 	rail lithic.ScrollRail
 
@@ -156,10 +161,20 @@ func sameListPosition(a, b layout.Position) bool {
 	return a.First == b.First && a.Offset == b.Offset
 }
 
+// Gutter is the room Clear leaves beside the rows.
+func (l *List) Gutter(th *theme.Theme) unit.Dp {
+	if l.Clear && th.Spec().Look.Layer {
+		return th.Sp.S3
+	}
+	return 0
+}
+
 func (l *List) Layout(gtx layout.Context, th *theme.Theme, n int, el layout.ListElement) layout.Dimensions {
 	l.Axis = layout.Vertical
 	before, applied := l.updateScroll(gtx)
-	dims := l.List.Layout(gtx, n, el)
+	dims := l.List.Layout(gtx, n, func(gtx layout.Context, i int) layout.Dimensions {
+		return layout.Inset{Right: l.Gutter(th)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return el(gtx, i) })
+	})
 
 	// The catcher sits above the rows, so it must pass presses through: a
 	// non-pass area would hide every row from the pointer. Gio hands a scroll

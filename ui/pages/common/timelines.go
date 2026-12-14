@@ -19,8 +19,9 @@ type TimeLine struct {
 	At   time.Time
 }
 
+// TimeLines lists what happened and when, ruled apart in Lithic.
 func TimeLines(e *env.Env, lines []TimeLine) layout.Widget {
-	return func(gtx layout.Context) layout.Dimensions {
+	return OnCard(e.Th, func(gtx layout.Context) layout.Dimensions {
 		if len(lines) == 0 {
 			return layout.Dimensions{}
 		}
@@ -36,7 +37,7 @@ func TimeLines(e *env.Env, lines []TimeLine) layout.Widget {
 					)
 				})
 			}))
-			if i != len(lines)-1 {
+			if i != len(lines)-1 && e.Th.Spec().Look.Engraved {
 				children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					height := max(1, gtx.Dp(unit.Dp(1)))
 					size := image.Pt(gtx.Constraints.Max.X, height)
@@ -46,5 +47,5 @@ func TimeLines(e *env.Env, lines []TimeLine) layout.Widget {
 			}
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
-	}
+	})
 }

@@ -2,10 +2,11 @@ package machine
 
 import (
 	"fmt"
-	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"image"
 	"strconv"
 	"strings"
+
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -105,7 +106,9 @@ func (v *View) layoutBecoming(gtx layout.Context, e *env.Env, machine *store.Mac
 		readout = "Preparing"
 	}
 	children := []layout.FlexChild{
-		layout.Rigid(kit.Text(e.Th, e.Th.T.Sentence, e.Th.R.Fg, readout)),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return kit.Label{Style: e.Th.T.Sentence, Color: e.Th.R.Fg, MaxLines: 3}.Layout(gtx, e.Th, readout)
+		}),
 		layout.Rigid(layout.Spacer{Height: 13}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return kit.BladeProgress{Fraction: job.Progress, Active: job.State == model.JobRunning}.Layout(gtx, e.Th)
@@ -139,17 +142,18 @@ func (v *View) layoutCreationStep(gtx layout.Context, e *env.Env, step creationS
 		ink = e.Th.R.Fg
 	}
 	icon := func(gtx layout.Context) layout.Dimensions {
-		switch step.status {
-		case stepDone:
-			size := gtx.Dp(18)
-			gtx.Constraints.Min = image.Pt(size, size)
-			gtx.Constraints.Max = image.Pt(size, size)
-			return icons.Check.Layout(gtx, e.Th.R.Lapis)
-		case stepCurrent:
-			return kit.Flake(gtx, e.Th, appkit.Tone(model.ToneBusy), 1, 13)
-		default:
-			return kit.Flake(gtx, e.Th, appkit.Tone(model.ToneIdle), -1, 13)
-		}
+		// one slot for every state, as tall as the title beside it
+		gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(18), gtx.Sp(e.Th.T.Title.Line)))
+		return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			switch step.status {
+			case stepDone:
+				return appkit.Icon(e.Th, icons.Check, 18, e.Th.R.Lapis)(gtx)
+			case stepCurrent:
+				return kit.Flake(gtx, e.Th, appkit.Tone(model.ToneBusy), 1, 13)
+			default:
+				return kit.Flake(gtx, e.Th, appkit.Tone(model.ToneIdle), -1, 13)
+			}
+		})
 	}
 	content := func(gtx layout.Context) layout.Dimensions {
 		children := []layout.FlexChild{
@@ -178,7 +182,7 @@ func layoutJobLog(gtx layout.Context, e *env.Env, lines []string) layout.Dimensi
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(4)}.Layout(gtx, children...)
 	})
 	call := record.Stop()
-	kit.Fill(gtx, e.Th, image.Rectangle{Max: dims.Size}, gtx.Dp(e.Th.Cut.Mid), e.Th.R.Field)
+	kit.FillPart(gtx, e.Th, image.Rectangle{Max: dims.Size}, e.Th.Spec().Corner.Card, e.Th.R.Field)
 	call.Add(gtx.Ops)
 	return dims
 }

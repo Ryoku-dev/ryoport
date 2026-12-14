@@ -17,7 +17,7 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
-var cpuTicks = []string{"0", "50%", "100%"}
+var cpuTicks = []string{"10 min ago", "5 min", "now"}
 
 // View shows one GPU-passthrough machine.
 type View struct {
@@ -135,27 +135,27 @@ func (v *View) actions(gtx layout.Context, e *env.Env, resource model.Resource, 
 		{Icon: icons.Delete, Label: "Remove, keep the disk", Danger: true},
 		{Icon: icons.Delete, Label: "Remove and delete the disk", Danger: true},
 	}
-	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+	return common.Acts(gtx, e.Th.Sp.S2,
+		func(gtx layout.Context) layout.Dimensions {
 			buttonGTX := gtx
 			if !e.Snap.GPU.Ready {
 				buttonGTX = gtx.Disabled()
 			}
 			v.primary.Kind, v.primary.Icon, v.primary.Label = kit.PlaqueGold, primaryIcon, primaryLabel
 			return v.primary.Layout(buttonGTX, e.Th)
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		},
+		func(gtx layout.Context) layout.Dimensions {
 			if !running {
 				return layout.Dimensions{}
 			}
 			v.stop.Kind, v.stop.Icon, v.stop.Label = kit.PlaqueLine, icons.Stop, "Stop"
 			return v.stop.Layout(gtx, e.Th)
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		},
+		func(gtx layout.Context) layout.Dimensions {
 			v.gpu.Kind, v.gpu.Icon, v.gpu.Label = kit.PlaqueLine, icons.Tune, "Open GPU settings"
 			return v.gpu.Layout(gtx, e.Th)
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		},
+		func(gtx layout.Context) layout.Dimensions {
 			return v.overflow.Layout(gtx,
 				func(gtx layout.Context) layout.Dimensions {
 					v.more.Kind, v.more.Icon, v.more.Description = kit.PlaqueLine, icons.MoreHoriz, "More actions"
@@ -165,7 +165,7 @@ func (v *View) actions(gtx layout.Context, e *env.Env, resource model.Resource, 
 					return v.menu.Layout(gtx, e.Th, items)
 				},
 			)
-		}),
+		},
 	)
 }
 
@@ -201,13 +201,11 @@ func (v *View) body(gtx layout.Context, e *env.Env, id model.ID, resource model.
 				values = series.Values()
 			}
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(common.SectionTitle(e.Th, "Processor", nil)),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				layout.Rigid(common.Figure(e.Th, "Processor", nil, func(gtx layout.Context) layout.Dimensions {
 					return kit.EngravedChart{Values: values, Min: 0, Max: 1, Height: unit.Dp(120), Ticks: cpuTicks}.Layout(gtx, e.Th)
-				}),
+				})),
 				layout.Rigid(layout.Spacer{Height: e.Th.Sp.S5}.Layout),
-				layout.Rigid(common.SectionTitle(e.Th, "Memory", nil)),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				layout.Rigid(common.Figure(e.Th, "Memory", nil, func(gtx layout.Context) layout.Dimensions {
 					used := float64(stored.Stats.MemoryKB) * 1024
 					total := float64(stored.RAMMB) * 1024 * 1024
 					frac := 0.0
@@ -223,12 +221,12 @@ func (v *View) body(gtx layout.Context, e *env.Env, id model.ID, resource model.
 							return kit.BladeMeter{Fraction: frac, Ink: e.Th.R.Fg2}.Layout(gtx, e.Th)
 						}),
 					)
-				}),
+				})),
 				layout.Rigid(layout.Spacer{Height: e.Th.Sp.S5}.Layout),
 			)
 		}),
 		layout.Rigid(common.SectionTitle(e.Th, "Machine", nil)),
-		layout.Rigid(kit.Facts(e.Th, facts)),
+		layout.Rigid(common.Facts(e.Th, facts)),
 	)
 }
 

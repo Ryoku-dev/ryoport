@@ -5,9 +5,10 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/pages/create"
@@ -90,28 +91,29 @@ func frameClass(class env.Class) kit.FrameClass {
 }
 
 // newAnchor is where the rail draws New, in window pixels: the menu opens
-// from there. The library rail places it from the same tokens: right under
+// from there. The library rail places it from the same sizes: right under
 // the first destination, or in the third column of the bottom bar.
-func newAnchor(gtx layout.Context, class env.Class, destinations int) image.Rectangle {
+func newAnchor(gtx layout.Context, th *theme.Theme, class env.Class, destinations int) image.Rectangle {
+	size := th.Spec().Size
 	switch class {
 	case env.Compact:
 		column := gtx.Constraints.Max.X / (destinations + 2)
-		bar := gtx.Dp(tokens.SizeRailBottomHeight)
-		size := image.Pt(gtx.Dp(tokens.SizeNewPlaqueWidthCompact), gtx.Dp(tokens.SizeNewPlaqueHeightCompact))
-		at := image.Pt(2*column+(column-size.X)/2, gtx.Constraints.Max.Y-bar+(bar-size.Y)/2)
-		return image.Rectangle{Min: at, Max: at.Add(size)}
+		bar := gtx.Dp(unit.Dp(size.RailBottomHeight))
+		plaque := image.Pt(gtx.Dp(unit.Dp(size.NewPlaqueWidthCompact)), gtx.Dp(unit.Dp(size.NewPlaqueHeightCompact)))
+		at := image.Pt(2*column+(column-plaque.X)/2, gtx.Constraints.Max.Y-bar+(bar-plaque.Y)/2)
+		return image.Rectangle{Min: at, Max: at.Add(plaque)}
 	case env.Medium:
-		rail, tile := gtx.Dp(tokens.SizeRailMedium), gtx.Dp(tokens.SizeRailDestinationMedium)
-		size := image.Pt(gtx.Dp(tokens.SizeNewPlaqueWidthCompact), gtx.Dp(tokens.SizeNewPlaqueHeightCompact))
-		y := gtx.Dp(tokens.SizeRailStartMedium) + tile + gtx.Dp(tokens.SizeRailTileGap) + (tile-size.Y)/2
-		at := image.Pt((rail-size.X)/2, y)
-		return image.Rectangle{Min: at, Max: at.Add(size)}
+		rail, tile := gtx.Dp(unit.Dp(size.RailMedium)), gtx.Dp(unit.Dp(size.RailDestinationMedium))
+		plaque := image.Pt(gtx.Dp(unit.Dp(size.NewPlaqueWidthCompact)), gtx.Dp(unit.Dp(size.NewPlaqueHeightCompact)))
+		y := gtx.Dp(unit.Dp(size.RailStartMedium)) + tile + gtx.Dp(unit.Dp(size.RailTileGap)) + (tile-plaque.Y)/2
+		at := image.Pt((rail-plaque.X)/2, y)
+		return image.Rectangle{Min: at, Max: at.Add(plaque)}
 	}
-	rail, tile := gtx.Dp(tokens.SizeRailExpanded), gtx.Dp(tokens.SizeRailDestinationExpanded)
-	size := image.Pt(gtx.Dp(tokens.SizeNewPlaqueWidth), gtx.Dp(tokens.SizeNewPlaqueHeight))
-	y := gtx.Dp(tokens.SizeRailStartExpanded) + tile + gtx.Dp(tokens.SizeRailTileGap) + (tile-size.Y)/2
-	at := image.Pt((rail-size.X)/2, y)
-	return image.Rectangle{Min: at, Max: at.Add(size)}
+	rail, tile := gtx.Dp(unit.Dp(size.RailExpanded)), gtx.Dp(unit.Dp(size.RailDestinationExpanded))
+	plaque := image.Pt(gtx.Dp(unit.Dp(size.NewPlaqueWidth)), gtx.Dp(unit.Dp(size.NewPlaqueHeight)))
+	y := gtx.Dp(unit.Dp(size.RailStartExpanded)) + tile + gtx.Dp(unit.Dp(size.RailTileGap)) + (tile-plaque.Y)/2
+	at := image.Pt((rail-plaque.X)/2, y)
+	return image.Rectangle{Min: at, Max: at.Add(plaque)}
 }
 
 // LayoutNewOverlay lays the New menu over the window. Its anchor is an empty
@@ -119,7 +121,7 @@ func newAnchor(gtx layout.Context, class env.Class, destinations int) image.Rect
 // pressed and a press on New while it is open only closes it.
 func (r *rail) LayoutNewOverlay(gtx layout.Context, e *env.Env) {
 	items := create.Items(e)
-	anchor := newAnchor(gtx, e.Class, len(r.dest))
+	anchor := newAnchor(gtx, e.Th, e.Class, len(r.dest))
 	offset := op.Offset(anchor.Min).Push(gtx.Ops)
 	child := gtx
 	child.Constraints.Min = image.Point{}

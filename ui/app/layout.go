@@ -59,7 +59,7 @@ func (s *shell) prepareWorkTransition(gtx layout.Context, stamp navStamp) {
 		return
 	}
 	s.workStamp = work
-	s.workEnter = anim.Tween{Duration: s.theme.Motion.Notch, Ease: anim.EaseChisel}
+	s.workEnter = anim.Tween{Duration: s.theme.Motion.Notch, Curve: s.theme.Spec().Motion.CurveMove}
 	s.workEnter.Set(gtx, 0)
 	s.workEnter.Set(gtx, 1)
 }
@@ -145,14 +145,15 @@ func (s *shell) sectionList(page store.Page) *fleet.View {
 func (s *shell) layoutWide(gtx layout.Context, e *env.Env) layout.Dimensions {
 	width := gtx.Constraints.Max.X
 	height := gtx.Constraints.Max.Y
-	railWidth := gtx.Dp(unit.Dp(72))
-	listWidth := gtx.Dp(unit.Dp(320))
+	frame := e.Th.Spec().Size
+	railWidth := gtx.Dp(unit.Dp(frame.RailMedium))
+	listWidth := gtx.Dp(unit.Dp(frame.ListMedium))
 	if e.Class == env.Expanded {
-		railWidth = gtx.Dp(unit.Dp(88))
-		listWidth = gtx.Dp(unit.Dp(384))
+		railWidth = gtx.Dp(unit.Dp(frame.RailExpanded))
+		listWidth = gtx.Dp(unit.Dp(frame.ListExpanded))
 	}
-	gap := gtx.Dp(unit.Dp(8))
-	top := gtx.Dp(unit.Dp(10))
+	gap := gtx.Dp(unit.Dp(frame.PaneGap))
+	top := gtx.Dp(unit.Dp(frame.PaneTop))
 	paneHeight := height - top
 
 	layoutAt(gtx, image.Point{}, image.Pt(railWidth, height), func(gtx layout.Context) layout.Dimensions {
@@ -183,9 +184,10 @@ func (s *shell) layoutWide(gtx layout.Context, e *env.Env) layout.Dimensions {
 func (s *shell) layoutCompact(gtx layout.Context, e *env.Env) layout.Dimensions {
 	width := gtx.Constraints.Max.X
 	height := gtx.Constraints.Max.Y
-	bottomHeight := gtx.Dp(unit.Dp(64))
-	gap := gtx.Dp(unit.Dp(8))
-	top := gtx.Dp(unit.Dp(10))
+	frame := e.Th.Spec().Size
+	bottomHeight := gtx.Dp(unit.Dp(frame.RailBottomHeight))
+	gap := gtx.Dp(unit.Dp(frame.PaneGap))
+	top := gtx.Dp(unit.Dp(frame.PaneTop))
 	paneHeight := max(0, height-bottomHeight-gap-top)
 
 	work := compactShowsWork(*e.Nav, e.Snap)
@@ -290,8 +292,11 @@ func (s *shell) compactWorkPage(e *env.Env) layout.Widget {
 
 func (s *shell) layoutPane(gtx layout.Context, e *env.Env, work bool, body layout.Widget) layout.Dimensions {
 	size := gtx.Constraints.Max
-	top := gtx.Dp(e.Th.Cut.Large)
-	path := kit.Shape(gtx, e.Th, image.Rectangle{Max: size}, top, top, 0, 0)
+	corner := gtx.Dp(unit.Dp(e.Th.Spec().Corner.Pane))
+	path := clip.RRect{Rect: image.Rectangle{Max: size}, NW: corner, NE: corner}.Path(gtx.Ops)
+	if !e.Th.Spec().Round {
+		path = kit.Shape(gtx, e.Th, image.Rectangle{Max: size}, corner, corner, 0, 0)
+	}
 	stack := clip.Outline{Path: path}.Op().Push(gtx.Ops)
 	pane := kit.Pane{Kind: kit.PaneList}
 	if work {

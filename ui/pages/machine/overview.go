@@ -38,8 +38,7 @@ func proofFor(machine *store.Machine, resource model.Resource, events []model.Ev
 		if machine.Stats != nil && machine.Stats.GuestIP != "" {
 			spans = append(spans,
 				common.Span{Text: " Guest "},
-				common.Span{Text: machine.Stats.GuestIP, Mono: true},
-				common.Span{Text: "."},
+				common.Span{Text: machine.Stats.GuestIP + ".", Mono: true},
 			)
 		}
 		return spans
@@ -137,7 +136,7 @@ func startedNote(resource model.Resource, events []model.Event, now time.Time) s
 		return ""
 	}
 	if at, ok := transitionAt(events, resource.ID, "Started "+resource.Name); ok {
-		return "◷ Started " + format.Ago(at, now) + " from Ryoport."
+		return "Started " + format.Ago(at, now) + " from Ryoport."
 	}
 	return ""
 }
@@ -254,7 +253,7 @@ func (v *View) layoutStoppedOverview(gtx layout.Context, e *env.Env, resource mo
 		intro = "Start runs this machine without a display."
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg3, intro)),
+		layout.Rigid(common.Quiet(e.Th, e.Th.T.Body, intro)),
 		layout.Rigid(layout.Spacer{Height: 21}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layoutOverviewColumns(gtx,
@@ -304,7 +303,7 @@ func (v *View) layoutStoppedReadings(gtx layout.Context, e *env.Env, resource mo
 	}
 	snapshotBody := func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(8)}.Layout(gtx,
-			layout.Rigid(kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, snapshotDetail)),
+			layout.Rigid(common.Quiet(e.Th, e.Th.T.Caption, snapshotDetail)),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				v.overviewSnapshots.Kind, v.overviewSnapshots.Icon, v.overviewSnapshots.Label = kit.PlaqueQuiet, icons.Backup, "Open snapshots"
 				return v.overviewSnapshots.Layout(gtx, e.Th)
@@ -312,10 +311,10 @@ func (v *View) layoutStoppedReadings(gtx layout.Context, e *env.Env, resource mo
 		)
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(section(e, "Last run", lastRunReading(e.Snap.Events, resource, e.Now), false, kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, "It is not using memory or processor time now."))),
-		layout.Rigid(section(e, "Disk", diskReading, false, kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, diskDetail))),
+		layout.Rigid(section(e, "Last run", lastRunReading(e.Snap.Events, resource, e.Now), false, common.Quiet(e.Th, e.Th.T.Caption, "It is not using memory or processor time now."))),
+		layout.Rigid(section(e, "Disk", diskReading, false, common.Quiet(e.Th, e.Th.T.Caption, diskDetail))),
 		layout.Rigid(section(e, "Snapshots", snapshotReading, false, snapshotBody)),
-		layout.Rigid(section(e, "Starts with", display, false, kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, bootDetail))),
+		layout.Rigid(section(e, "Starts with", display, false, common.Quiet(e.Th, e.Th.T.Caption, bootDetail))),
 	)
 }
 
@@ -363,11 +362,7 @@ func section(e *env.Env, title, reading string, prominent bool, body layout.Widg
 			}
 			trailing = kit.Text(e.Th, style, e.Th.R.Fg, reading)
 		}
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(common.SectionTitle(e.Th, title, trailing)),
-			layout.Rigid(body),
-			layout.Rigid(layout.Spacer{Height: 13}.Layout),
-		)
+		return layout.Inset{Bottom: 13}.Layout(gtx, common.Figure(e.Th, title, trailing, body))
 	}
 }
 

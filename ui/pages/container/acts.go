@@ -12,6 +12,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 type actID uint8
@@ -201,10 +202,10 @@ func (a *acts) layout(gtx layout.Context, e *env.Env, r model.Resource, c *store
 	if a.busy.act != actNone && a.busy.id == r.ID && c.State == a.busy.state {
 		gtx.Execute(op.InvalidateCmd{At: a.busy.since.Add(busyLimit)})
 	}
-	children := make([]layout.FlexChild, 0, 4)
+	children := make([]layout.Widget, 0, 4)
 	switch primaryFor(c) {
 	case primaryTerminal:
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		children = append(children, func(gtx layout.Context) layout.Dimensions {
 			stopping := pending || a.isBusy(e, r.ID, actRestart, c) || a.isBusy(e, r.ID, actPause, c) || a.isBusy(e, r.ID, actStop, c)
 			items := []kit.MenuItem{
 				{Icon: icons.RestartAlt, Label: "Restart", Disabled: stopping},
@@ -220,9 +221,9 @@ func (a *acts) layout(gtx layout.Context, e *env.Env, r model.Resource, c *store
 			}, func(gtx layout.Context) layout.Dimensions {
 				return a.terminalMenu.Layout(gtx, th, items)
 			})
-		}))
+		})
 	case primaryStart, primaryResume:
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		children = append(children, func(gtx layout.Context) layout.Dimensions {
 			label, act := "Start", actStart
 			if primaryFor(c) == primaryResume {
 				label, act = "Resume", actResume
@@ -230,15 +231,15 @@ func (a *acts) layout(gtx layout.Context, e *env.Env, r model.Resource, c *store
 			a.primary.Kind, a.primary.Icon, a.primary.Label = kit.PlaqueGold, icons.PlayArrow, label
 			a.primary.Busy = pending || a.isBusy(e, r.ID, act, c)
 			return a.primary.Layout(gtx, th)
-		}))
+		})
 	}
-	children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+	children = append(children, func(gtx layout.Context) layout.Dimensions {
 		a.logs.Kind, a.logs.Icon, a.logs.Label = kit.PlaqueLine, icons.Description, "Logs"
 		a.logs.Busy = a.isBusy(e, r.ID, actLogs, c)
 		return a.logs.Layout(gtx, th)
-	}))
+	})
 	if len(a.ports) > 0 {
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		children = append(children, func(gtx layout.Context) layout.Dimensions {
 			items := make([]kit.MenuItem, len(a.ports))
 			for i, port := range a.ports {
 				items[i] = kit.MenuItem{Icon: icons.OpenInNew, Label: portLabel(port)}
@@ -254,9 +255,9 @@ func (a *acts) layout(gtx layout.Context, e *env.Env, r model.Resource, c *store
 			}, func(gtx layout.Context) layout.Dimensions {
 				return a.browserMenu.Layout(gtx, th, items)
 			})
-		}))
+		})
 	}
-	children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+	children = append(children, func(gtx layout.Context) layout.Dimensions {
 		removing := pending || a.isBusy(e, r.ID, actRemove, c) || a.isBusy(e, r.ID, actRemoveVolumes, c) || a.isBusy(e, r.ID, actKill, c)
 		items := make([]kit.MenuItem, len(a.moreActs))
 		for i, act := range a.moreActs {
@@ -277,6 +278,6 @@ func (a *acts) layout(gtx layout.Context, e *env.Env, r model.Resource, c *store
 		}, func(gtx layout.Context) layout.Dimensions {
 			return a.moreMenu.Layout(gtx, th, items)
 		})
-	}))
-	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx, children...)
+	})
+	return common.Acts(gtx, th.Sp.S2, children...)
 }

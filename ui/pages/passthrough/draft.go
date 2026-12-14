@@ -211,7 +211,7 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs passthroughDraftErrors
 			layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layoutPassthroughField(gtx, &d.validation.iso, &d.iso, errs.ISO, func(errText string) layout.Dimensions {
-					d.iso.Label, d.iso.Placeholder, d.iso.Help, d.iso.Error = "ISO", "/home/nero/Downloads/windows.iso", "Choose an install ISO on this computer.", errText
+					d.iso.Label, d.iso.Placeholder, d.iso.Help, d.iso.Error = "ISO", "/path/to/windows.iso", "Choose an install ISO on this computer.", errText
 					return d.iso.Layout(gtx, e.Th)
 				})
 			}),

@@ -70,7 +70,7 @@ func releaseNoteLines(notes string) []string {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		lines = append(lines, strings.TrimSpace(strings.TrimPrefix(line, "- ")))
+		lines = append(lines, strings.ReplaceAll(strings.TrimPrefix(line, "- "), "**", ""))
 	}
 	return lines
 }

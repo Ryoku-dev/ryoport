@@ -11,6 +11,7 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 var (
@@ -21,7 +22,7 @@ var (
 func (v *View) layoutDefaults(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.settingRow(gtx, e.Th, "Processor", "The starting number of virtual CPU cores.", true, func(gtx layout.Context) layout.Dimensions {
+			return v.settingRow(gtx, e.Th, "Processor", "The starting number of virtual CPU cores.", true, false, func(gtx layout.Context) layout.Dimensions {
 				v.cores.Unit = "cores"
 				dimensions := v.cores.Layout(gtx, e.Th)
 				if v.cores.Changed() {
@@ -32,7 +33,7 @@ func (v *View) layoutDefaults(gtx layout.Context, e *env.Env) layout.Dimensions 
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.settingRow(gtx, e.Th, "Memory", "Guest memory, separate from storage.", false, func(gtx layout.Context) layout.Dimensions {
+			return v.settingRow(gtx, e.Th, "Memory", "Guest memory, separate from storage.", false, false, func(gtx layout.Context) layout.Dimensions {
 				v.ram.Unit = "GB"
 				dimensions := v.ram.Layout(gtx, e.Th)
 				if v.ram.Changed() {
@@ -43,7 +44,7 @@ func (v *View) layoutDefaults(gtx layout.Context, e *env.Env) layout.Dimensions 
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.settingRow(gtx, e.Th, "Disk", "The initial virtual disk size.", false, func(gtx layout.Context) layout.Dimensions {
+			return v.settingRow(gtx, e.Th, "Disk", "The initial virtual disk size.", false, false, func(gtx layout.Context) layout.Dimensions {
 				v.disk.Unit = "GB"
 				dimensions := v.disk.Layout(gtx, e.Th)
 				if v.disk.Changed() {
@@ -54,11 +55,17 @@ func (v *View) layoutDefaults(gtx layout.Context, e *env.Env) layout.Dimensions 
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.settingRow(gtx, e.Th, "Display", "How a newly made machine opens by default.", false, func(gtx layout.Context) layout.Dimensions {
+			return v.settingRow(gtx, e.Th, "Display", "How a newly made machine opens by default.", false, true, func(gtx layout.Context) layout.Dimensions {
 				return v.displayPick.Layout(gtx, e.Th, "", displayLabels, v.display)
 			})
 		}),
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S4}.Layout),
+		layout.Rigid(common.OnCard(e.Th, func(gtx layout.Context) layout.Dimensions { return v.layoutTools(gtx, e) })),
+	)
+}
+
+func (v *View) layoutTools(gtx layout.Context, e *env.Env) layout.Dimensions {
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(kit.Text(e.Th, e.Th.T.Row, e.Th.R.Fg, "Tools in cloud machines")),

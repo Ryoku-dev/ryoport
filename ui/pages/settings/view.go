@@ -15,6 +15,7 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 const repositoryURL = "https://github.com/ryoku-dev/ryoport"
@@ -97,7 +98,7 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	v.handleButtons(gtx, e)
 	current := v.handleSectionNavigation(gtx, e.Class)
-	return layout.Inset{Top: 34, Bottom: 34, Left: 36, Right: 36}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	return layout.Inset{Top: 34, Left: 36, Right: 36}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		switch e.Class {
 		case env.Expanded:
 			return v.layoutExpanded(gtx, e, current)
@@ -225,11 +226,17 @@ func (v *View) layoutList(gtx layout.Context, e *env.Env) layout.Dimensions {
 		func(gtx layout.Context) layout.Dimensions { return v.layoutGPU(gtx, e) },
 		func(gtx layout.Context) layout.Dimensions { return v.layoutKeys(gtx, e) },
 		func(gtx layout.Context) layout.Dimensions { return v.layoutUpdates(gtx, e) },
-		func(gtx layout.Context) layout.Dimensions { return v.layoutAbout(gtx, e) },
+		func(gtx layout.Context) layout.Dimensions {
+			return common.OnCard(e.Th, func(gtx layout.Context) layout.Dimensions { return v.layoutAbout(gtx, e) })(gtx)
+		},
 	}
+	v.list.Clear = true
 	dims := v.list.Layout(gtx, e.Th, len(settingsSections), func(gtx layout.Context, index int) layout.Dimensions {
 		section := settingsSection(gtx, e.Th, settingsSections[index], bodies[index])
 		v.sectionHeights[index] = section.Size.Y
+		if index == len(settingsSections)-1 {
+			section.Size.Y += gtx.Dp(e.Th.Sp.S5)
+		}
 		return section
 	})
 	v.viewport = dims.Size.Y
@@ -318,7 +325,7 @@ func (v *View) layoutEngine(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.settingRow(gtx, e.Th, "Quickemu", detail, true, func(gtx layout.Context) layout.Dimensions {
+			return v.settingRow(gtx, e.Th, "Quickemu", detail, true, true, func(gtx layout.Context) layout.Dimensions {
 				return kit.Claim(e.Th, appkit.Tone(tone), status)(gtx)
 			})
 		}),
@@ -347,7 +354,7 @@ func (v *View) layoutGPU(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.settingRow(gtx, e.Th, status, detail, true, func(gtx layout.Context) layout.Dimensions {
+			return v.settingRow(gtx, e.Th, status, detail, true, true, func(gtx layout.Context) layout.Dimensions {
 				return kit.Flake(gtx, e.Th, appkit.Tone(tone), 1, 10)
 			})
 		}),
@@ -366,19 +373,21 @@ func (v *View) layoutKeys(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if count == 0 {
-				return wrapText(gtx, e.Th, e.Th.T.Body, e.Th.R.Fg2, "No SSH keys found. Make an Ed25519 key to deploy to your servers.")
+				return common.OnCard(e.Th, func(gtx layout.Context) layout.Dimensions {
+					return wrapText(gtx, e.Th, e.Th.T.Body, e.Th.R.Fg2, "No SSH keys found. Make an Ed25519 key to deploy to your servers.")
+				})(gtx)
 			}
 			return column(gtx, count, 0, func(gtx layout.Context, index int) layout.Dimensions {
 				if index < len(e.Snap.Keys.Files) {
 					key := e.Snap.Keys.Files[index]
-					return v.settingRow(gtx, e.Th, key.Comment, key.Path, index == 0, kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, key.Fingerprint))
+					return v.settingRow(gtx, e.Th, key.Comment, key.Path, index == 0, index == count-1, kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, key.Fingerprint))
 				}
 				key := e.Snap.Keys.Agent[index-len(e.Snap.Keys.Files)]
 				title := key.Comment
 				if title == "" {
 					title = "Key in the SSH agent"
 				}
-				return v.settingRow(gtx, e.Th, title, key.Type, index == 0, kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, key.Fingerprint))
+				return v.settingRow(gtx, e.Th, title, key.Type, index == 0, index == count-1, kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, key.Fingerprint))
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -391,10 +400,14 @@ func (v *View) layoutKeys(gtx layout.Context, e *env.Env) layout.Dimensions {
 	)
 }
 
-// settingsSection is one ruled, titled section with its rows on a slab.
+// settingsSection is one titled section: ruled with its rows on a slab in
+// Lithic, the style's grouped rows elsewhere.
 func settingsSection(gtx layout.Context, th *theme.Theme, title string, body layout.Widget) layout.Dimensions {
 	return kit.SectionStyle{Title: title, Ruled: true}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		if th.Spec().Look.Layer {
+			return body(gtx)
+		}
 		return kit.SlabContent(gtx, th, body)
 	})
 }
@@ -408,15 +421,17 @@ func sectionAction(gtx layout.Context, th *theme.Theme, action layout.Widget) la
 
 // settingRow lays one setting in its slab. Rows keep their own hover and
 // focus state, so each title and detail keeps the same row from frame to
-// frame; first leaves out the line a row draws above itself.
-func (v *View) settingRow(gtx layout.Context, th *theme.Theme, title, detail string, first bool, control layout.Widget) layout.Dimensions {
+// frame; first and last are the ends of its group.
+func (v *View) settingRow(gtx layout.Context, th *theme.Theme, title, detail string, first, last bool, control layout.Widget) layout.Dimensions {
 	key := title + "\x00" + detail
 	row := v.rows[key]
 	if row == nil {
 		row = new(kit.SettingRow)
 		v.rows[key] = row
 	}
-	row.Title, row.Detail, row.First = title, detail, first
+	// a narrow pane has no room for words beside a row of choices
+	row.Stacked = (title == "Density" || title == "Colour") && gtx.Constraints.Max.X < gtx.Dp(440)
+	row.Title, row.Detail, row.First, row.Last = title, detail, first, last
 	return row.Layout(gtx, th, control)
 }
 

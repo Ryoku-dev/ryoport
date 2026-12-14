@@ -165,8 +165,8 @@ func (v *View) layoutActions(gtx layout.Context, e *env.Env, resource model.Reso
 		{Divider: true},
 		{Icon: icons.Delete, Label: "Remove", Danger: true},
 	}
-	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+	return common.Acts(gtx, e.Th.Sp.S2,
+		func(gtx layout.Context) layout.Dimensions {
 			return v.connectPopover.Layout(gtx,
 				func(gtx layout.Context) layout.Dimensions {
 					v.connect.Kind, v.connect.Icon, v.connect.Label, v.connect.Open = kit.PlaqueGold, icons.Terminal, "Connect", v.connectPopover.Open
@@ -176,16 +176,16 @@ func (v *View) layoutActions(gtx layout.Context, e *env.Env, resource model.Reso
 					return v.connectMenu.Layout(gtx, e.Th, connectItems)
 				},
 			)
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		},
+		func(gtx layout.Context) layout.Dimensions {
 			v.files.Kind, v.files.Icon, v.files.Label = kit.PlaqueLine, icons.FolderOpen, "Files"
 			return v.files.Layout(gtx, e.Th)
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		},
+		func(gtx layout.Context) layout.Dimensions {
 			v.runCommand.Kind, v.runCommand.Icon, v.runCommand.Label = kit.PlaqueLine, icons.Terminal, "Run a command"
 			return v.runCommand.Layout(gtx, e.Th)
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		},
+		func(gtx layout.Context) layout.Dimensions {
 			return v.overflowPop.Layout(gtx,
 				func(gtx layout.Context) layout.Dimensions {
 					v.overflow.Kind, v.overflow.Icon, v.overflow.Description = kit.PlaqueLine, icons.MoreHoriz, "More actions"
@@ -195,7 +195,7 @@ func (v *View) layoutActions(gtx layout.Context, e *env.Env, resource model.Reso
 					return v.overflowMenu.Layout(gtx, e.Th, overflowItems)
 				},
 			)
-		}),
+		},
 	)
 }
 

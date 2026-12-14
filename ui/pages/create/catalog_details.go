@@ -106,6 +106,7 @@ func (d *catalogSetup) Layout(gtx layout.Context, e *env.Env, entry catalogEntry
 					if !cloud {
 						return d.installOptions(gtx, e, entry.system)
 					}
+					d.scroll.Clear = true
 					return d.scroll.Layout(gtx, e.Th, 1, func(gtx layout.Context, _ int) layout.Dimensions {
 						return layout.UniformInset(e.Th.Sp.S1).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return d.cloudFields(gtx, e) })
 					})
@@ -163,7 +164,7 @@ func machineDefaults(gtx layout.Context, e *env.Env) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S1)}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S1)}.Layout(gtx,
-						layout.Rigid(catalogIcon(icon, e.Th.R.Fg2)),
+						layout.Rigid(appkit.Icon(e.Th, icon, 18, e.Th.R.Fg2)),
 						layout.Flexed(1, kit.Text(e.Th, e.Th.T.Detail, e.Th.R.Fg2, label)),
 					)
 				}),

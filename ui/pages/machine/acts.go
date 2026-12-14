@@ -14,6 +14,7 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 type actID uint8
@@ -92,7 +93,7 @@ func (v *View) actsWidget(e *env.Env, resource model.Resource, machine *store.Ma
 		for _, act := range acts {
 			widgets = append(widgets, v.acts.widgetFor(e, resource, machine, job, act))
 		}
-		return layoutActs(gtx, widgets)
+		return common.Acts(gtx, 10, widgets...)
 	}
 }
 
@@ -171,7 +172,7 @@ func (a *actState) widgetFor(e *env.Env, resource model.Resource, machine *store
 		return func(gtx layout.Context) layout.Dimensions {
 			items := overflowItems(resource, machine)
 			return a.morePop.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				a.more.Kind, a.more.Icon, a.more.Description = kit.PlaqueQuiet, icons.MoreHoriz, "More actions"
+				a.more.Kind, a.more.Icon, a.more.Description = kit.PlaqueLine, icons.MoreHoriz, "More actions"
 				return a.more.Layout(gtx, e.Th)
 			}, func(gtx layout.Context) layout.Dimensions {
 				return a.moreMenu.Layout(gtx, e.Th, items)
@@ -425,36 +426,6 @@ func overflowItems(resource model.Resource, machine *store.Machine) []kit.MenuIt
 	}
 	items = append(items, kit.MenuItem{Divider: true}, kit.MenuItem{Icon: icons.Delete, Label: "Delete", Danger: true, Disabled: !inactive})
 	return items
-}
-
-func layoutActs(gtx layout.Context, widgets []layout.Widget) layout.Dimensions {
-	if len(widgets) == 0 {
-		return layout.Dimensions{}
-	}
-	if gtx.Constraints.Max.X >= gtx.Dp(560) || len(widgets) < 4 {
-		children := make([]layout.FlexChild, 0, len(widgets))
-		for _, widget := range widgets {
-			children = append(children, layout.Rigid(widget))
-		}
-		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(10)}.Layout(gtx, children...)
-	}
-	cut := 2
-	if len(widgets) > 4 {
-		cut = 3
-	}
-	row := func(widgets []layout.Widget) layout.Widget {
-		return func(gtx layout.Context) layout.Dimensions {
-			children := make([]layout.FlexChild, 0, len(widgets))
-			for _, widget := range widgets {
-				children = append(children, layout.Rigid(widget))
-			}
-			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(10)}.Layout(gtx, children...)
-		}
-	}
-	return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(8)}.Layout(gtx,
-		layout.Rigid(row(widgets[:cut])),
-		layout.Rigid(row(widgets[cut:])),
-	)
 }
 
 func plural(n int, one, many string) string {

@@ -1,11 +1,12 @@
 package activity
 
 import (
-	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"image"
 	"math"
 	"sort"
 	"time"
+
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 
 	"gioui.org/layout"
 	"gioui.org/op/clip"
@@ -109,8 +110,6 @@ func clamp01(value float64) float64 {
 func layoutTimelineScale(gtx layout.Context, th *theme.Theme) layout.Dimensions {
 	width := gtx.Constraints.Max.X
 	height := gtx.Dp(24)
-	lineY := gtx.Dp(4)
-	paint.FillShape(gtx.Ops, th.R.Vein, clip.Rect(image.Rect(0, lineY, width, lineY+gtx.Dp(1))).Op())
 	return layout.Stack{}.Layout(gtx,
 		layout.Expanded(func(gtx layout.Context) layout.Dimensions {
 			return layout.Dimensions{Size: image.Pt(width, height)}

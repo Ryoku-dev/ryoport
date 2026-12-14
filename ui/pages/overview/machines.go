@@ -63,7 +63,7 @@ func (m *Machines) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 // sectionFrame lays a section overview's blocks in one centred scrolling
 // column, spaced as Home is.
 func sectionFrame(gtx layout.Context, e *env.Env, list *appkit.List, blocks []layout.Widget) layout.Dimensions {
-	return layout.Inset{Top: e.Th.Sp.S5, Bottom: e.Th.Sp.S5, Left: e.Th.Sp.S5, Right: e.Th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	return layout.Inset{Top: e.Th.Sp.S5, Left: e.Th.Sp.S5, Right: e.Th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		width := min(gtx.Constraints.Max.X, gtx.Dp(sectionMaxWidth))
 		return centered(gtx, width, func(gtx layout.Context) layout.Dimensions {
 			return list.Layout(gtx, e.Th, len(blocks), func(gtx layout.Context, index int) layout.Dimensions {
@@ -73,7 +73,7 @@ func sectionFrame(gtx layout.Context, e *env.Env, list *appkit.List, blocks []la
 				child.Constraints.Max.X = max(0, gtx.Constraints.Max.X-gtx.Dp(e.Th.Sp.S4))
 				child.Constraints.Min.X = min(child.Constraints.Min.X, child.Constraints.Max.X)
 				dims := blocks[index](child)
-				if dims.Size.Y == 0 || index == len(blocks)-1 {
+				if dims.Size.Y == 0 && index < len(blocks)-1 {
 					return dims
 				}
 				dims.Size.Y += gtx.Dp(e.Th.Sp.S5)
@@ -126,7 +126,7 @@ func (m *Machines) handle(gtx layout.Context, e *env.Env) {
 	m.alerts.handle(gtx, e, m.needs)
 	for _, resource := range m.running {
 		if row := m.rows[resource.ID]; row != nil {
-			if row.press.click.Clicked(gtx) {
+			if row.press.Clicked(gtx) {
 				e.Nav.Select(resource.ID)
 			}
 			if row.action.Clicked(gtx) {
@@ -177,11 +177,11 @@ func actHeader(gtx layout.Context, e *env.Env, sentence, proof string, acts ...*
 		}),
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S4}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			children := make([]layout.FlexChild, 0, len(acts))
-			for _, act := range acts {
-				children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return act.Layout(gtx, e.Th) }))
+			children := make([]layout.Widget, len(acts))
+			for i, act := range acts {
+				children[i] = func(gtx layout.Context) layout.Dimensions { return act.Layout(gtx, e.Th) }
 			}
-			return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx, children...)
+			return common.Acts(gtx, e.Th.Sp.S2, children...)
 		}),
 	)
 }
@@ -223,7 +223,7 @@ func (m *Machines) layoutRunning(gtx layout.Context, e *env.Env) layout.Dimensio
 			}
 			return quietSlab(gtx, e, text)
 		}
-		return flatColumn(gtx, len(m.running), func(gtx layout.Context, index int) layout.Dimensions {
+		return flatColumn(gtx, e.Th, len(m.running), func(gtx layout.Context, index int) layout.Dimensions {
 			resource := m.running[index]
 			row, chart := m.rows[resource.ID], m.charts[resource.ID]
 			if row == nil {
@@ -249,7 +249,7 @@ func machineCard(gtx layout.Context, e *env.Env, resource model.Resource, row *r
 			})
 		}
 	}
-	return row.press.Layout(gtx, e.Th, e.Th.Cut.Mid, resource.Name, resource.State.Tone(), 0, func(gtx layout.Context) layout.Dimensions {
+	return row.press.Card(gtx, e.Th, resource.Name, e.Th.Cut.Mid, resource.State.Tone(), func(gtx layout.Context) layout.Dimensions {
 		return layout.UniformInset(e.Th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,

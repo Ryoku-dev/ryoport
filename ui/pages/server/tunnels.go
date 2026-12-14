@@ -18,44 +18,33 @@ type tunnelsTab struct {
 	close []kit.Plaque
 	spec  kit.TextField
 	open  kit.Plaque
+	rows  common.Group
 }
 
 func (t *tunnelsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server) layout.Dimensions {
 	if len(t.close) < len(server.Tunnels) {
 		t.close = append(t.close, make([]kit.Plaque, len(server.Tunnels)-len(t.close))...)
 	}
-	children := make([]layout.FlexChild, 0, len(server.Tunnels)+4)
+	rows := make([]common.Row, len(server.Tunnels))
+	for i, tunnel := range server.Tunnels {
+		if t.close[i].Clicked(gtx) {
+			e.Ops.CloseTunnel(tunnel.ID)
+		}
+		opened := "Open"
+		if tunnel.Opened > 0 {
+			opened = "Opened " + format.Ago(time.Unix(tunnel.Opened, 0), e.Now)
+		}
+		rows[i] = tunnelRow(e, displayWord(tunnel.Kind), tunnel.Spec, opened, func(gtx layout.Context) layout.Dimensions {
+			t.close[i].Kind, t.close[i].Icon, t.close[i].Label = kit.PlaqueLine, icons.Close, "Close"
+			return t.close[i].Layout(gtx, e.Th)
+		})
+	}
+	children := make([]layout.FlexChild, 0, 6)
 	children = append(children, layout.Rigid(common.SectionTitle(e.Th, "Open tunnels", nil)))
 	if len(server.Tunnels) == 0 {
-		children = append(children, layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg3, "No tunnels are open.")))
+		children = append(children, layout.Rigid(common.Quiet(e.Th, e.Th.T.Body, "No tunnels are open.")))
 	}
-	for i, tunnel := range server.Tunnels {
-		i, tunnel := i, tunnel
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			if t.close[i].Clicked(gtx) {
-				e.Ops.CloseTunnel(tunnel.ID)
-			}
-			return layout.Inset{Top: e.Th.Sp.S2, Bottom: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				opened := "Open"
-				if tunnel.Opened > 0 {
-					opened = "Opened " + format.Ago(time.Unix(tunnel.Opened, 0), e.Now)
-				}
-				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-							layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg, displayWord(tunnel.Kind))),
-							layout.Rigid(kit.Text(e.Th, e.Th.T.Mono, e.Th.R.Fg2, tunnel.Spec)),
-							layout.Rigid(kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, opened)),
-						)
-					}),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						t.close[i].Kind, t.close[i].Icon, t.close[i].Label = kit.PlaqueLine, icons.Close, "Close"
-						return t.close[i].Layout(gtx, e.Th)
-					}),
-				)
-			})
-		}))
-	}
+	children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return t.rows.Layout(gtx, e.Th, rows...) }))
 
 	value := strings.TrimSpace(t.spec.Text())
 	errText := ""
@@ -93,6 +82,23 @@ func (t *tunnelsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server
 		}),
 	)
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+}
+
+func tunnelRow(e *env.Env, kind, spec, opened string, action layout.Widget) common.Row {
+	return common.Row{Title: spec, Detail: kind + ", " + strings.ToLower(opened[:1]) + opened[1:], Control: action, Ruled: func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Top: e.Th.Sp.S2, Bottom: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg, kind)),
+						layout.Rigid(kit.Text(e.Th, e.Th.T.Mono, e.Th.R.Fg2, spec)),
+						layout.Rigid(kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, opened)),
+					)
+				}),
+				layout.Rigid(action),
+			)
+		})
+	}}
 }
 
 func validateTunnelSpec(value string) string {

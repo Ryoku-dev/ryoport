@@ -211,7 +211,7 @@ func (p *Instant) fields(gtx layout.Context, e *env.Env, children []layout.FlexC
 		return p.packages.Layout(gtx, e.Th)
 	}
 	choices := func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
+		return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S4)}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				p.disposable.Label = "Disposable"
 				return p.disposable.Layout(gtx, e.Th)

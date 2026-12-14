@@ -78,6 +78,7 @@ func (c *catalogChoices) Layout(gtx layout.Context, e *env.Env, label string, va
 		layout.Rigid(kit.Text(e.Th, e.Th.T.Title, e.Th.R.Fg, label)),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Max.Y = min(visible, len(values))*(rowHeight+gap) - gap
+			c.list.Clear = len(values) > visible
 			return c.list.Layout(gtx, e.Th, len(values), index, func(gtx layout.Context, i int) layout.Dimensions {
 				value := values[i]
 				row := c.rows[value]
@@ -107,7 +108,7 @@ func (c *catalogChoices) Layout(gtx layout.Context, e *env.Env, label string, va
 							}),
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 								if isSelected {
-									return catalogIcon(icons.Check, title)(gtx)
+									return appkit.Icon(e.Th, icons.Check, 18, title)(gtx)
 								}
 								return layout.Spacer{Width: 18}.Layout(gtx)
 							}),
