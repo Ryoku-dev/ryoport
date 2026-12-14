@@ -1,12 +1,14 @@
 name: Release
 
+# A push to main publishes a stable release, a push to unstable-dev a
+# prerelease. Ryoku's stable and unstable channels take each from here.
 on:
   push:
-    branches: [hyperion]
+    branches: [main, unstable-dev]
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing v2 prerelease tag to rebuild, for example v2.0.0
+        description: Existing v2 tag to rebuild from its own branch, for example v2.0.0
         required: true
 
 permissions:
@@ -14,13 +16,13 @@ permissions:
   checks: read
 
 concurrency:
-  group: release-hyperion
+  group: release
   cancel-in-progress: false
 
 jobs:
   reserve:
     name: Release plan and reservation
-    if: github.ref == 'refs/heads/hyperion'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/unstable-dev'
     runs-on: ubuntu-24.04
     outputs:
       action: ${{ steps.plan.outputs.action }}
@@ -43,7 +45,7 @@ jobs:
             tag="$INPUT_TAG"
             [[ "$tag" =~ ^v2\.(0|[1-9][0-9]*)\.[0-9]$ ]] || { echo "expected a canonical v2 tag" >&2; exit 1; }
             git rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "$tag does not exist" >&2; exit 1; }
-            git merge-base --is-ancestor "refs/tags/$tag" HEAD || { echo "$tag is not on hyperion" >&2; exit 1; }
+            git merge-base --is-ancestor "refs/tags/$tag" HEAD || { echo "$tag is not on $GITHUB_REF_NAME" >&2; exit 1; }
             version="${tag#v}"
             declared="$(git show "refs/tags/$tag:internal/version/version.go" | sed -n 's/^const Version = "\([0-9.]*\)"$/\1/p')"
             [[ "$declared" == "$version" ]] || { echo "$tag contains version $declared" >&2; exit 1; }
@@ -62,6 +64,8 @@ jobs:
             tagged="$(git rev-parse "refs/tags/$candidate^{commit}")"
             source="$(git tag -l --format='%(contents:body)' "$candidate" | sed -n 's/^Source-Commit: //p')"
             if [[ "$tagged" == "$source_sha" || "$source" == "$source_sha" ]]; then
+              # main needs a stable release of its own, not the prerelease it grew from
+              [[ "$GITHUB_REF_NAME" != main || "$(gh release view "$candidate" --json isPrerelease --jq .isPrerelease)" == false ]] || continue
               reserved="$candidate"
               break
             fi
@@ -82,7 +86,7 @@ jobs:
               binary = f"ryoport-{version}-linux-x86_64.tar.gz"
               source = f"ryoport-{version}.tar.gz"
               required = {package, package + ".sha256", binary, binary + ".sha256", source, source + ".sha256"}
-              complete = not release["isDraft"] and release["isPrerelease"] and required <= {asset["name"] for asset in release["assets"]}
+              complete = not release["isDraft"] and release["isPrerelease"] == (os.environ["GITHUB_REF_NAME"] != "main") and required <= {asset["name"] for asset in release["assets"]}
           except (ValueError, KeyError):
               complete = False
           sys.exit(0 if complete else 1)
@@ -160,7 +164,9 @@ jobs:
           fi
           git tag -a "$TAG" -m "Ryoport $TAG" -m "Source-Commit: $SOURCE_SHA"
           # If the branch moved, the next push will release the newer tip.
-          git push --atomic origin HEAD:refs/heads/hyperion "refs/tags/$TAG"
+          git push --atomic origin "HEAD:refs/heads/$GITHUB_REF_NAME" "refs/tags/$TAG"
+          # Ryoku installs from before the rename check releases against hyperion.
+          [[ "$GITHUB_REF_NAME" == main ]] || git push --force origin HEAD:refs/heads/hyperion
 
   package:
     name: Build the Arch package
@@ -260,10 +266,13 @@ jobs:
           set -euo pipefail
           assets=(dist/*.pkg.tar.zst dist/*.tar.gz dist/*.sha256)
           target="$(git rev-parse "refs/tags/$TAG^{commit}")"
-          flags=(--prerelease --latest=false --target "$target" --notes-file dist/NOTES.md)
+          prerelease=true
+          flags=(--prerelease --latest=false)
+          [[ "$GITHUB_REF_NAME" != main ]] || { prerelease=false; flags=(--latest); }
+          flags+=(--target "$target" --notes-file dist/NOTES.md)
           if gh release view "$TAG" >/dev/null 2>&1; then
-            [[ "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" == true ]] || {
-              echo "Refusing to replace stable assets for $TAG" >&2
+            [[ "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" == "$prerelease" ]] || {
+              echo "Refusing to replace the other branch's assets for $TAG" >&2
               exit 1
             }
             gh release upload "$TAG" "${assets[@]}" --clobber

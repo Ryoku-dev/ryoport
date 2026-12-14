@@ -30,8 +30,8 @@ keep working.
 | `internal/events` | the activity log, kept as JSON lines |
 | `internal/store` | the app state the UI reads: one snapshot, pollers, actions, jobs, alerts |
 | `internal/cli` | the `ryoport`, `ryovm`, `ryossh`, `ryovm-mon` and `ryovm-fetch` verbs and their JSON |
-| `ui/icons` | every symbol the window draws, built once: the Lithic library's, plus the few it lacks |
-| `ui/kit` | the pieces the Lithic library does not carry: OS logos, a steerable list, the fleet's row list, a column grid, cards |
+| `ui/icons` | every symbol the window draws, named once, all from the Lithic library |
+| `ui/kit` | the pieces the Lithic library does not carry: OS logos, a steerable list, the fleet's row list, a column grid, cards, pressable rows |
 | `ui/app` | window, rail, routing, overlays, keyboard, adaptive layout |
 | `ui/pages/...` | Home and the section overviews, the section lists, machine, server, console, passthrough, container, create, activity, settings |
 
@@ -107,11 +107,12 @@ A second launch hands its arguments to the running instance over
 
 ## Releases
 
-After CI passes on a push to `hyperion`, the release workflow reserves a
-`v2.<minor>.<patch>` tag. `scripts/next-version.sh` starts at `2.0.0` and
-rolls `2.0.9` over to `2.1.0`. The workflow publishes the tagged commit
-as a prerelease. The stable v1 release on `main` keeps GitHub's Latest label.
-To rebuild an existing v2 prerelease, run Release on `hyperion` with its tag.
+After CI passes on a push to `main` or `unstable-dev`, the release workflow
+reserves a `v2.<minor>.<patch>` tag. `scripts/next-version.sh` starts at `2.0.0` and
+rolls `2.0.9` over to `2.1.0`. The workflow publishes the tagged commit:
+a prerelease from `unstable-dev`, which Ryoku's unstable channel installs, and
+the stable release from `main`. To rebuild an existing one, run Release on its
+branch with its tag. `hyperion` mirrors `unstable-dev` for older Ryoku installs.
 
 `internal/version` contains the version and an embedded copy of `CHANGELOG.md`.
 Every release includes the following assets.

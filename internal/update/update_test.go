@@ -18,6 +18,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/ryoku-dev/ryoport/internal/version"
 )
 
 type fakeRunner struct {
@@ -357,4 +359,16 @@ func releaseServer(t *testing.T, spec releaseSpec) *httptest.Server {
 		}
 	}))
 	return server
+}
+
+func TestBuildFollowsItsOwnBranch(t *testing.T) {
+	for _, prerelease := range []bool{true, false} {
+		server := releaseServer(t, releaseSpec{tag: "v2.9.9", prerelease: prerelease})
+		defer server.Close()
+		client := &Client{API: server.URL + "/release"}
+		_, err := client.fetchRelease(context.Background(), InstallPacman)
+		if found := err == nil; found != (prerelease == version.Prerelease) {
+			t.Errorf("prerelease %t: found %t, %v", prerelease, found, err)
+		}
+	}
 }

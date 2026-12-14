@@ -9,7 +9,7 @@ It can create and operate machines, open remote sessions, show health and resour
 
 ## Install
 
-`hyperion` publishes [Ryoport 2 prereleases](https://github.com/ryoku-dev/ryoport/releases). Choose the newest `v2` tag for the downloads below. The [latest stable release](https://github.com/ryoku-dev/ryoport/releases/latest) follows `main`.
+`unstable-dev` publishes [Ryoport 2 prereleases](https://github.com/ryoku-dev/ryoport/releases). Choose the newest `v2` tag for the downloads below. The [latest stable release](https://github.com/ryoku-dev/ryoport/releases/latest) follows `main`.
 
 ### Ryoku
 

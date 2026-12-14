@@ -49,7 +49,9 @@ elif [[ "$top" != "$version" ]]; then
 fi
 
 version_tmp="$(mktemp internal/version/.version.go.XXXXXX)"
-awk -v version="$version" '{ if ($0 ~ /^const Version = "/) print "const Version = \"" version "\""; else print }' internal/version/version.go > "$version_tmp"
+prerelease=true
+[[ "${GITHUB_REF_NAME:-}" != main ]] || prerelease=false
+awk -v version="$version" -v prerelease="$prerelease" '{ if ($0 ~ /^const Version = "/) print "const Version = \"" version "\""; else if ($0 ~ /^const Prerelease = /) print "const Prerelease = " prerelease; else print }' internal/version/version.go > "$version_tmp"
 chmod 0644 "$version_tmp"
 mv "$version_tmp" internal/version/version.go
 

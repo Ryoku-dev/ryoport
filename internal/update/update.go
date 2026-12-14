@@ -278,8 +278,9 @@ func (r release) hasAssets(install Install) bool {
 		pkg.Size > 0 && pkg.Size <= maxPackage && sum.Size > 0 && sum.Size <= maxChecksum
 }
 
-// GitHub's latest endpoint excludes prereleases. Walk past pages of other
-// majors and skip partial uploads until the package and checksum are present.
+// A build follows the branch it came from: prereleases from unstable-dev or
+// stable releases from main. Walk past pages of other majors and skip partial
+// uploads until the package and checksum are present.
 func (client *Client) fetchRelease(ctx context.Context, install Install) (release, error) {
 	for page := 1; page <= maxReleasePages; page++ {
 		releases, err := client.fetchPage(ctx, page)
@@ -288,7 +289,7 @@ func (client *Client) fetchRelease(ctx context.Context, install Install) (releas
 		}
 		var best release
 		for _, candidate := range releases {
-			if candidate.Draft || !releaseTag.MatchString(candidate.Tag) || !candidate.hasAssets(install) {
+			if candidate.Draft || candidate.Prerelease != version.Prerelease || !releaseTag.MatchString(candidate.Tag) || !candidate.hasAssets(install) {
 				continue
 			}
 			if best.Tag == "" || compareVersions(candidate.Tag, best.Tag) > 0 {
