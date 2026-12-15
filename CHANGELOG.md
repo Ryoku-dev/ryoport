@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.0.3
+
+- [ryoku] Give a chosen row's hover and ripple the selection's ink
+
 ## v2.0.2
 
 - [ryoku] Group the sidebar's Material rows as runs
