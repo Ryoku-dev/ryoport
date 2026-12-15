@@ -433,15 +433,18 @@ func (v *View) layoutActive(gtx layout.Context, e *env.Env) layout.Dimensions {
 			return kit.Label{Style: th.T.Caption, Color: th.R.Fg3, MaxLines: 2}.Layout(gtx, th, "No resource had any activity in these 14 days.")
 		}))
 	}
-	for _, item := range v.active {
+	for i, item := range v.active {
+		if i > 0 {
+			rows = append(rows, layout.Rigid(layout.Spacer{Height: appkit.SegmentGap(th)}.Layout))
+		}
 		rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.layoutActiveRow(gtx, e, item)
+			return v.layoutActiveRow(gtx, e, item, i == 0, i == len(v.active)-1)
 		}))
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
 }
 
-func (v *View) layoutActiveRow(gtx layout.Context, e *env.Env, item activeResource) layout.Dimensions {
+func (v *View) layoutActiveRow(gtx layout.Context, e *env.Env, item activeResource, first, last bool) layout.Dimensions {
 	th := e.Th
 	name, kind := resourceName(e, item.ID)
 	chosen := v.filter == item.ID
@@ -454,7 +457,7 @@ func (v *View) layoutActiveRow(gtx layout.Context, e *env.Env, item activeResour
 		label = "Show all resources"
 	}
 	size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(activeRowHeight))
-	return v.activePress(item.ID).Layout(gtx, th, label, appkit.RowCorner(th), chosen, false, func(gtx layout.Context) layout.Dimensions {
+	return v.activePress(item.ID).Row(gtx, th, label, first, last, chosen, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Exact(size)
 		return layout.Inset{Left: th.Sp.S2, Right: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {

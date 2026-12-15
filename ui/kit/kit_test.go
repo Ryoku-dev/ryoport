@@ -7,6 +7,19 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	"gioui.org/f32"
+	"gioui.org/io/input"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/design"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 )
 
 func TestColumnCount(t *testing.T) {
@@ -160,5 +173,87 @@ func TestMapScrollDelta(t *testing.T) {
 				t.Fatalf("pixels = %v, want %v", got, test.want)
 			}
 		})
+	}
+}
+
+func styleTheme(style design.Style) *theme.Theme {
+	roles := palette.FromPalette(palette.Load(palette.Dark), palette.Look{})
+	return theme.New(roles).In(style, roles)
+}
+
+// In Material a run of rows is one segmented group, as Android's Settings draws
+// it: 16 on the group's outer edges, 4 between rows, 12 under the pointer and 16
+// when chosen, 2 apart (material/components.md, segmented list).
+func TestMaterialRowsAreOneSegmentedGroup(t *testing.T) {
+	th := styleTheme(design.Material)
+	gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+	bounds := image.Rect(0, 0, 320, 56)
+	corner := th.Spec().Corner
+	for _, test := range []struct {
+		name        string
+		first, last bool
+		inner       float32
+		want        [4]int // NW NE SE SW
+	}{
+		{"first", true, false, corner.RowInner, [4]int{16, 16, 4, 4}},
+		{"middle", false, false, corner.RowInner, [4]int{4, 4, 4, 4}},
+		{"last", false, true, corner.RowInner, [4]int{4, 4, 16, 16}},
+		{"only", true, true, corner.RowInner, [4]int{16, 16, 16, 16}},
+		{"middle hovered", false, false, corner.RowHover, [4]int{12, 12, 12, 12}},
+		{"first hovered keeps its outer corner", true, false, corner.RowHover, [4]int{16, 16, 12, 12}},
+		{"middle chosen", false, false, corner.Row, [4]int{16, 16, 16, 16}},
+	} {
+		if got := segmentCorners(gtx, th, bounds, test.first, test.last, test.inner); got != test.want {
+			t.Errorf("%s: corners = %v, want %v", test.name, got, test.want)
+		}
+	}
+	if got := (&RowList{Grouped: true}).RowGap(gtx, th); got != 2 {
+		t.Errorf("a grouped list's rows stand %d apart, want 2", got)
+	}
+
+	// the row itself: rest, under the pointer, chosen
+	anim.SetReduce(true)
+	t.Cleanup(func() { anim.SetReduce(false) })
+	var press Press
+	var router input.Router
+	inner := func(selected bool) float32 {
+		ops := new(op.Ops)
+		gtx := layout.Context{Ops: ops, Source: router.Source(), Metric: gtx.Metric, Constraints: layout.Exact(bounds.Max)}
+		press.Row(gtx, th, "row", false, false, selected, func(gtx layout.Context) layout.Dimensions {
+			return layout.Dimensions{Size: gtx.Constraints.Max}
+		})
+		router.Frame(ops)
+		return press.inner.Value(gtx)
+	}
+	if got := inner(false); got != corner.RowInner {
+		t.Errorf("a resting row's inner corner = %v, want %v", got, corner.RowInner)
+	}
+	router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: f32.Pt(100, 28)})
+	if got := inner(false); got != corner.RowHover {
+		t.Errorf("a hovered row's inner corner = %v, want %v", got, corner.RowHover)
+	}
+	if got := inner(true); got != corner.Row {
+		t.Errorf("a chosen row's inner corner = %v, want %v", got, corner.Row)
+	}
+}
+
+// The other styles keep their rows as they were: Lithic square and flush, the
+// row list's own gap between its rows.
+func TestRowsStayInTheOtherStyles(t *testing.T) {
+	gtx := layout.Context{Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+	for _, style := range []design.Style{design.Lithic, design.Adwaita, design.Fluent} {
+		th := styleTheme(style)
+		if segmented(th) {
+			t.Errorf("%s draws its rows as segments", style)
+		}
+		if got := gtx.Dp(SegmentGap(th)); got != 0 {
+			t.Errorf("%s puts %d between flush rows", style, got)
+		}
+		if got, want := (&RowList{Grouped: true}).RowGap(gtx, th), gtx.Dp(tokens.SizeRowListGap); got != want {
+			t.Errorf("%s list gap = %d, want %d", style, got, want)
+		}
+	}
+	if got := RowCorner(styleTheme(design.Lithic)); got != 0 {
+		t.Errorf("a Lithic row's corner = %v, want square", got)
 	}
 }

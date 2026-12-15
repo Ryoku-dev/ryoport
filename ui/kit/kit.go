@@ -44,6 +44,19 @@ func RowCorner(th *theme.Theme) float32 {
 	return 0
 }
 
+// segmented says the style sets a run of rows apart as segments of one group
+// (Material), rather than one plane with lines between or a card each.
+func segmented(th *theme.Theme) bool { return th.Spec().Look.Rows == "segmented" }
+
+// SegmentGap is the room between the rows of a run of Press.Row: the style's
+// settings gap where rows are segments, and none where they meet.
+func SegmentGap(th *theme.Theme) unit.Dp {
+	if !segmented(th) {
+		return 0
+	}
+	return unit.Dp(th.Spec().Size.SettingsRowGap)
+}
+
 // SelectionFill is the plane of a chosen row.
 func SelectionFill(th *theme.Theme) color.NRGBA {
 	if spec := th.Spec(); spec.Look.Layer {
@@ -79,6 +92,16 @@ func Card(gtx layout.Context, th *theme.Theme, cut unit.Dp, body layout.Widget) 
 	CardSurface(gtx, th, image.Rectangle{Max: dims.Size}, cut)
 	call.Add(gtx.Ops)
 	return dims
+}
+
+// ListCard is a Card, padded by inset, that holds one run of Press.Row. Where
+// rows are segments the run is its own group, so neither the card nor its
+// padding is drawn, as the library's slab of setting rows does.
+func ListCard(gtx layout.Context, th *theme.Theme, cut unit.Dp, inset layout.Inset, body layout.Widget) layout.Dimensions {
+	if segmented(th) {
+		return body(gtx)
+	}
+	return Card(gtx, th, cut, func(gtx layout.Context) layout.Dimensions { return inset.Layout(gtx, body) })
 }
 
 // CardSurface is the plane of a Card. The library gives a cut the corner of

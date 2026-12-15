@@ -59,42 +59,42 @@ func (c *Catalog) layoutTable(gtx layout.Context, e *env.Env) layout.Dimensions 
 		title = "Quick picks"
 	}
 	gtx.Constraints.Min.Y = 0
-	return appkit.Card(gtx, e.Th, e.Th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
-		return layout.UniformInset(e.Th.Sp.S2).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S1)}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					t.list.Clear = true
-					return layout.Inset{Right: t.list.Gutter(e.Th)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return tableHeader(gtx, e, title, c.source)
-					})
-				}),
-				layout.Rigid(catalogRule(e)),
-				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints.Min.Y = 0
-					return t.list.Layout(gtx, e.Th, count, t.position(selected), func(gtx layout.Context, i int) layout.Dimensions {
-						if t.quickCount > 0 && i >= t.quickCount {
-							if i == t.quickCount {
-								return layout.Inset{Left: e.Th.Sp.S3, Top: e.Th.Sp.S3, Bottom: e.Th.Sp.S2}.Layout(gtx, kit.Text(e.Th, e.Th.T.Detail, e.Th.R.Fg2, "More systems · A–Z"))
-							}
-							i--
+	return appkit.ListCard(gtx, e.Th, e.Th.Cut.Mid, layout.UniformInset(e.Th.Sp.S2), func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S1)}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				t.list.Clear, t.list.Grouped = true, true
+				return layout.Inset{Right: t.list.Gutter(e.Th)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return tableHeader(gtx, e, title, c.source)
+				})
+			}),
+			layout.Rigid(catalogRule(e)),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.Y = 0
+				return t.list.Layout(gtx, e.Th, count, t.position(selected), func(gtx layout.Context, i int) layout.Dimensions {
+					if t.quickCount > 0 && i >= t.quickCount {
+						if i == t.quickCount {
+							return layout.Inset{Left: e.Th.Sp.S3, Top: e.Th.Sp.S3, Bottom: e.Th.Sp.S2}.Layout(gtx, kit.Text(e.Th, e.Th.T.Detail, e.Th.R.Fg2, "More systems · A–Z"))
 						}
-						entry := hits[i]
-						if i == selected {
-							entry = c.setup.current(entry)
-						}
-						row := t.rows[entry.id]
-						if row == nil {
-							row = new(catalogRow)
-							t.rows[entry.id] = row
-						}
-						if row.Clicked(gtx) {
-							c.choose(gtx, i, c.narrow)
-						}
-						return row.Layout(gtx, e, entry, i == selected, c.source)
-					})
-				}),
-			)
-		})
+						i--
+					}
+					entry := hits[i]
+					if i == selected {
+						entry = c.setup.current(entry)
+					}
+					row := t.rows[entry.id]
+					if row == nil {
+						row = new(catalogRow)
+						t.rows[entry.id] = row
+					}
+					if row.Clicked(gtx) {
+						c.choose(gtx, i, c.narrow)
+					}
+					// the quick picks and the rest are two groups
+					first, last := i == 0 || i == t.quickCount, i == t.quickCount-1 || i == len(hits)-1
+					return row.Layout(gtx, e, entry, first, last, i == selected, c.source)
+				})
+			}),
+		)
 	})
 }
 
@@ -143,7 +143,7 @@ func catalogColumns(gtx layout.Context, e *env.Env, filter catalogSource, name, 
 	})
 }
 
-func (r *catalogRow) Layout(gtx layout.Context, e *env.Env, entry catalogEntry, selected bool, filter catalogSource) layout.Dimensions {
+func (r *catalogRow) Layout(gtx layout.Context, e *env.Env, entry catalogEntry, first, last, selected bool, filter catalogSource) layout.Dimensions {
 	th := e.Th
 	height := th.RowHeight()
 	oneLine := wideTable(gtx) || filter == cloudImages
@@ -179,7 +179,7 @@ func (r *catalogRow) Layout(gtx layout.Context, e *env.Env, entry catalogEntry, 
 	case cloudImages:
 		details = release
 	}
-	return r.surface(gtx, e, entry.name+", "+source+", "+release, selected, func(gtx layout.Context) layout.Dimensions {
+	return r.surface(gtx, e, entry.name+", "+source+", "+release, first, last, selected, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.Y = 0
 		name := func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
@@ -226,9 +226,9 @@ func (r *catalogRow) Layout(gtx layout.Context, e *env.Env, entry catalogEntry, 
 	})
 }
 
-func (r *catalogRow) surface(gtx layout.Context, e *env.Env, label string, selected bool, body layout.Widget) layout.Dimensions {
+func (r *catalogRow) surface(gtx layout.Context, e *env.Env, label string, first, last, selected bool, body layout.Widget) layout.Dimensions {
 	r.Listed = true
-	return r.Press.Layout(gtx, e.Th, label, appkit.RowCorner(e.Th), selected, false, func(gtx layout.Context) layout.Dimensions {
+	return r.Press.Row(gtx, e.Th, label, first, last, selected, func(gtx layout.Context) layout.Dimensions {
 		return layout.Center.Layout(gtx, body)
 	})
 }

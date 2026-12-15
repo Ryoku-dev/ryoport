@@ -242,8 +242,10 @@ The stone in this page is Lithic's. In Material, Adwaita and Fluent the same
 pages are drawn with that design's own parts: its corners, rail, tabs, fields,
 switches, dialogs and list rows, its icon drawing and its motion. Figures and
 facts sit on cards, the header is plain type on the pane, a state is a dot
-beside its word, and the notch, hatch, ruler and flake are not drawn. Buttons
-that do not fit on one line wrap to the next in every style.
+beside its word, and the notch, hatch, ruler and flake are not drawn. In
+Material a run of list rows is one segmented group, as Android's Settings draws
+it, so a card that holds only a list is not drawn. Buttons that do not fit on
+one line wrap to the next in every style.
 
 Anywhere else Ryoport draws Lithic in its own dark or light signature, chosen
 in Settings, with the host distro's colour from `/etc/os-release` as gold.

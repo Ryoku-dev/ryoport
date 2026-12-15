@@ -7,9 +7,13 @@ import (
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	lithic "github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/model"
 )
@@ -21,6 +25,8 @@ type Press struct {
 	// Listed is a row of a RowList, which glides the selection in Lithic.
 	Listed bool
 	plane  lithic.PressPlane
+	// a segment's inner corner, in dp, and how far it has turned to the chosen plane
+	inner, chosen anim.Tween
 }
 
 // Layout lays body as the button over whatever lies under it. lit lights it
@@ -51,6 +57,70 @@ func (p *Press) Card(gtx layout.Context, th *theme.Theme, label string, cut unit
 			)
 		})
 	})
+}
+
+// Row is the press on one row of a run; first and last mark the run's ends. A style
+// that sets its rows apart as segments (Material) draws the run as one group, as
+// Android's Settings does: each row on the style's row plane, its outer corner at
+// the run's ends and its inner corner between rows, rounding toward the outer one
+// under the pointer and all the way when held, focused or chosen. The other styles
+// keep their row corner.
+func (p *Press) Row(gtx layout.Context, th *theme.Theme, label string, first, last, selected bool, body layout.Widget) layout.Dimensions {
+	spec := th.Spec()
+	if !segmented(th) {
+		return p.Layout(gtx, th, label, RowCorner(th), selected, false, body)
+	}
+	record := op.Record(gtx.Ops)
+	dims := p.button(gtx, label, selected, body)
+	call := record.Stop()
+	bounds := image.Rectangle{Max: dims.Size}
+
+	// a row holds text, so its corner moves on the effects curve, never past
+	// its end (material/motion.md, list row); the colour goes with it
+	inner, chosen := spec.Corner.RowInner, float32(0)
+	switch {
+	case selected || p.Pressed() || gtx.Focused(&p.Clickable):
+		inner = spec.Corner.Row
+	case p.Hovered():
+		inner = spec.Corner.RowHover
+	}
+	if selected {
+		chosen = 1
+	}
+	for _, tween := range []*anim.Tween{&p.inner, &p.chosen} {
+		tween.Duration, tween.Curve = spec.Motion.Effects, spec.Motion.CurveTint
+	}
+	p.inner.Set(gtx, inner)
+	p.chosen.Set(gtx, chosen)
+
+	c := segmentCorners(gtx, th, bounds, first, last, p.inner.Value(gtx))
+	shape := clip.RRect{Rect: bounds, NW: c[0], NE: c[1], SE: c[2], SW: c[3]}.Push(gtx.Ops)
+	paint.Fill(gtx.Ops, palette.Mix(th.R.Paint(spec.Paint.RowPlane), SelectionFill(th), p.chosen.Value(gtx)))
+	// the layer and the ripple are cut to the segment by its shape
+	p.plane.Wash(gtx, th, &p.Click, bounds, 0, false)
+	shape.Pop()
+	call.Add(gtx.Ops)
+	// the ring goes just inside the row, where its neighbours cannot cover it, as
+	// the library's own rows draw theirs; Ring strokes outside the box it is given
+	out := gtx.Dp(unit.Dp(spec.Size.FocusRingGap)) + max(1, gtx.Dp(unit.Dp(spec.Size.FocusRingWidth)))
+	p.plane.Ring(gtx, th, &p.Click, bounds.Inset(out), spec.Corner.Row-float32(gtx.Metric.PxToDp(out)))
+	return dims
+}
+
+// segmentCorners are one segment's corners in pixels, NW NE SE SW: the style's row
+// corner at the run's ends and inner, a value of Spec().Corner, between rows, each
+// held to half the shorter side.
+func segmentCorners(gtx layout.Context, th *theme.Theme, bounds image.Rectangle, first, last bool, inner float32) [4]int {
+	half := min(bounds.Dx(), bounds.Dy()) / 2
+	px := func(dp float32) int { return min(gtx.Dp(unit.Dp(dp)), half) }
+	top, bottom := px(inner), px(inner)
+	if first {
+		top = px(th.Spec().Corner.Row)
+	}
+	if last {
+		bottom = px(th.Spec().Corner.Row)
+	}
+	return [4]int{top, top, bottom, bottom}
 }
 
 func (p *Press) button(gtx layout.Context, label string, selected bool, body layout.Widget) layout.Dimensions {

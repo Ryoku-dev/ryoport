@@ -9,7 +9,6 @@ import (
 	"gioui.org/op"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/tokens"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
@@ -68,7 +67,8 @@ func (c *catalogChoices) Layout(gtx layout.Context, e *env.Env, label string, va
 		return c.picker.Layout(gtx, e.Th, label, labels, index)
 	}
 	rowHeight := gtx.Dp(36)
-	gap := gtx.Dp(tokens.SizeRowListGap)
+	c.list.Grouped = true
+	gap := c.list.RowGap(gtx, e.Th)
 	visible := max(1, (height-gtx.Dp(30)+gap)/(rowHeight+gap))
 	if c.rows == nil {
 		c.rows = make(map[string]*catalogRow)
@@ -92,7 +92,7 @@ func (c *catalogChoices) Layout(gtx layout.Context, e *env.Env, label string, va
 				}
 				gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, rowHeight))
 				isSelected := selected == value
-				return row.surface(gtx, e, editionName(value), isSelected, func(gtx layout.Context) layout.Dimensions {
+				return row.surface(gtx, e, editionName(value), i == 0, i == len(values)-1, isSelected, func(gtx layout.Context) layout.Dimensions {
 					title, quiet := e.Th.R.Fg, e.Th.R.Fg2
 					if isSelected {
 						title, quiet = appkit.SelectionInks(e.Th)

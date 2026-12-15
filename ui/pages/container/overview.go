@@ -438,33 +438,31 @@ func projectBody(gtx layout.Context, e *env.Env, name, count, where string, wher
 func (o *Overview) layoutRecent(e *env.Env) layout.Widget {
 	th := e.Th
 	return section(th, "Recent", func(gtx layout.Context) layout.Dimensions {
-		return appkit.Card(gtx, th, th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: th.Sp.S2, Right: th.Sp.S3, Bottom: th.Sp.S2, Left: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				if len(o.recentEvents) == 0 {
-					return layout.Inset{Top: th.Sp.S2, Bottom: th.Sp.S2, Left: th.Sp.S2}.Layout(gtx, kit.Text(th, th.T.Body, th.R.Fg2, "Nothing has happened to a container since Ryoport opened."))
-				}
-				children := make([]layout.FlexChild, 0, len(o.recentEvents))
-				for i, event := range o.recentEvents {
-					i, event := i, event
-					children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						gtx.Constraints.Min.X = gtx.Constraints.Max.X
-						return o.recent[i].Layout(gtx, th, event.Text, appkit.RowCorner(th), false, false, func(gtx layout.Context) layout.Dimensions {
-							return layout.Inset{Top: th.Sp.S2, Right: th.Sp.S2, Bottom: th.Sp.S2, Left: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-										return kit.Flake(gtx, th, appkit.Tone(eventTone(event.Level)), 1, unit.Dp(9))
-									}),
-									layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-										return kit.Label{Style: th.T.Body, Color: th.R.Fg, MaxLines: 2}.Layout(gtx, th, event.Text)
-									}),
-									layout.Rigid(kit.Text(th, th.T.MonoSm, th.R.Fg3, format.Ago(event.At, e.Now))),
-								)
-							})
+		return appkit.ListCard(gtx, th, th.Cut.Mid, layout.Inset{Top: th.Sp.S2, Right: th.Sp.S3, Bottom: th.Sp.S2, Left: th.Sp.S3}, func(gtx layout.Context) layout.Dimensions {
+			if len(o.recentEvents) == 0 {
+				return layout.Inset{Top: th.Sp.S2, Bottom: th.Sp.S2, Left: th.Sp.S2}.Layout(gtx, kit.Text(th, th.T.Body, th.R.Fg2, "Nothing has happened to a container since Ryoport opened."))
+			}
+			children := make([]layout.FlexChild, 0, len(o.recentEvents))
+			for i, event := range o.recentEvents {
+				i, event := i, event
+				children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min.X = gtx.Constraints.Max.X
+					return o.recent[i].Row(gtx, th, event.Text, i == 0, i == len(o.recentEvents)-1, false, func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Top: th.Sp.S2, Right: th.Sp.S2, Bottom: th.Sp.S2, Left: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									return kit.Flake(gtx, th, appkit.Tone(eventTone(event.Level)), 1, unit.Dp(9))
+								}),
+								layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+									return kit.Label{Style: th.T.Body, Color: th.R.Fg, MaxLines: 2}.Layout(gtx, th, event.Text)
+								}),
+								layout.Rigid(kit.Text(th, th.T.MonoSm, th.R.Fg3, format.Ago(event.At, e.Now))),
+							)
 						})
-					}))
-				}
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
-			})
+					})
+				}))
+			}
+			return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(appkit.SegmentGap(th))}.Layout(gtx, children...)
 		})
 	})
 }

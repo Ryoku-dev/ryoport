@@ -21,6 +21,9 @@ import (
 // selection and scrolls it into view itself, which needs the list's position.
 type RowList struct {
 	List
+	// Grouped says the rows are one run of Press.Row: a style that sets rows
+	// apart as segments stands them its SegmentGap apart.
+	Grouped bool
 
 	heights       []int
 	offsets       []int
@@ -74,9 +77,17 @@ func (l *RowList) resize(n, fallback int) {
 	}
 }
 
+// RowGap is the room the list leaves between its rows.
+func (l *RowList) RowGap(gtx layout.Context, th *theme.Theme) int {
+	if l.Grouped && segmented(th) {
+		return gtx.Dp(SegmentGap(th))
+	}
+	return gtx.Dp(tokens.SizeRowListGap)
+}
+
 func (l *RowList) Layout(gtx layout.Context, th *theme.Theme, n int, selected int, row func(gtx layout.Context, i int) layout.Dimensions) layout.Dimensions {
 	n = max(0, n)
-	gap := gtx.Dp(tokens.SizeRowListGap)
+	gap := l.RowGap(gtx, th)
 	fallback := gtx.Dp(th.RowHeight())
 	l.resize(n, fallback)
 	l.List.Gap = gap
