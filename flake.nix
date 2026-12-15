@@ -9,7 +9,7 @@
       pkgs = import nixpkgs { inherit system; };
       ryoport = pkgs.buildGoModule {
         pname = "ryoport";
-        version = "2.0.1";
+        version = "2.0.2";
         src = ./.;
         vendorHash = null;
 

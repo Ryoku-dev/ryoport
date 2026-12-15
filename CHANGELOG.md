@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.0.2
+
+- [ryoku] Group the sidebar's Material rows as runs
+- [ryoku] Take the Go library's lighter Material row press
+- [ryoku] Group Ryoport's Material lists as one run of rows
+
 ## v2.0.1
 
 - **At home in Material, Adwaita and Fluent.** Every page now uses that style's own cards, rows, fields, icons and dialogs instead of Lithic's marks and cut corners. Buttons wrap in a narrow window instead of running off the edge, and long pages reach the bottom of the window.

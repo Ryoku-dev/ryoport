@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const Version = "2.0.1"
+const Version = "2.0.2"
 
 // Prerelease says which releases this build updates to. The release script sets
 // it: false for a build of main, true for one of unstable-dev.
