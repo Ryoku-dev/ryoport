@@ -244,7 +244,8 @@ switches, dialogs and list rows, its icon drawing and its motion. Figures and
 facts sit on cards, the header is plain type on the pane, a state is a dot
 beside its word, and the notch, hatch, ruler and flake are not drawn. In
 Material a run of list rows is one segmented group, as Android's Settings draws
-it, so a card that holds only a list is not drawn. Buttons that do not fit on
+it, so a card that holds only a list is not drawn. Each of the sidebar's groups
+is one such run, from its header to the next. Buttons that do not fit on
 one line wrap to the next in every style.
 
 Anywhere else Ryoport draws Lithic in its own dark or light signature, chosen

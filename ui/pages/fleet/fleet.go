@@ -126,6 +126,14 @@ func (v *View) handleEvents(gtx layout.Context, e *env.Env) {
 	v.handleKeys(gtx, e)
 }
 
+// joins says whether the entries above and below entry i are resources: a header starts a
+// new run.
+func joins(entries []listEntry, i int) (above, below bool) {
+	above = i > 0 && entries[i-1].kind == entryResource
+	below = i+1 < len(entries) && entries[i+1].kind == entryResource
+	return above, below
+}
+
 // runEmpty runs one of the empty section's two offers.
 func (v *View) runEmpty(e *env.Env, primary bool) {
 	switch v.page {
@@ -311,6 +319,15 @@ func (v *View) layoutRows(gtx layout.Context, e *env.Env) layout.Dimensions {
 			if v.rowStates[resource.ID] == nil {
 				v.rowStates[resource.ID] = &rowState{}
 			}
+		}
+	}
+
+	// a group's rows are one run: in Material they meet as segments, 2 apart
+	v.rows.Grouped = true
+	for i, entry := range v.entries {
+		if entry.kind == entryResource {
+			row := &v.rowStates[entry.resource.ID].row
+			row.JoinsAbove, row.JoinsBelow = joins(v.entries, i)
 		}
 	}
 

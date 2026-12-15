@@ -27,6 +27,8 @@ github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261214032041-f91fcb3a
 github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261214032041-f91fcb3ae528/go.mod h1:KaOAgjp5MJ9+PMhWHUA9C1tFFKyQatvdyypk9vjlriY=
 github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261215071523-708ba3300861 h1:xQfTXFCdy0IZDjw8azifLwcWIkMrVvPr5/8Ow4TkO3I=
 github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261215071523-708ba3300861/go.mod h1:KaOAgjp5MJ9+PMhWHUA9C1tFFKyQatvdyypk9vjlriY=
+github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261215073501-f82289236b02 h1:VlAc+CYmrSU4xXrYBALQLFZtrdiWdTN5a9RuzqS6ShU=
+github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261215073501-f82289236b02/go.mod h1:KaOAgjp5MJ9+PMhWHUA9C1tFFKyQatvdyypk9vjlriY=
 github.com/srwiley/oksvg v0.0.0-20221011165216-be6e8873101c h1:km8GpoQut05eY3GiYWEedbTT0qnSxrCjsVbb7yKY1KE=
 github.com/srwiley/oksvg v0.0.0-20221011165216-be6e8873101c/go.mod h1:cNQ3dwVJtS5Hmnjxy6AgTPd0Inb3pW05ftPSX7NZO7Q=
 github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef h1:Ch6Q+AZUxDBCVqdkI8FSpFyZDtCVBc2VmejdNrm5rRQ=

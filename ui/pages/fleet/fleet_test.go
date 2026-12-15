@@ -233,3 +233,16 @@ func resourceIDs(resources []model.Resource) []model.ID {
 	}
 	return ids
 }
+
+// A group's rows join one another and a header starts a new run, so in Material each group of
+// the list is one segmented run.
+func TestJoinsFollowTheGroups(t *testing.T) {
+	head, row := listEntry{kind: entryHeader}, listEntry{kind: entryResource}
+	entries := []listEntry{head, row, row, row, head, row}
+	want := map[int][2]bool{1: {false, true}, 2: {true, true}, 3: {true, false}, 5: {false, false}}
+	for i, w := range want {
+		if above, below := joins(entries, i); above != w[0] || below != w[1] {
+			t.Errorf("entry %d joins above %v below %v, want %v %v", i, above, below, w[0], w[1])
+		}
+	}
+}
