@@ -365,6 +365,7 @@ const (
 	MotionPlacardLife   time.Duration = 5000 * time.Millisecond
 	MotionPlacardOut    time.Duration = 220 * time.Millisecond
 	MotionPress         time.Duration = 90 * time.Millisecond
+	MotionReveal        time.Duration = 200 * time.Millisecond
 	MotionRevealStagger time.Duration = 40 * time.Millisecond
 	MotionRippleFade    time.Duration = 0 * time.Millisecond
 	MotionRippleGrow    time.Duration = 0 * time.Millisecond
@@ -400,6 +401,7 @@ var MotionCurveTint = [4]float32{0.2, 0, 0, 1}
 
 const (
 	AlphaDisabled    float32 = 0.5
+	AlphaFocusFill   float32 = 0
 	AlphaHatch       float32 = 0.3
 	AlphaHoverFill   float32 = 0.1
 	AlphaHoverInk    float32 = 0.1
