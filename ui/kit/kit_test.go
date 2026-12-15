@@ -257,3 +257,30 @@ func TestRowsStayInTheOtherStyles(t *testing.T) {
 		t.Errorf("a Lithic row's corner = %v, want square", got)
 	}
 }
+
+// A chosen row's hover, press and ripple take the selection's ink in the styles that
+// layer their states, as the library's tablet does; Lithic keeps the row's own.
+func TestChosenRowsLayerTheSelectionInk(t *testing.T) {
+	bounds := image.Rect(0, 0, 320, 56)
+	for _, style := range []design.Style{design.Material, design.Adwaita, design.Fluent, design.Lithic} {
+		th := styleTheme(style)
+		var press Press
+		ink := func(selected bool) color.NRGBA {
+			gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(bounds.Max)}
+			press.Row(gtx, th, "row", true, true, selected, func(gtx layout.Context) layout.Dimensions {
+				return layout.Dimensions{Size: gtx.Constraints.Max}
+			})
+			return press.plane.Ink
+		}
+		want, _ := SelectionInks(th)
+		if !th.Spec().Look.Layer {
+			want = color.NRGBA{}
+		}
+		if got := ink(true); got != want {
+			t.Errorf("%s: a chosen row's layer ink = %v, want %v", style, got, want)
+		}
+		if got := ink(false); got != (color.NRGBA{}) {
+			t.Errorf("%s: a resting row's layer ink = %v, want the row's own", style, got)
+		}
+	}
+}

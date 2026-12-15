@@ -2,6 +2,7 @@ package kit
 
 import (
 	"image"
+	"image/color"
 
 	"gioui.org/io/pointer"
 	"gioui.org/io/semantic"
@@ -97,6 +98,7 @@ func (p *Press) Row(gtx layout.Context, th *theme.Theme, label string, first, la
 	shape := clip.RRect{Rect: bounds, NW: c[0], NE: c[1], SE: c[2], SW: c[3]}.Push(gtx.Ops)
 	paint.Fill(gtx.Ops, palette.Mix(th.R.Paint(spec.Paint.RowPlane), SelectionFill(th), p.chosen.Value(gtx)))
 	// the layer and the ripple are cut to the segment by its shape
+	p.layerInk(th, selected)
 	p.plane.Wash(gtx, th, &p.Click, bounds, 0, false)
 	shape.Pop()
 	call.Add(gtx.Ops)
@@ -141,8 +143,18 @@ func (p *Press) over(gtx layout.Context, th *theme.Theme, corner float32, select
 	if selected && (!p.Listed || th.Spec().Look.Layer) {
 		lithic.FillPart(gtx, th, bounds, corner, SelectionFill(th))
 	}
+	p.layerInk(th, selected)
 	p.plane.Wash(gtx, th, &p.Click, bounds, corner, lit)
 	call.Add(gtx.Ops)
 	p.plane.Ring(gtx, th, &p.Click, bounds, corner)
 	return dims
+}
+
+// layerInk gives a chosen row's layer and ripple the selection's ink in the styles that
+// layer their states, as the library's tablet does; Lithic keeps the row's own.
+func (p *Press) layerInk(th *theme.Theme, selected bool) {
+	p.plane.Ink = color.NRGBA{}
+	if selected && th.Spec().Look.Layer {
+		p.plane.Ink, _ = SelectionInks(th)
+	}
 }
