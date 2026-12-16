@@ -57,6 +57,9 @@ func updateStateWords(info update.Info) updateState {
 			return updateState{Title: title, Detail: reason}
 		}
 	}
+	if latest != "" && info.Unreleased {
+		return updateState{Title: "Ryoport " + latest + " is the latest release", Detail: "This build carries no release version, so Ryoport cannot compare it."}
+	}
 	if latest != "" {
 		return updateState{Title: "Ryoport is up to date", Detail: "You have Ryoport " + current + "."}
 	}

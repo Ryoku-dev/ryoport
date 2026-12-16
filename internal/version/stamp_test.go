@@ -12,6 +12,7 @@ import (
 // through the source archive's constants. -X silently does nothing once its
 // target stops being a plain string variable, so build a copy and ask it.
 func TestReleaseStamps(t *testing.T) {
+	skipStamped(t)
 	gotool, err := exec.LookPath("go")
 	if err != nil {
 		t.Skip("go is not on PATH")
@@ -33,10 +34,10 @@ func TestReleaseStamps(t *testing.T) {
 		archive []string
 		want    string
 	}{
-		{name: "unstamped", want: Latest().Version + " true"},
-		{name: "linker stable", ldflags: "-X " + pkg + ".stampedVersion=2.4.5 -X " + pkg + ".stampedPrerelease=false", want: "2.4.5 false"},
-		{name: "linker prerelease", ldflags: "-X " + pkg + ".stampedVersion=2.4.6 -X " + pkg + ".stampedPrerelease=true", want: "2.4.6 true"},
-		{name: "source archive", archive: []string{"2.4.7", "false"}, want: "2.4.7 false"},
+		{name: "unstamped", want: Latest().Version + " true false"},
+		{name: "linker stable", ldflags: "-X " + pkg + ".stampedVersion=2.4.5 -X " + pkg + ".stampedPrerelease=false", want: "2.4.5 false true"},
+		{name: "linker prerelease", ldflags: "-X " + pkg + ".stampedVersion=2.4.6 -X " + pkg + ".stampedPrerelease=true", want: "2.4.6 true true"},
+		{name: "source archive", archive: []string{"2.4.7", "false"}, want: "2.4.7 false true"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -70,7 +71,7 @@ func TestReleaseStamps(t *testing.T) {
 }
 
 // stampModule copies this package into a module of the same path with a main
-// that prints Version and Prerelease.
+// that prints Version, Prerelease and Released.
 func stampModule(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -86,7 +87,7 @@ func stampModule(t *testing.T) string {
 	}
 	files := map[string]string{
 		"go.mod":  "module github.com/ryoku-dev/ryoport\n\n" + goLine,
-		"main.go": "package main\n\nimport (\n\t\"fmt\"\n\n\t\"github.com/ryoku-dev/ryoport/internal/version\"\n)\n\nfunc main() { fmt.Println(version.Version, version.Prerelease) }\n",
+		"main.go": "package main\n\nimport (\n\t\"fmt\"\n\n\t\"github.com/ryoku-dev/ryoport/internal/version\"\n)\n\nfunc main() { fmt.Println(version.Version, version.Prerelease, version.Released) }\n",
 	}
 	for _, name := range []string{"version.go", "CHANGELOG.md"} {
 		data, err := os.ReadFile(name)
@@ -105,4 +106,13 @@ func stampModule(t *testing.T) string {
 		}
 	}
 	return dir
+}
+
+// The release source archive is stamped already, so its Version is the tag's,
+// which the hand-written changelog may lack, and it cannot be stamped again.
+func skipStamped(t *testing.T) {
+	t.Helper()
+	if Released {
+		t.Skip("stamped build")
+	}
 }

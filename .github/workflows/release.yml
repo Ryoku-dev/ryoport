@@ -246,19 +246,31 @@ jobs:
           set -euo pipefail
           name="ryoport-$VERSION"
           git cat-file -e "$TAG:vendor/modules.txt"
-          work="$(mktemp -d)"
-          git archive --format=tar --prefix="$name/" "$TAG" | tar -xf - -C "$work"
-          prerelease=true
-          [[ "$GITHUB_REF_NAME" != main ]] || prerelease=false
-          # Tags from before tag-only releases already hold the constants.
-          [[ ! -f scripts/stamp-source.sh ]] || scripts/stamp-source.sh "$work/$name" "$VERSION" "$prerelease"
-          tar --sort=name --mtime="@$(git log -1 --format=%ct "$TAG")" --owner=0 --group=0 --numeric-owner -C "$work" -cf - "$name" | gzip -n > "dist/$name.tar.gz"
+          # Tags from before tag-only releases already hold the constants, and a
+          # republish must give the same bytes as the archive already published.
+          if [[ ! -f scripts/stamp-source.sh ]]; then
+            git archive --format=tar --prefix="$name/" "$TAG" | gzip -n > "dist/$name.tar.gz"
+          else
+            work="$(mktemp -d)"
+            git archive --format=tar --prefix="$name/" "$TAG" | tar -xf - -C "$work"
+            prerelease=true
+            [[ "$GITHUB_REF_NAME" != main ]] || prerelease=false
+            scripts/stamp-source.sh "$work/$name" "$VERSION" "$prerelease"
+            tar --sort=name --mtime="@$(git log -1 --format=%ct "$TAG")" --owner=0 --group=0 --numeric-owner -C "$work" -cf - "$name" | gzip -n > "dist/$name.tar.gz"
+          fi
           ( cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256" )
 
       - name: Write release notes
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.reserve.outputs.tag }}
-        run: scripts/release-notes.sh "$TAG" > dist/NOTES.md
+        run: |
+          set -euo pipefail
+          prerelease=true
+          [[ "$GITHUB_REF_NAME" != main ]] || prerelease=false
+          RYOPORT_TRACK_TAGS="$(gh release list --limit 1000 --json tagName,isPrerelease --jq ".[] | select(.isPrerelease == $prerelease) | .tagName")"
+          export RYOPORT_TRACK_TAGS
+          scripts/release-notes.sh "$TAG" > dist/NOTES.md
 
       - name: Create or update the release
         env:

@@ -39,6 +39,34 @@ func (runner *fakeRunner) Run(_ context.Context, name string, args ...string) er
 	return errors.New("unexpected command")
 }
 
+// The tests build unstamped, but most of them check a release build.
+func TestMain(m *testing.M) {
+	released = true
+	os.Exit(m.Run())
+}
+
+// The Nix flake builds unstamped from hyperion, so its Version lags the tags.
+// Before, it called every later release new for good.
+func TestUnstampedBuildDoesNotClaimAnUpdate(t *testing.T) {
+	released = false
+	t.Cleanup(func() { released = true })
+	server := releaseServer(t, releaseSpec{tag: "v2.99.9", prerelease: true})
+	defer server.Close()
+	client := &Client{API: server.URL + "/release", HTTP: server.Client(), runner: &fakeRunner{}, detect: func() (Install, string) {
+		return InstallDistro, "nix"
+	}}
+	info, err := client.Check(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Latest != "2.99.9" || info.Available || !info.Unreleased || info.RestartPending {
+		t.Fatalf("unstamped check = %+v, want the latest release named but not offered", info)
+	}
+	if err := client.Apply(context.Background(), info, nil); err == nil {
+		t.Fatal("Apply updated an unstamped build")
+	}
+}
+
 func TestCheckAcceptsCanonicalReleaseWithAssets(t *testing.T) {
 	server := releaseServer(t, releaseSpec{tag: "v2.99.9", prerelease: true})
 	defer server.Close()

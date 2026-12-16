@@ -13,13 +13,15 @@ prerelease="${3:-}"
 file="$dir/internal/version/version.go"
 version_line='var Version = stampedOr(stampedVersion)'
 prerelease_line='var Prerelease = stampedPrerelease != "false"'
-if ! grep -qxF "$version_line" "$file" || ! grep -qxF "$prerelease_line" "$file"; then
+released_line='var Released = stampedVersion != ""'
+if ! grep -qxF "$version_line" "$file" || ! grep -qxF "$prerelease_line" "$file" || ! grep -qxF "$released_line" "$file"; then
   echo "$file has no build-time version lines" >&2
   exit 1
 fi
-awk -v version_line="$version_line" -v prerelease_line="$prerelease_line" -v version="$version" -v prerelease="$prerelease" '
+awk -v version_line="$version_line" -v prerelease_line="$prerelease_line" -v released_line="$released_line" -v version="$version" -v prerelease="$prerelease" '
   $0 == version_line { print "const Version = \"" version "\""; next }
   $0 == prerelease_line { print "const Prerelease = " prerelease; next }
+  $0 == released_line { print "const Released = true"; next }
   { print }
 ' "$file" > "$file.tmp"
 mv "$file.tmp" "$file"

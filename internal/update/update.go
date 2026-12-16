@@ -54,7 +54,12 @@ type Info struct {
 	CanInstall     bool    `json:"canInstall"`
 	Reason         string  `json:"reason,omitempty"`
 	RestartPending bool    `json:"restartPending"`
+	Unreleased     bool    `json:"unreleased,omitempty"`
 }
+
+// An unstamped build reports the newest changelog entry, which lags the tags,
+// so it would call every later release new. Tests stand in for a release build.
+var released = version.Released
 
 type Client struct {
 	HTTP *http.Client
@@ -247,7 +252,8 @@ func (client *Client) releaseInfo(ctx context.Context, release release, install 
 		Install: install,
 	}
 	info.Latest = strings.TrimPrefix(release.Tag, "v")
-	info.Available = compareVersions(info.Latest, info.Current) > 0
+	info.Available = released && compareVersions(info.Latest, info.Current) > 0
+	info.Unreleased = !released
 	info.Notes = release.Body
 	if release.HTMLURL != "" {
 		info.URL = release.HTMLURL

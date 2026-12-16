@@ -118,10 +118,13 @@ Releases only push the tag, never a commit. The builds stamp the version, and
 whether it is a prerelease (any branch but `main`), with `-ldflags -X` through
 the Makefile's `RYOPORT_VERSION` and `RYOPORT_PRERELEASE`. The source archive
 carries them as constants, written by `scripts/stamp-source.sh`, for the Fedora
-and Void builds. An unstamped build and the Nix flake report the top entry of
-`CHANGELOG.md`, which is written by hand and embedded in `internal/version`.
-Release notes take the tag's changelog section, or list its commits when there
-is none. Every release includes the following assets.
+and Void builds. An unstamped build, which includes the Nix flake, reports the
+top entry of `CHANGELOG.md`, which is written by hand and embedded in
+`internal/version`. Because that entry lags the tags, such a build names the
+latest release but never offers it as an update. Release notes take the tag's
+changelog section, or list the commits since the previous release of the same
+kind (stable or prerelease) when there is none. Every release includes the
+following assets.
 
 | Asset | For |
 |---|---|

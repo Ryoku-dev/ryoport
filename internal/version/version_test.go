@@ -16,6 +16,7 @@ func rootChangelog(t *testing.T) []byte {
 }
 
 func TestVersionMatchesTopEntry(t *testing.T) {
+	skipStamped(t)
 	entries := Entries()
 	if len(entries) == 0 {
 		t.Fatal("changelog has no entries")
@@ -31,6 +32,7 @@ func TestVersionMatchesTopEntry(t *testing.T) {
 }
 
 func TestLatest(t *testing.T) {
+	skipStamped(t)
 	latest := Latest()
 	if latest.Version != Version {
 		t.Fatalf("Latest().Version = %q, want %q", latest.Version, Version)
@@ -41,6 +43,7 @@ func TestLatest(t *testing.T) {
 }
 
 func TestNotesAreExactlyTopSection(t *testing.T) {
+	skipStamped(t)
 	notes := Notes()
 	if notes == "" {
 		t.Fatal("Notes() is empty")

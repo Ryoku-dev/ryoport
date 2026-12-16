@@ -7,9 +7,9 @@
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
-      # Releases only tag and a flake cannot see tags, so Nix takes the top
-      # changelog entry, as an unstamped build does. Nix installs update
-      # through Nix, so the channel stays unstamped.
+      # Releases only tag and a flake cannot see tags, so the build stays
+      # unstamped: Ryoport names the top changelog entry as its version and
+      # does not offer later releases as updates. The package name uses it too.
       changelogVersions = builtins.filter (match: match != null)
         (map (builtins.match "## v([0-9]+\\.[0-9]+\\.[0-9]+).*")
           (pkgs.lib.splitString "\n" (builtins.readFile ./CHANGELOG.md)));
@@ -42,7 +42,7 @@
 
         buildPhase = ''
           runHook preBuild
-          make build RYOPORT_VERSION=${version}
+          make build
           runHook postBuild
         '';
 

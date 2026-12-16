@@ -41,6 +41,12 @@ func TestUpdateStateWords(t *testing.T) {
 			wantDetail: "Ryoport 1.1.0 is installed",
 		},
 		{
+			name:       "unstamped build",
+			info:       update.Info{Current: "1.0.0", Latest: "1.1.0", Install: update.InstallDistro, Unreleased: true},
+			wantTitle:  "Ryoport 1.1.0 is the latest release",
+			wantDetail: "no release version",
+		},
+		{
 			name:       "up to date",
 			info:       update.Info{Current: "1.0.0", Latest: "1.0.0"},
 			wantTitle:  "Ryoport is up to date",

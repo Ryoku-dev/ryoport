@@ -9,8 +9,8 @@ import (
 
 // Releases only tag, so the build stamps these with -ldflags -X (the Makefile's
 // RYOPORT_VERSION and RYOPORT_PRERELEASE). In the release source archive,
-// scripts/stamp-source.sh turns Version and Prerelease into constants for the
-// Fedora and Void builds, which run a plain go build.
+// scripts/stamp-source.sh turns Version, Prerelease and Released into
+// constants for the Fedora and Void builds, which run a plain go build.
 var (
 	stampedVersion    = ""
 	stampedPrerelease = ""
@@ -21,6 +21,10 @@ var Version = stampedOr(stampedVersion)
 
 // Prerelease says which releases this build updates to: false for a build of main.
 var Prerelease = stampedPrerelease != "false"
+
+// Released is false for an unstamped build, such as the Nix flake or a plain go
+// build. Its Version only names the newest changelog entry, not a release.
+var Released = stampedVersion != ""
 
 //go:embed CHANGELOG.md
 var changelog string
