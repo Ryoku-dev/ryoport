@@ -3,6 +3,9 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="${1:-$root/dist}"
+# shellcheck source=scripts/build-stamp.sh
+source "$root/scripts/build-stamp.sh"
+version="$RYOPORT_VERSION"
 
 if [[ "$(id -u)" -eq 0 ]]; then
   pacman -Syu --noconfirm --needed base-devel git go pkgconf sudo
@@ -11,12 +14,10 @@ if [[ "$(id -u)" -eq 0 ]]; then
   chmod 0440 /etc/sudoers.d/ryoport-builder
   chown -R builder:builder "$root"
   install -d -o builder -g builder "$out"
-  exec sudo -u builder -H bash "${BASH_SOURCE[0]}" "$out"
+  exec sudo -u builder -H env RYOPORT_VERSION="$RYOPORT_VERSION" RYOPORT_PRERELEASE="$RYOPORT_PRERELEASE" bash "${BASH_SOURCE[0]}" "$out"
 fi
 
 command -v makepkg >/dev/null || { echo "makepkg not found" >&2; exit 1; }
-version="$(sed -n 's/^const Version = "\([0-9.]*\)"$/\1/p' "$root/internal/version/version.go")"
-[[ "$version" =~ ^2\.(0|[1-9][0-9]*)\.[0-9]$ ]] || { echo "could not read a canonical version" >&2; exit 1; }
 name="ryoport-$version-1-x86_64.pkg.tar.zst"
 
 cd "$root/packaging/arch"

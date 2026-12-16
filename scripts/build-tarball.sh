@@ -3,8 +3,9 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="${1:-$root/dist}"
-version="$(sed -n 's/^const Version = "\([0-9.]*\)"$/\1/p' "$root/internal/version/version.go")"
-[[ "$version" =~ ^2\.(0|[1-9][0-9]*)\.[0-9]$ ]] || { echo "could not read a canonical version" >&2; exit 1; }
+# shellcheck source=scripts/build-stamp.sh
+source "$root/scripts/build-stamp.sh"
+version="$RYOPORT_VERSION"
 
 name="ryoport-$version-linux-x86_64"
 staging="$(mktemp -d)"

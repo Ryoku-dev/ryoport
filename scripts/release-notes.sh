@@ -9,11 +9,17 @@ tag="${1:-}"
 version="${tag#v}"
 
 printf '# Ryoport %s\n\n' "$tag"
-git show "$tag:CHANGELOG.md" | awk -v heading="## $tag" '
+notes="$(git show "$tag:CHANGELOG.md" | awk -v heading="## $tag" '
   index($0, heading) == 1 && (length($0) == length(heading) || substr($0, length(heading) + 1, 1) == " ") { active=1; next }
   active && /^## / { exit }
   active { print }
-'
+')"
+# The changelog is written by hand and may skip a release: list its commits instead.
+if [[ -z "${notes//[[:space:]]/}" ]]; then
+  previous="$(git tag --merged "$tag^" -l 'v2.*' --sort=-v:refname | grep -E '^v2\.(0|[1-9][0-9]*)\.[0-9]$' | sed -n '1p' || true)"
+  notes="$(git log --no-merges --format='- %s' "${previous:+$previous..}$tag" | grep -v '^- release:' || true)"
+fi
+printf '%s\n\n' "$(sed -e '/./,$!d' <<<"$notes")"
 cat <<EOF
 ## Install or update on Arch or CachyOS
 

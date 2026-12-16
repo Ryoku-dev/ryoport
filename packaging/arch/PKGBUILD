@@ -1,5 +1,6 @@
 pkgname=ryoport
-pkgver=2.0.3
+# scripts/build-arch-package.sh passes the release tag; the Makefile stamps it.
+pkgver=${RYOPORT_VERSION:?build with scripts/build-arch-package.sh}
 pkgrel=1
 pkgdesc="Fleet dashboard for machines, servers and consoles"
 arch=('x86_64')

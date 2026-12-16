@@ -2,12 +2,17 @@ PREFIX ?= /usr
 DESTDIR ?=
 GO ?= go
 BINARY := build/ryoport
+# Releases only tag, so the version and channel reach the binary here; unset,
+# Ryoport reports the top changelog entry and follows prereleases.
+RYOPORT_VERSION ?=
+RYOPORT_PRERELEASE ?=
+STAMP := -X github.com/ryoku-dev/ryoport/internal/version.stampedVersion=$(RYOPORT_VERSION) -X github.com/ryoku-dev/ryoport/internal/version.stampedPrerelease=$(RYOPORT_PRERELEASE)
 
 .PHONY: build test vet fmt-check changelog changelog-check install tarball
 
 build:
 	mkdir -p build
-	CGO_ENABLED=1 $(GO) build -buildmode=pie -trimpath -ldflags="-s -w" -o $(BINARY) ./cmd/ryoport
+	CGO_ENABLED=1 $(GO) build -buildmode=pie -trimpath -ldflags="-s -w $(STAMP)" -o $(BINARY) ./cmd/ryoport
 
 test:
 	$(GO) test ./...

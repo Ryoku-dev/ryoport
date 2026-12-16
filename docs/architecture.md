@@ -114,8 +114,14 @@ a prerelease from `unstable-dev`, which Ryoku's unstable channel installs, and
 the stable release from `main`. To rebuild an existing one, run Release on its
 branch with its tag. `hyperion` mirrors `unstable-dev` for older Ryoku installs.
 
-`internal/version` contains the version and an embedded copy of `CHANGELOG.md`.
-Every release includes the following assets.
+Releases only push the tag, never a commit. The builds stamp the version, and
+whether it is a prerelease (any branch but `main`), with `-ldflags -X` through
+the Makefile's `RYOPORT_VERSION` and `RYOPORT_PRERELEASE`. The source archive
+carries them as constants, written by `scripts/stamp-source.sh`, for the Fedora
+and Void builds. An unstamped build and the Nix flake report the top entry of
+`CHANGELOG.md`, which is written by hand and embedded in `internal/version`.
+Release notes take the tag's changelog section, or list its commits when there
+is none. Every release includes the following assets.
 
 | Asset | For |
 |---|---|

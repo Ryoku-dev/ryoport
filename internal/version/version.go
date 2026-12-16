@@ -7,11 +7,20 @@ import (
 	"strings"
 )
 
-const Version = "2.0.3"
+// Releases only tag, so the build stamps these with -ldflags -X (the Makefile's
+// RYOPORT_VERSION and RYOPORT_PRERELEASE). In the release source archive,
+// scripts/stamp-source.sh turns Version and Prerelease into constants for the
+// Fedora and Void builds, which run a plain go build.
+var (
+	stampedVersion    = ""
+	stampedPrerelease = ""
+)
 
-// Prerelease says which releases this build updates to. The release script sets
-// it: false for a build of main, true for one of unstable-dev.
-const Prerelease = true
+// Version falls back to the top changelog entry for an unstamped build.
+var Version = stampedOr(stampedVersion)
+
+// Prerelease says which releases this build updates to: false for a build of main.
+var Prerelease = stampedPrerelease != "false"
 
 //go:embed CHANGELOG.md
 var changelog string
@@ -38,6 +47,13 @@ func Entries() []Entry {
 		}
 	}
 	return entries
+}
+
+func stampedOr(version string) string {
+	if version != "" {
+		return version
+	}
+	return Latest().Version
 }
 
 func Latest() Entry {
