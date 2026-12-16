@@ -104,6 +104,14 @@ jobs:
             exit 0
           fi
 
+          # A re-run of an older push would tag an older commit over a newer one.
+          tip="$(git ls-remote --exit-code origin "refs/heads/$GITHUB_REF_NAME" | cut -f1)"
+          if [[ "$source_sha" != "$tip" ]]; then
+            echo "No longer the tip of $GITHUB_REF_NAME: the newer push releases."
+            echo "action=skip" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           version="$(scripts/next-version.sh)"
           {
             echo "action=release"

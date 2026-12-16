@@ -100,6 +100,23 @@ reserve_on v2.1.0 main
 [[ "$(ref refs/heads/main)" == "$second" && "$(ref 'refs/tags/v2.1.0^{commit}')" == "$second" ]] || fail "the main Reserve step moved main or tagged elsewhere"
 [[ "$(ref refs/heads/hyperion)" == "$first" ]] || fail "a stable release moved hyperion"
 
+# A re-run of an older push plans nothing once the branch has moved on, or it
+# would tag the older commit with a newer version and move hyperion back.
+plan="$(step "Plan")"
+[[ -n "$plan" ]] || fail "no Plan step in the workflow"
+mkdir -p "$app/scripts"
+cp "$root/scripts/next-version.sh" "$app/scripts/"
+plan_on() { (cd "$app" && : > "$work/plan" && PATH="$work/bin:$PATH" GITHUB_OUTPUT="$work/plan" EVENT_NAME=push GITHUB_REF_NAME="$1" bash -c "$plan") >/dev/null 2>&1 || fail "the Plan step failed on $1"; }
+command git -C "$app" commit -q --allow-empty -m "older push"
+command git -C "$app" push -q origin HEAD:refs/heads/unstable-dev
+plan_on unstable-dev
+grep -qx 'action=release' "$work/plan" || fail "the branch tip is not released"
+command git -C "$app" commit -q --allow-empty -m "newer push"
+command git -C "$app" push -q origin HEAD:refs/heads/unstable-dev
+command git -C "$app" checkout -q --detach HEAD^
+plan_on unstable-dev
+grep -qx 'action=skip' "$work/plan" || fail "a re-run plans a release of a commit that is no longer the branch tip"
+
 # The source archive: a tag from before tag-only releases is republished with
 # the bytes already published, and a new one is stamped and its tests pass.
 archive_step="$(step "Build the source archive")"
