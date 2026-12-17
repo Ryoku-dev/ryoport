@@ -9,11 +9,14 @@ import (
 	"testing"
 
 	"gioui.org/f32"
+	"gioui.org/font"
 	"gioui.org/io/input"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/text"
 	"gioui.org/unit"
+	"golang.org/x/image/math/fixed"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/design"
@@ -173,6 +176,38 @@ func TestMapScrollDelta(t *testing.T) {
 				t.Fatalf("pixels = %v, want %v", got, test.want)
 			}
 		})
+	}
+}
+
+// boxes reports whether th's shaper draws any letter of s in f as a box.
+func boxes(th *theme.Theme, f font.Font, s string) bool {
+	th.Shaper.LayoutString(text.Parameters{Font: f, PxPerEm: fixed.I(16), MaxWidth: 1 << 20}, s)
+	for g, ok := th.Shaper.NextGlyph(); ok; g, ok = th.Shaper.NextGlyph() {
+		if uint64(g.ID)&(1<<32-1) == 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// A machine or server named in Hindi drew as boxes: Gio's system font lookup ignores the
+// script, so the styles' Geologica never reached a Devanagari font. Every text style must.
+func TestTextStylesShapeHindiWithASystemFont(t *testing.T) {
+	const word = "प्यार"
+	if boxes(styleTheme(design.Lithic), font.Font{Typeface: "Noto Sans Devanagari"}, word) {
+		t.Skip("no Devanagari font installed")
+	}
+	for _, style := range []design.Style{design.Lithic, design.Material, design.Adwaita, design.Fluent} {
+		th := styleTheme(style)
+		types := map[string]theme.TextStyle{
+			"Name": th.T.Name, "Section": th.T.Section, "Title": th.T.Title, "Row": th.T.Row,
+			"Body": th.T.Body, "Label": th.T.Label, "Caption": th.T.Caption, "Mono": th.T.Mono,
+		}
+		for name, ts := range types {
+			if boxes(th, ts.Face, word) {
+				t.Errorf("%v %s draws %q as boxes", style, name, word)
+			}
+		}
 	}
 }
 
