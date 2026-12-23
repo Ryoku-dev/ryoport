@@ -234,6 +234,7 @@ func (p *Palette) resultRow(gtx layout.Context, e *env.Env, item entry, selected
 				)
 			}
 			children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.Y = 0 // or one line alone stands at the top of the row
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(kit.Text(e.Th, e.Th.T.Row, ink, item.label)),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -339,6 +340,14 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 	for _, act := range acts.New(e, "") {
 		out = append(out, entry{key: "new:" + act.ID, label: act.Label, terms: "create make vm virtual", icon: act.Icon, run: act.Run})
 	}
+	for _, kind := range []struct {
+		kind model.Kind
+		what string
+	}{{model.KindMachine, "machines"}, {model.KindContainer, "containers"}} {
+		if act, ok := acts.StopAll(e, kind.kind); ok && query != "" {
+			out = append(out, entry{key: "stop-all:" + string(kind.kind), label: act.Label + " all running " + kind.what, terms: "stop shut down everything", icon: act.Icon, run: act.Run, main: true})
+		}
+	}
 	for _, d := range env.Destinations {
 		if env.Offers(d.Page, e.Snap) {
 			out = append(out, entry{key: "page:" + string(d.Page), label: "Go to " + d.Label, detail: d.Detail, shortcut: d.Shortcut, terms: d.Detail, icon: d.Icon, run: func() { e.Nav.Go(d.Page) }})
@@ -355,6 +364,8 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 var synonyms = map[string]string{
 	"connect": "ssh shell terminal sign in", "terminal": "ssh shell console", "stop": "stop power off", "run": "command execute",
 	"open": "screen window view", "files": "sftp browse", "settings": "memory cores cpu disk resize edit", "snapshot": "backup save",
+	"rollback": "rollback restore revert undo snapshot", "serial": "tty console terminal", "start-disposable": "disposable temporary throwaway sandbox live",
+	"start": "boot power on run", "force": "kill power off", "clone": "copy duplicate", "seal": "reset pristine golden", "template": "golden image",
 }
 
 // known is what else a server is found by: the services on it.

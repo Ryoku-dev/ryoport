@@ -209,7 +209,7 @@ func (n *Nav) Select(id model.ID) {
 		delete(n.tabs, id.Kind())
 		n.shown = id
 	}
-	n.Selected, n.Cursor = id, id
+	n.Selected, n.Cursor, n.Marked = id, id, nil
 }
 
 // Clear closes what the section has open, back to its full list.

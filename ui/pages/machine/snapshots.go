@@ -1,7 +1,6 @@
 package machine
 
 import (
-	"slices"
 	"time"
 
 	"gioui.org/layout"
@@ -45,7 +44,7 @@ func (v *View) layoutSnapshots(gtx layout.Context, e *env.Env, resource model.Re
 		s.take.Small = true
 		return s.take.Layout(gtx, th)
 	}
-	kept := userSnapshots(machine.Snapshots)
+	kept := acts.Snapshots(machine)
 	if len(kept) == 0 {
 		body := "A snapshot keeps the disk as it is, so you can go back when a change goes wrong."
 		if act.Off() {
@@ -56,10 +55,6 @@ func (v *View) layoutSnapshots(gtx layout.Context, e *env.Env, resource model.Re
 
 	running := resource.State == model.StateRunning || resource.State == model.StatePaused
 	settled := running || resource.State == model.StateStopped
-	restart := ""
-	if running {
-		restart = " It is switched off for that and started again."
-	}
 	if s.acts == nil {
 		s.acts = make(map[string]*snapshotButtons)
 	}
@@ -72,10 +67,7 @@ func (v *View) layoutSnapshots(gtx layout.Context, e *env.Env, resource model.Re
 			s.acts[tag] = b
 		}
 		if b.restore.Clicked(gtx) {
-			e.Nav.Ask(env.Confirm{
-				Title: "Go back to " + tag + "?", Body: "Everything " + name + " wrote since is lost." + restart, Action: "Go back",
-				Run: func() { e.Ops.RestoreSnapshot(name, tag) },
-			})
+			acts.GoBack(e, resource, tag)
 		}
 		if b.remove.Clicked(gtx) {
 			e.Nav.Ask(env.Confirm{
@@ -121,9 +113,4 @@ func snapshotAge(s vm.Snapshot, now time.Time) string {
 		return s.Date
 	}
 	return format.Ago(at, now)
-}
-
-// userSnapshots leaves out the one the clean copy is kept in.
-func userSnapshots(snapshots []vm.Snapshot) []vm.Snapshot {
-	return slices.DeleteFunc(slices.Clone(snapshots), func(s vm.Snapshot) bool { return s.Name == "sealed" })
 }

@@ -283,6 +283,31 @@ fixed_iso="/shared/driver.iso"
 	}
 }
 
+func TestSerialCommandNeedsAPort(t *testing.T) {
+	root, bin := t.TempDir(), t.TempDir()
+	t.Setenv("PATH", bin)
+	writeFile(t, filepath.Join(bin, "socat"), "#!/bin/sh\n")
+	if err := os.Chmod(filepath.Join(bin, "socat"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manager := &Manager{Root: root}
+	writeFile(t, filepath.Join(root, "box.conf"), "disk_img=\"box/disk.qcow2\"\n")
+	box := filepath.Join(root, "box")
+	if err := os.Mkdir(box, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(box, "box.pid"), processID())
+	if _, err := manager.SerialCommand("box"); err == nil {
+		t.Fatal("opened a serial port that is not there")
+	}
+	socket := filepath.Join(box, "box-serial.socket")
+	writeFile(t, socket, "")
+	argv, err := manager.SerialCommand("box")
+	if err != nil || argv[len(argv)-1] != socket {
+		t.Fatalf("argv = %q, %v", argv, err)
+	}
+}
+
 func TestSSHCommandOrdinaryAndBurn(t *testing.T) {
 	root := t.TempDir()
 	dataHome := t.TempDir()

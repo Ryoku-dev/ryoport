@@ -30,7 +30,10 @@ type pointerTrack struct {
 	pressed time.Time
 }
 
-func (p *pointerTrack) Layout(gtx layout.Context, e *env.Env) {
+// Update runs before anything is laid out. A press takes the keyboard from a
+// field, and one in a field gives it back when that field is laid out: so what
+// was typed is kept when the reader clicks anywhere else.
+func (p *pointerTrack) Update(gtx layout.Context, e *env.Env) {
 	for {
 		got, ok := gtx.Event(pointer.Filter{Target: p, Kinds: pointer.Press})
 		if !ok {
@@ -42,8 +45,14 @@ func (p *pointerTrack) Layout(gtx layout.Context, e *env.Env) {
 				gtx.Execute(op.InvalidateCmd{})
 			}
 			p.at, p.pressed = press.Position, gtx.Now
+			if !modal(e.Nav) && !e.Nav.Palette {
+				gtx.Execute(key.FocusCmd{})
+			}
 		}
 	}
+}
+
+func (p *pointerTrack) Layout(gtx layout.Context) {
 	pass := pointer.PassOp{}.Push(gtx.Ops)
 	area := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
 	event.Op(gtx.Ops, p)

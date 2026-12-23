@@ -212,12 +212,15 @@ func listKeys(gtx layout.Context, e *env.Env, shell *shell) {
 			switch {
 			case id == "":
 				move(gtx, e.Nav, 1)
-			case press.Modifiers != 0 || e.Nav.Shows(id):
+			case press.Modifiers != 0:
 				acts.Main(e, id)
 			default:
 				e.Nav.Select(id)
 			}
 		case "A":
+			if e.Nav.Selected != "" {
+				break // the reader is in what is open, not in the list beside it
+			}
 			for _, id := range e.Nav.Rows {
 				if !e.Nav.Marked[id] {
 					e.Nav.Mark(id)

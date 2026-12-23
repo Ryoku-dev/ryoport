@@ -92,6 +92,7 @@ func (m *Manager) Get(ctx context.Context, name string) (Detail, error) {
 		Machine:   machine,
 		SSHReady:  machine.Running && machine.SSH != "" && sshReady(ctx, machine.SSH),
 		SSHUser:   user,
+		Serial:    machine.Running && pathExists(serialSocket(dir, name)),
 		Snapshots: snapshots,
 		Conf:      confPath,
 		Dir:       dir,

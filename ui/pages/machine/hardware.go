@@ -31,8 +31,8 @@ var screens = []choice{
 
 var networks = []choice{
 	{"", "Shared", "Uses this computer's connection. Others can't reach it."},
-	{"restrict", "Cut off", "Reaches nothing. Only forwarded ports lead in."},
-	{"none", "None", "Has no network card at all."},
+	{"restrict", "Forwarded ports only", "It reaches nothing itself. Only the ports you forward lead in."},
+	{"none", "No network card", "Nothing gets in or out, forwarded ports included."},
 }
 
 func hostCores(e *env.Env) int { return max(e.Snap.HostStats.Cores, runtime.NumCPU()) }
@@ -83,7 +83,7 @@ func (h *hardwareState) reset() { h.seen = [4]string{} }
 
 // sync takes over what the machine's file says, where that changed.
 func (h *hardwareState) sync(e *env.Env, machine *store.Machine) {
-	h.cores.Min, h.cores.Max, h.cores.Unit = 1, max(hostCores(e), leadingInt(machine.Cores)), "cores"
+	h.cores.Min, h.cores.Max, h.cores.Unit, h.cores.Editable = 1, max(hostCores(e), leadingInt(machine.Cores)), "cores", true
 	h.ram.Min, h.ram.Max, h.ram.Unit, h.ram.Editable = 1, max(int(e.Snap.HostStats.MemoryTotal>>30), sizeGB(machine.RAM), 1), "GB", true
 	if e.Snap.HostStats.MemoryTotal == 0 {
 		h.ram.Max = 1024

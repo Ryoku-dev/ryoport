@@ -45,6 +45,9 @@ func Progress(done, total int64) string {
 		i++
 	}
 	d := float64(done) / math.Pow(1024, float64(i))
+	if done > 0 && d < .1 {
+		return Bytes(done) + " of " + Bytes(total) // not "0 of 80 GB"
+	}
 	return number(d, i) + " of " + number(t, i) + " " + units[i]
 }
 

@@ -240,6 +240,7 @@ func (s *shell) Frame(frame gioapp.FrameEvent, ops *op.Ops, snapshot *store.Snap
 	beforeNavigation := navigationStamp(s.nav)
 	s.prepareWorkTransition(gtx, beforeNavigation)
 	paint.Fill(gtx.Ops, windowPlane(e.Th))
+	s.overlays.pointer.Update(gtx, e)
 	s.nav.Rows = nil // the list drawn in this frame says which rows there are
 	s.Layout(gtx, e)
 	s.overlays.Layout(gtx, e, s)

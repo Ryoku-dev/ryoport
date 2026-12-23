@@ -263,6 +263,9 @@ func machine(e *env.Env, r model.Resource) []env.Act {
 			command := SSHCommand(m)
 			add(env.Act{ID: "copy-ssh", Label: "Copy the SSH command", Icon: icons.ContentCopy, Group: groupUse, Run: func() { e.Nav.Copy(command, command) }})
 		}
+		if m != nil && m.Serial {
+			add(env.Act{ID: "serial", Label: "Serial console", Icon: icons.SettingsEthernet, Group: groupUse, Run: func() { e.Ops.OpenSerial(name) }})
+		}
 		add(env.Act{ID: "restart", Label: "Restart", Icon: icons.RestartAlt, Key: "R", Place: env.AsButton, Group: groupPower, Ask: "Restart " + name + "?", Run: func() { e.Ops.Restart(name) }})
 		if r.State == model.StatePaused {
 			add(env.Act{ID: "pause", Label: "Resume", Icon: icons.PlayArrow, Key: "P", Place: env.AsButton, Group: groupPower, Run: func() { e.Ops.Power(name, qmp.PowerResume) }})
@@ -292,6 +295,11 @@ func machine(e *env.Env, r model.Resource) []env.Act {
 			Run: func(tag string) { e.Ops.CreateSnapshot(name, tag) },
 		})
 	}})
+	if m != nil {
+		if kept := Snapshots(m); len(kept) > 0 {
+			add(env.Act{ID: "rollback", Label: "Go back to the last snapshot…", Icon: icons.Restore, Group: groupChange, Why: settled, Run: func() { GoBack(e, r, kept[0].Name) }})
+		}
+	}
 	add(env.Act{ID: "clone", Label: "Clone…", Icon: icons.FilterNone, Key: "C", Group: groupChange, Why: cmp.Or(settled, installed), Run: func() {
 		body := "The copy gets its own disk. Its forwarded ports are left out, so both can run at once."
 		if on {
@@ -337,6 +345,39 @@ func machine(e *env.Env, r model.Resource) []env.Act {
 		e.Nav.Ask(env.Confirm{Title: "Delete " + name + "?", Body: deleteWords(m), Action: "Delete " + name, TypeToConfirm: name, Run: func() { e.Ops.Delete(name, false) }})
 	}})
 	return acts
+}
+
+// GoBack asks before a machine's disk becomes what it was in a snapshot.
+func GoBack(e *env.Env, r model.Resource, tag string) {
+	body := "Everything " + r.Name + " wrote since is lost."
+	if r.State == model.StateRunning || r.State == model.StatePaused {
+		body += " It is switched off for that and started again."
+	}
+	e.Nav.Ask(env.Confirm{Title: "Go back to " + tag + "?", Body: body, Action: "Go back", Run: func() { e.Ops.RestoreSnapshot(r.Name, tag) }})
+}
+
+// Snapshots are the ones the reader took, newest first: the one the clean copy
+// is kept in is not theirs.
+func Snapshots(m *store.Machine) []vm.Snapshot {
+	return slices.DeleteFunc(slices.Clone(m.Snapshots), func(s vm.Snapshot) bool { return s.Name == "sealed" })
+}
+
+// StopAll shuts down everything of a kind that runs, after asking. It is off
+// while less than two of them do.
+func StopAll(e *env.Env, kind model.Kind) (env.Act, bool) {
+	var ids []model.ID
+	for _, r := range e.Snap.Resources {
+		if r.Kind == kind && r.State.Tone() == model.ToneAlive {
+			ids = append(ids, r.ID)
+		}
+	}
+	if len(ids) < 2 {
+		return env.Act{}, false
+	}
+	stop, ok := Find(all(e, ids), "stop")
+	asks := stop
+	asks.Run = func() { ask(e, stop) }
+	return asks, ok
 }
 
 func placeIf(button bool) env.Place {

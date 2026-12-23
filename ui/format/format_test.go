@@ -23,6 +23,9 @@ func TestProgressNamesTheUnitOnce(t *testing.T) {
 	if got := Progress(1503238553, 2469606195); got != "1.4 of 2.3 GB" {
 		t.Errorf("Progress = %q", got)
 	}
+	if got := Progress(40<<20, 80<<30); got != "40 MB of 80 GB" {
+		t.Fatalf("Progress = %q", got)
+	}
 	if got := Progress(512, 0); got != "512 B" {
 		t.Errorf("Progress without total = %q", got)
 	}

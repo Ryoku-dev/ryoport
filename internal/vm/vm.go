@@ -66,8 +66,10 @@ type Snapshot struct {
 // Detail matches the object printed by ryovm get.
 type Detail struct {
 	Machine
-	SSHReady  bool       `json:"sshReady"`
-	SSHUser   string     `json:"sshUser"`
+	SSHReady bool   `json:"sshReady"`
+	SSHUser  string `json:"sshUser"`
+	// Serial is set while its serial port can be opened from here.
+	Serial    bool       `json:"-"`
 	Snapshots []Snapshot `json:"snapshots"`
 	Conf      string     `json:"conf"`
 	Dir       string     `json:"dir"`

@@ -3,6 +3,7 @@ package machine
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,6 +29,10 @@ type sharingState struct {
 	open, change, off      kit.Plaque
 	ports, folder, devices common.Group
 }
+
+// needed are the names of devices this computer is itself used through. lsusb
+// tells no more about a device than its name.
+var needed = regexp.MustCompile(`(?i)keyboard|mouse|trackpad|touchpad|receiver|hid|ethernet|network|wireless|wi-?fi|wlan|lan\b|bluetooth`)
 
 type usbSwitch struct {
 	kit.Toggle
@@ -243,9 +248,18 @@ func (v *View) layoutUSB(gtx layout.Context, e *env.Env, resource model.Resource
 		rows[i] = common.Row{Title: device.Name, Detail: detail, Control: func(gtx layout.Context) layout.Dimensions {
 			before := control.Value
 			dims := control.Layout(gtx, th)
-			if control.Value != before {
-				e.Ops.SetUSB(resource.Name, device.ID, control.Value)
+			if control.Value == before {
+				return dims
 			}
+			if control.Value && needed.MatchString(device.Name) {
+				control.Value = before
+				e.Nav.Ask(env.Confirm{
+					Title: "Hand over " + device.Name + "?", Body: "This computer cannot use it while " + resource.Name + " runs. If it is your only keyboard, mouse or way online, you are without it until then.", Action: "Hand it over", Safe: true,
+					Run: func() { e.Ops.SetUSB(resource.Name, device.ID, true) },
+				})
+				return dims
+			}
+			e.Ops.SetUSB(resource.Name, device.ID, control.Value)
 			return dims
 		}}
 	}

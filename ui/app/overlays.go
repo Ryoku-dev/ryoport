@@ -51,7 +51,7 @@ func (o *overlays) Layout(gtx layout.Context, e *env.Env, shell *shell) {
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	o.late.Layout(gtx, e, o.pointer)
-	o.pointer.Layout(gtx, e)
+	o.pointer.Layout(gtx)
 }
 
 func (o *overlays) layoutConfirm(gtx layout.Context, e *env.Env) {

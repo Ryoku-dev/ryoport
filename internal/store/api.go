@@ -267,6 +267,7 @@ type Ops interface {
 	Restart(name string)
 	OpenViewer(name string)
 	OpenSSH(name string)
+	OpenSerial(name string)
 	Power(name string, action qmp.PowerAction)
 	Balloon(name string, mb int)
 	PinCPU(name string, on bool)

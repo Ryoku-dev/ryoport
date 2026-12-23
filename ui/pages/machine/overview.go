@@ -58,7 +58,7 @@ func proofFor(machine *store.Machine, resource model.Resource, events []model.Ev
 		if facts != "" {
 			opening += " " + facts + "."
 		}
-		if count := len(userSnapshots(machine.Snapshots)); count > 0 {
+		if count := len(acts.Snapshots(machine)); count > 0 {
 			opening += fmt.Sprintf(" %d %s.", count, plural(count, "snapshot", "snapshots"))
 		}
 		return []common.Span{{Text: opening}}
@@ -278,7 +278,7 @@ func (v *View) layoutNewest(gtx layout.Context, e *env.Env, resource model.Resou
 	if v.showAll.Clicked(gtx) {
 		e.Nav.SetTab(model.KindMachine, tabSnapshots)
 	}
-	kept := userSnapshots(machine.Snapshots)
+	kept := acts.Snapshots(machine)
 	title, detail := "None yet", "Take one before a risky change, and go back to it if it goes wrong."
 	if len(kept) > 0 {
 		title, detail = kept[0].Name, "The newest, taken "+snapshotAge(kept[0], e.Now)
@@ -288,22 +288,20 @@ func (v *View) layoutNewest(gtx layout.Context, e *env.Env, resource model.Resou
 	}
 	act, _ := acts.Find(acts.For(e, resource.ID), "snapshot")
 	return v.newestRows.Layout(gtx, th, common.Row{Title: title, Detail: detail, Wide: true, Control: func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if len(kept) == 0 {
-					return layout.Dimensions{}
-				}
+		buttons := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if act.Off() {
+				gtx = gtx.Disabled()
+			}
+			v.takeNow.Small, v.takeNow.Kind, v.takeNow.Icon, v.takeNow.Label = true, kit.PlaqueTonal, icons.Backup, "Take one"
+			return v.takeNow.Layout(gtx, th)
+		})}
+		if len(kept) > 0 {
+			buttons = append(buttons, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				v.showAll.Small, v.showAll.Kind, v.showAll.Label = true, kit.PlaqueQuiet, "Show all"
 				return v.showAll.Layout(gtx, th)
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if act.Off() {
-					gtx = gtx.Disabled()
-				}
-				v.takeNow.Small, v.takeNow.Kind, v.takeNow.Icon, v.takeNow.Label = true, kit.PlaqueTonal, icons.Backup, "Take one"
-				return v.takeNow.Layout(gtx, th)
-			}),
-		)
+			}))
+		}
+		return layout.Flex{Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx, buttons...)
 	}})
 }
 

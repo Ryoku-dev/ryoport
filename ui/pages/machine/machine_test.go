@@ -9,6 +9,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/qmp"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/internal/vm"
+	"github.com/ryoku-dev/ryoport/ui/pages/acts"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -130,7 +131,7 @@ func TestNetworkChoicesKeepABridge(t *testing.T) {
 
 func TestUserSnapshotsHideReservedSeal(t *testing.T) {
 	snapshots := []vm.Snapshot{{Name: "clean"}, {Name: "sealed"}, {Name: "work"}}
-	got := userSnapshots(snapshots)
+	got := acts.Snapshots(&store.Machine{Detail: vm.Detail{Snapshots: snapshots}})
 	if len(got) != 2 || got[0].Name != "clean" || got[1].Name != "work" {
 		t.Fatalf("user snapshots = %#v", got)
 	}

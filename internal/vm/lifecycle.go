@@ -550,6 +550,34 @@ func (m *Manager) SSHCommand(name string) ([]string, error) {
 	return argv, nil
 }
 
+// serialSocket is where quickemu puts the serial port of a machine.
+func serialSocket(dir, name string) string { return filepath.Join(dir, name+"-serial.socket") }
+
+// SerialCommand returns the argv that opens a machine's serial port in a
+// terminal. The port says nothing until it is typed at, so it says that first.
+func (m *Manager) SerialCommand(name string) ([]string, error) {
+	conf, _, err := m.readConf(name)
+	if err != nil {
+		return nil, err
+	}
+	_, dir, pid, _, err := m.runtimePathsFor(name, conf)
+	if err != nil {
+		return nil, err
+	}
+	if !running(pid) {
+		return nil, fmt.Errorf("%s is not running", name)
+	}
+	socket := serialSocket(dir, name)
+	if !pathExists(socket) {
+		return nil, fmt.Errorf("%s has no serial port", name)
+	}
+	if _, err := exec.LookPath("socat"); err != nil {
+		return nil, errors.New("socat is not installed")
+	}
+	const open = `echo "Press Enter to wake the console, and Ctrl+] to leave it."; exec socat -,rawer,escape=0x1d "UNIX-CONNECT:$1"`
+	return []string{"sh", "-c", open, "_", socket}, nil
+}
+
 // Folder returns the machine directory, or the root when name is empty.
 func (m *Manager) Folder(name string) string {
 	if name == "" {

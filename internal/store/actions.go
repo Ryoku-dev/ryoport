@@ -304,6 +304,17 @@ func (s *Store) OpenSSH(name string) {
 	}, nil)
 }
 
+func (s *Store) OpenSerial(name string) {
+	id := model.NewID(model.KindMachine, name)
+	s.runAction(id, "Opened the serial console of "+name, "open the serial console of "+name, func(context.Context) error {
+		argv, err := s.o.VM.SerialCommand(name)
+		if err != nil {
+			return err
+		}
+		return launch.Terminal(argv, "dev.ryoku.ryoport_console", name)
+	}, nil)
+}
+
 func (s *Store) Power(name string, action qmp.PowerAction) {
 	id := model.NewID(model.KindMachine, name)
 	s.runAction(id, "Sent "+string(action)+" to "+name, "send "+string(action)+" to "+name, func(ctx context.Context) error { return s.o.VM.Power(ctx, name, action) }, nil)

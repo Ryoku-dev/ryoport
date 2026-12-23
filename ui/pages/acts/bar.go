@@ -13,12 +13,17 @@ import (
 
 // Bar is a row of acts as buttons, with the menu that holds them all.
 type Bar struct {
-	buttons map[string]*kit.Plaque
+	buttons map[string]*barButton
 	more    kit.IconPlaque
 }
 
+type barButton struct {
+	kit.Plaque
+	tip kit.Tooltip
+}
+
 // Layout draws the acts that have a place on the page, as many as fit in one
-// row, and a button for the rest. A greyed one keeps its reason in the menu.
+// row, and a button for the rest. A greyed one says why under the pointer.
 func (b *Bar) Layout(gtx layout.Context, e *env.Env, acts []env.Act) layout.Dimensions {
 	gap := gtx.Dp(e.Th.Sp.S2)
 	gtx.Constraints.Min = image.Point{}
@@ -72,18 +77,15 @@ func (b *Bar) All(e *env.Env, acts []env.Act) []layout.Widget {
 
 func (b *Bar) button(e *env.Env, act env.Act) layout.Widget {
 	if b.buttons == nil {
-		b.buttons = make(map[string]*kit.Plaque)
+		b.buttons = make(map[string]*barButton)
 	}
 	plaque := b.buttons[act.ID]
 	if plaque == nil {
-		plaque = new(kit.Plaque)
+		plaque = new(barButton)
 		b.buttons[act.ID] = plaque
 	}
 	return func(gtx layout.Context) layout.Dimensions {
-		if act.Off() {
-			gtx = gtx.Disabled()
-		}
-		if plaque.Clicked(gtx) {
+		if plaque.Clicked(gtx) && !act.Off() {
 			act.Run()
 		}
 		plaque.Small, plaque.Icon, plaque.Label = true, act.Icon, act.Label
@@ -94,6 +96,11 @@ func (b *Bar) button(e *env.Env, act env.Act) layout.Widget {
 			plaque.Kind = kit.PlaqueDangerLine
 		default:
 			plaque.Kind = kit.PlaqueTonal
+		}
+		if act.Off() {
+			return plaque.tip.Layout(gtx, e.Th, act.Label+": "+act.Why, func(gtx layout.Context) layout.Dimensions {
+				return plaque.Layout(gtx.Disabled(), e.Th)
+			})
 		}
 		return plaque.Layout(gtx, e.Th)
 	}
