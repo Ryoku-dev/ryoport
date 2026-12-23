@@ -152,7 +152,9 @@ func (v *View) show(what string) {
 
 // page is the header, the tabs and the chosen tab.
 func (v *View) page(gtx layout.Context, e *env.Env, id model.ID, header common.HeaderContent, tabs []string, body func(layout.Context, string) layout.Dimensions) layout.Dimensions {
-	header.Acts = func(gtx layout.Context) layout.Dimensions { return v.bar.Layout(gtx, e, acts.For(e, id)) }
+	header.Acts = func(gtx layout.Context) layout.Dimensions {
+		return v.bar.Layout(gtx, e, acts.Late(acts.For(e, id), "browser-"))
+	}
 	selected := max(0, slices.Index(tabs, e.Nav.Tab(id.Kind())))
 	if tabs[selected] != tabLogs {
 		v.logs.leave()
@@ -174,7 +176,9 @@ func (v *View) page(gtx layout.Context, e *env.Env, id model.ID, header common.H
 // staged is a container's overview on a stage.
 func (v *View) staged(gtx layout.Context, e *env.Env, id model.ID, header common.HeaderContent, scene common.Scene) layout.Dimensions {
 	v.logs.leave()
-	header.Acts = func(gtx layout.Context) layout.Dimensions { return v.bar.Layout(gtx, e, acts.For(e, id)) }
+	header.Acts = func(gtx layout.Context) layout.Dimensions {
+		return v.bar.Layout(gtx, e, acts.Late(acts.For(e, id), "browser-"))
+	}
 	dims := v.overview.stage.Layout(gtx, e, func(gtx layout.Context) layout.Dimensions {
 		v.rise(e, containerTabs, 0)
 		return v.header.Layout(gtx, e, header)

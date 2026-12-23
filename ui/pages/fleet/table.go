@@ -234,19 +234,24 @@ func (t *Table) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Di
 	t.fill(e, groups)
 
 	if !t.Embedded && e.Nav.TakeReveal() {
-		t.reveal(e.Nav.Cursor)
+		if i := slices.IndexFunc(t.entries, func(line entry) bool { return line.group == nil && line.r.ID == e.Nav.Cursor }); i >= 0 {
+			t.reveal(i)
+		}
 	}
 	selected := -1
 	for i, line := range t.entries {
-		if line.group == nil && e.Nav.Shows(line.r.ID) {
+		id := line.r.ID
+		if line.group == nil && e.Nav.Shows(id) {
 			selected = i
+		} else if line.group != nil {
+			id = model.NewID(model.KindProject, line.group.Project)
 		}
-	}
-	if t.Narrow && selected >= 0 && t.shown != t.entries[selected].r.ID {
-		if t.shown = t.entries[selected].r.ID; t.list.Position.Count == 0 {
-			t.list.ScrollTo(max(0, selected-4))
-		} else {
-			t.reveal(t.shown)
+		if t.Narrow && t.shown != id && e.Nav.Shows(id) {
+			if t.shown = id; t.list.Position.Count == 0 {
+				t.list.ScrollTo(max(0, i-4))
+			} else {
+				t.reveal(i)
+			}
 		}
 	}
 	t.list.Grouped, t.list.Dense = true, true
@@ -300,11 +305,7 @@ func (t *Table) groupTitle(gtx layout.Context, e *env.Env, i int, g Group) layou
 	})
 }
 
-func (t *Table) reveal(id model.ID) {
-	index := slices.IndexFunc(t.entries, func(line entry) bool { return line.group == nil && line.r.ID == id })
-	if index < 0 {
-		return
-	}
+func (t *Table) reveal(index int) {
 	at := t.list.Position
 	switch {
 	case at.Count == 0 || index <= at.First:

@@ -539,7 +539,12 @@ func (s *Store) OpenFiles(alias string) {
 
 func (s *Store) RunCommand(alias, command string) {
 	id := model.NewID(model.KindServer, alias)
-	s.runAction(id, "Opened command on "+alias, "run command on "+alias, func(context.Context) error { return s.o.Remote.RunInTerminal(alias, command) }, nil)
+	s.runAction(id, "Opened command on "+alias, "run command on "+alias, func(context.Context) error { return s.o.Remote.RunInTerminal(alias, command) }, func(bool) {
+		// it may have mended or broken something: look soon, and once more
+		for _, wait := range []time.Duration{3 * time.Second, 9 * time.Second} {
+			time.AfterFunc(wait, func() { s.refreshProbe(alias) })
+		}
+	})
 }
 
 // runsKept is how many commands sent to several servers stay readable.
@@ -622,7 +627,7 @@ func (s *Store) RemoveServer(alias string) {
 
 func (s *Store) SetPassword(alias, password string) {
 	id := model.NewID(model.KindServer, alias)
-	s.runAction(id, "Saved password for "+alias, "save password for "+alias, func(context.Context) error { return s.o.Remote.SetPassword(alias, password) }, func(bool) { go s.refreshAllProbes() })
+	s.runAction(id, "Saved password for "+alias, "save password for "+alias, func(context.Context) error { return s.o.Remote.SetPassword(alias, password) }, func(bool) { go s.refreshProbe(alias) })
 }
 
 func (s *Store) ClearPassword(alias string) {
@@ -632,7 +637,7 @@ func (s *Store) ClearPassword(alias string) {
 
 func (s *Store) DeployKey(alias, publicKey string) {
 	id := model.NewID(model.KindServer, alias)
-	s.runAction(id, "Deployed key to "+alias, "deploy key to "+alias, func(context.Context) error { return s.o.Remote.CopyID(alias, publicKey) }, func(bool) { go s.refreshAllProbes() })
+	s.runAction(id, "Deployed key to "+alias, "deploy key to "+alias, func(context.Context) error { return s.o.Remote.CopyID(alias, publicKey) }, func(bool) { go s.refreshProbe(alias) })
 }
 
 func (s *Store) Keygen(name, kind string) {

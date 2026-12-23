@@ -2,11 +2,13 @@ package server
 
 import (
 	"strings"
+	"time"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
+	"github.com/ryoku-dev/ryoport/internal/remote"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
@@ -19,6 +21,9 @@ type authView struct {
 	useKey   kit.Plaque
 	// asked is the server the field was last shown for.
 	asked string
+	// tried is what was known of the server when a password was sent to it, at sent.
+	tried *remote.Probe
+	sent  time.Time
 }
 
 func (a *authView) Layout(gtx layout.Context, e *env.Env, server *store.Server) layout.Dimensions {
@@ -41,12 +46,14 @@ func (a *authView) Layout(gtx layout.Context, e *env.Env, server *store.Server) 
 	if host == "" {
 		host = server.Alias
 	}
+	// until it has been asked again, or for as long as that may take
+	a.signIn.Busy = server.Probe == a.tried && e.Now.Sub(a.sent) < 15*time.Second && a.password.Text() == ""
 	label := "Password for " + user + "@" + host
 	if entered := consumeDraftSubmit(gtx, &a.password); a.signIn.Clicked(gtx) || entered {
 		password := a.password.Text()
 		if strings.TrimSpace(password) != "" {
 			e.Ops.SetPassword(server.Alias, password)
-			e.Ops.Refresh()
+			a.tried, a.sent = server.Probe, e.Now
 			a.password.SetText("")
 		}
 	}
@@ -71,10 +78,13 @@ func (a *authView) layoutForm(gtx layout.Context, e *env.Env, label string) layo
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					signGTX := gtx
-					if strings.TrimSpace(a.password.Text()) == "" {
+					if strings.TrimSpace(a.password.Text()) == "" && !a.signIn.Busy {
 						signGTX = gtx.Disabled()
 					}
 					a.signIn.Kind, a.signIn.Icon, a.signIn.Label = kit.PlaqueGold, icons.Key, "Sign in"
+					if a.signIn.Busy {
+						a.signIn.Label = "Signing in"
+					}
 					return a.signIn.Layout(signGTX, e.Th)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {

@@ -239,9 +239,16 @@ func (h *Home) layoutDeck(gtx layout.Context, e *env.Env, d deck) {
 	h.share.brief = false
 	if n := len(d.needs); n > 0 {
 		tall := gtx.Dp(58) + n*gtx.Dp(needRow)
-		// this computer's names can take two lines, and give way to what needs you
-		h.share.brief = tall > right.Dy()-gtx.Dp(232)
-		tall = min(tall, right.Dy()-gtx.Dp(map[bool]unit.Dp{true: 170, false: 232}[h.share.brief]))
+		// this computer's names give way to what needs you, and few of them stand
+		// on one line
+		least := gtx.Dp(232)
+		if len(h.share.parts) <= 3 {
+			least = gtx.Dp(208)
+		}
+		if h.share.brief = tall > right.Dy()-least; h.share.brief {
+			least = gtx.Dp(170)
+		}
+		tall = min(tall, right.Dy()-least)
 		computer.Min.Y += tall + gap
 		h.plate(gtx, e, 1, image.Rect(right.Min.X, right.Min.Y, right.Max.X, right.Min.Y+tall), appkit.Bites{}, func(gtx layout.Context) layout.Dimensions {
 			return h.layoutNeeds(gtx, e, d.needs)

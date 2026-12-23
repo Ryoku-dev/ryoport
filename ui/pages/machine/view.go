@@ -83,8 +83,10 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			Name:    resource.Name,
 			Outline: outline,
 			Proof:   proof,
-			Acts:    func(gtx layout.Context) layout.Dimensions { return v.bar.Layout(gtx, e, acts.For(e, id)) },
-			Below:   below,
+			Acts: func(gtx layout.Context) layout.Dimensions {
+				return v.bar.Layout(gtx, e, acts.Late(acts.For(e, id), "restart"))
+			},
+			Below: below,
 		})
 	}
 

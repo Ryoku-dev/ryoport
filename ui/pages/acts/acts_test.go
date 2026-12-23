@@ -58,3 +58,19 @@ func TestGoingBackMeansTheNewestSnapshotOfTheReader(t *testing.T) {
 		t.Fatal("the clean copy counts as a snapshot")
 	}
 }
+
+func TestLateMovesOneActBehindTheRest(t *testing.T) {
+	list := []env.Act{{ID: "terminal"}, {ID: "browser-8080"}, {ID: "browser-8443"}, {ID: "stop"}}
+	order := func(list []env.Act) (ids string) {
+		for _, act := range list {
+			ids += act.ID + " "
+		}
+		return ids
+	}
+	if got := order(Late(list, "browser-")); got != "terminal browser-8443 stop browser-8080 " {
+		t.Fatal(got)
+	}
+	if got := order(list); got != "terminal browser-8080 browser-8443 stop " {
+		t.Fatal("changed the list it was given:", got)
+	}
+}

@@ -37,7 +37,7 @@ type row struct {
 
 type actButton struct {
 	kit.IconPlaque
-	tip kit.Tooltip
+	tip appkit.Tip
 }
 
 func (r *row) layout(gtx layout.Context, e *env.Env, t *Table, look shape, line entry) layout.Dimensions {
@@ -279,7 +279,7 @@ func (b *actButton) layout(gtx layout.Context, e *env.Env, act env.Act) layout.D
 	if act.ID == "password" {
 		b.Kind = kit.PlaqueTonal
 	}
-	return b.tip.Layout(gtx, e.Th, tip, func(gtx layout.Context) layout.Dimensions {
+	return b.tip.Layout(gtx, e.Th, e.Frame, tip, func(gtx layout.Context) layout.Dimensions {
 		if act.Off() {
 			gtx = gtx.Disabled()
 		}

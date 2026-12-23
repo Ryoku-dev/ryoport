@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.1.0
+
+- Stop always has its place at the head of a machine's or container's page.
+- A server's password shows that it is signing in, and that server is looked at first.
+- Restarting a failed service from Ryoport shows the result within seconds.
+- The list beside a page also brings an open stack into sight.
+- The name of a button that went away no longer stays on the page.
+- This computer's tile on Home keeps the names of what holds its memory.
+
 ## v2.0.9
 
 - **Containers use the room they have.** While every stack still fits, each container stands taller and shows its load as hills, with its memory beside it. One that failed says why and when.

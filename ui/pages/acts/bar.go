@@ -2,6 +2,8 @@ package acts
 
 import (
 	"image"
+	"slices"
+	"strings"
 
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -9,6 +11,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 )
 
 // Bar is a row of acts as buttons, with the menu that holds them all.
@@ -23,7 +26,7 @@ type Bar struct {
 type barButton struct {
 	kit.Plaque
 	small kit.IconPlaque
-	tip   kit.Tooltip
+	tip   appkit.Tip
 }
 
 // Layout draws the acts that have a place on the page in one row, and a button
@@ -83,6 +86,17 @@ func (b *Bar) Layout(gtx layout.Context, e *env.Env, acts []env.Act) layout.Dime
 	return layout.Dimensions{Size: image.Pt(x+moreDims.Size.X, moreDims.Size.Y)}
 }
 
+// Late puts the first act whose ID starts with id last, so in a narrow header
+// it gives up its place before Stop does.
+func Late(list []env.Act, id string) []env.Act {
+	at := slices.IndexFunc(list, func(act env.Act) bool { return strings.HasPrefix(act.ID, id) })
+	if at < 0 {
+		return list
+	}
+	late := list[at]
+	return append(slices.Delete(slices.Clone(list), at, at+1), late)
+}
+
 // All draws every act as a button, for the bar over several chosen rows.
 func (b *Bar) All(e *env.Env, acts []env.Act) []layout.Widget {
 	widgets := make([]layout.Widget, len(acts))
@@ -116,7 +130,7 @@ func (b *Bar) icon(e *env.Env, act env.Act) layout.Widget {
 			act.Run()
 		}
 		plaque.small.Small, plaque.small.Kind, plaque.small.Icon, plaque.small.Description = true, kit.PlaqueTonal, act.Icon, act.Label
-		return plaque.tip.Layout(gtx, e.Th, says, func(gtx layout.Context) layout.Dimensions {
+		return plaque.tip.Layout(gtx, e.Th, e.Frame, says, func(gtx layout.Context) layout.Dimensions {
 			if act.Off() {
 				gtx = gtx.Disabled()
 			}
@@ -141,7 +155,7 @@ func (b *Bar) button(e *env.Env, act env.Act) layout.Widget {
 			plaque.Kind = kit.PlaqueTonal
 		}
 		if act.Off() {
-			return plaque.tip.Layout(gtx, e.Th, act.Label+": "+act.Why, func(gtx layout.Context) layout.Dimensions {
+			return plaque.tip.Layout(gtx, e.Th, e.Frame, act.Label+": "+act.Why, func(gtx layout.Context) layout.Dimensions {
 				return plaque.Layout(gtx.Disabled(), e.Th)
 			})
 		}
