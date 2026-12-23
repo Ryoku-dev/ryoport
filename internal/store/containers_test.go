@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -294,5 +296,69 @@ func TestContainerStatsFeedTheCharts(t *testing.T) {
 	}
 	if value, _, _ := cpu.Last(); value < 0.0999 || value > 0.1001 {
 		t.Fatalf("cpu share of the host = %v, want 0.1", value)
+	}
+}
+
+func TestProjectRunsInDependencyOrder(t *testing.T) {
+	engine := dockertest.Start(t, false)
+	engine.SetContainers(
+		dockertest.Container{ID: "1", Name: "web", State: "running", Project: "shop", DependsOn: "api:service_started:true"},
+		dockertest.Container{ID: "2", Name: "api", State: "running", Project: "shop", DependsOn: "db:service_healthy:true"},
+		dockertest.Container{ID: "3", Name: "db", State: "running", Project: "shop"},
+		dockertest.Container{ID: "4", Name: "other", State: "running"},
+	)
+	s := containerStore(t, engine)
+	s.refreshContainers()
+	order := func(verb string) (names []string) {
+		for _, request := range engine.Requests() {
+			if name, ok := strings.CutSuffix(request.Path, "/"+verb); ok && request.Method == http.MethodPost {
+				names = append(names, strings.TrimPrefix(name, "/containers/"))
+			}
+		}
+		return names
+	}
+	s.Project("shop", ProjectStop)
+	if api, _ := s.Snapshot().Resource("container:api"); api.State != model.StateStopping {
+		t.Fatalf("api is %s while the project stops", api.State)
+	}
+	waitFor(t, "the project to stop", func() bool { return len(s.Snapshot().Events) > 0 })
+	if got := order("stop"); !slices.Equal(got, []string{"web", "api", "db"}) {
+		t.Fatalf("stop order = %v", got)
+	}
+	if text := s.Snapshot().Events[0].Text; text != "Stopped shop" {
+		t.Fatalf("event = %q", text)
+	}
+	s.Project("shop", ProjectRestart)
+	waitFor(t, "the project to restart", func() bool { return len(s.Snapshot().Events) > 1 })
+	if got := order("restart"); !slices.Equal(got, []string{"db", "api", "web"}) {
+		t.Fatalf("restart order = %v", got)
+	}
+}
+
+func TestWatchedLogGrows(t *testing.T) {
+	engine := dockertest.Start(t, false)
+	engine.SetContainers(dockertest.Container{ID: "1", Name: "web", State: "running", TTY: true})
+	s := containerStore(t, engine)
+	s.refreshContainers()
+	engine.SetLogs("web", []byte("2026-11-30T10:00:00Z one\n"))
+	s.RefreshContainerLogs("web", 1)
+	waitFor(t, "the first line", func() bool { return len(s.Snapshot().Containers["web"].Logs) == 1 })
+	engine.SetLogs("web", []byte("2026-11-30T10:00:00Z one\n2026-11-30T10:00:01Z two\n"))
+	s.RefreshContainerLogs("web", 1)
+	waitFor(t, "the second line", func() bool { return len(s.Snapshot().Containers["web"].Logs) == 2 })
+	if text := s.Snapshot().Containers["web"].Logs[0].Text; text != "one" {
+		t.Fatalf("first line = %q", text)
+	}
+}
+
+func TestStoppedContainerIsNotAFailure(t *testing.T) {
+	for _, test := range []struct {
+		code int
+		oom  bool
+		want model.State
+	}{{0, false, model.StateStopped}, {137, false, model.StateStopped}, {143, false, model.StateStopped}, {137, true, model.StateError}, {1, false, model.StateError}} {
+		if got := containerState(docker.Container{State: "exited", ExitCode: test.code, OOMKilled: test.oom}); got != test.want {
+			t.Errorf("exit %d, out of memory %v: %q, want %q", test.code, test.oom, got, test.want)
+		}
 	}
 }

@@ -59,6 +59,9 @@ type Catalog struct {
 	counts                              []int
 	narrow, choosing, focus, focusSetup bool
 	lastFrame                           uint64
+	// picked says the reader chose the selected entry. Until then the first
+	// one is selected, also when install media arrive after the cloud images.
+	picked bool
 }
 
 func New() *Catalog {
@@ -273,7 +276,7 @@ func (c *Catalog) catalogStatus(gtx layout.Context, e *env.Env) layout.Dimension
 }
 
 func (c *Catalog) filterSource(snap *store.Snapshot, source catalogSource) {
-	c.source, c.snapshot = source, nil
+	c.source, c.snapshot, c.picked = source, nil, c.selected.slug != ""
 	c.choosing, c.focusSetup, c.focus = false, false, true
 	c.table.list.ScrollTo(0)
 	c.updateResults(snap)
@@ -292,6 +295,9 @@ func (c *Catalog) updateResults(snap *store.Snapshot) {
 	if changed {
 		c.table.list.ScrollTo(0)
 		c.setup.follow = false
+		c.picked = false
+	}
+	if !c.picked {
 		c.selected = catalogID{}
 	}
 	c.cursor = slices.IndexFunc(c.hits, func(entry catalogEntry) bool { return entry.id == c.selected })
@@ -316,7 +322,7 @@ func (c *Catalog) choose(gtx layout.Context, index int, setup bool) {
 	if c.selected != c.hits[index].id {
 		c.setup.follow = false
 	}
-	c.cursor, c.selected = index, c.hits[index].id
+	c.cursor, c.selected, c.picked = index, c.hits[index].id, true
 	c.choosing, c.focusSetup = setup, setup
 	gtx.Execute(op.InvalidateCmd{})
 }

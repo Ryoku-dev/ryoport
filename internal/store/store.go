@@ -73,7 +73,7 @@ type Store struct {
 	update         update.Info
 	loaded         map[Source]bool
 	errors         map[Source]string
-	starting       map[string]bool
+	machinePending map[string]model.State
 	undo           map[string]undoEntry
 	locks          map[model.ID]*sync.Mutex
 	log            *events.Log
@@ -90,6 +90,8 @@ type Store struct {
 	containerPrev     map[string]docker.Stats
 	containerPending  map[string]model.State
 	containerDebounce *time.Timer
+	storage           ContainerStorage
+	runs              []Run
 }
 
 func New(o Options) *Store {
@@ -108,7 +110,7 @@ func New(o Options) *Store {
 		jobs:           make(map[string]*runningJob),
 		loaded:         make(map[Source]bool),
 		errors:         make(map[Source]string),
-		starting:       make(map[string]bool),
+		machinePending: make(map[string]model.State),
 		undo:           make(map[string]undoEntry),
 		locks:          make(map[model.ID]*sync.Mutex),
 		catalog:        Catalog{Cloud: build.Cloud(), ToolSets: build.ToolSets(), Logos: make(map[string]string)},
@@ -203,6 +205,8 @@ func (s *Store) publishLocked() {
 		Servers:     cloneServers(s.servers),
 		Consoles:    cloneConsoles(s.consoles),
 		Containers:  cloneMap(s.containers),
+		Storage:     s.storage,
+		Runs:        s.runs,
 		Keys:        cloneKeys(s.keys),
 		Metrics:     s.metrics,
 		Jobs:        snapshotJobs(s.jobs),
@@ -213,7 +217,7 @@ func (s *Store) publishLocked() {
 		Loaded:      cloneMap(s.loaded),
 		Errors:      cloneMap(s.errors),
 	}
-	snap.Resources = deriveResources(snap, s.starting, s.containerPending)
+	snap.Resources = deriveResources(snap, s.machinePending, s.containerPending)
 	snap.Alerts = deriveAlerts(snap)
 	s.snapshot.Store(snap)
 }

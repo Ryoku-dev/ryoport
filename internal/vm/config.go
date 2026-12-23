@@ -11,12 +11,17 @@ var allowedConfigKeys = map[string]struct{}{
 	"secureboot":     {},
 	"tpm":            {},
 	"iso":            {},
+	"network":        {},
+	"public_dir":     {},
 	"ryovm_os":       {},
 	"ryovm_ssh_user": {},
 	"ryovm_burn":     {},
 }
 
-// SetConfig changes one allowed scalar key on a stopped machine.
+// SetConfig changes one allowed scalar key. quickemu reads the file only at
+// launch, so a running machine takes the change at its next start. The disk
+// size is the exception: writing it changes nothing about the disk, so it
+// needs Resize once there is one.
 func (m *Manager) SetConfig(name, key, value string) error {
 	conf, confPath, err := m.readConf(name)
 	if err != nil {
@@ -25,12 +30,14 @@ func (m *Manager) SetConfig(name, key, value string) error {
 	if _, ok := allowedConfigKeys[key]; !ok {
 		return fmt.Errorf("config key not allowed: %s", key)
 	}
-	_, _, pid, _, err := m.runtimePathsFor(name, conf)
-	if err != nil {
-		return err
-	}
-	if running(pid) {
-		return fmt.Errorf("stop %s before changing its configuration", name)
+	if key == "disk_size" {
+		disk, err := m.resolveDisk(name, conf)
+		if err != nil {
+			return err
+		}
+		if pathExists(disk) {
+			return fmt.Errorf("%s already has a disk; resize it instead", name)
+		}
 	}
 	if value == "" || value == "auto" {
 		conf.Delete(key)

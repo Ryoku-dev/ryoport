@@ -36,7 +36,7 @@ func PageFor(k model.Kind) Page {
 	switch k {
 	case model.KindServer, model.KindConsole:
 		return PageServers
-	case model.KindContainer:
+	case model.KindContainer, model.KindProject:
 		return PageContainers
 	}
 	return PageMachines
@@ -140,6 +140,34 @@ type Server struct {
 	Apps    []remote.AppCheck
 	Guests  []remote.Guest
 	Tunnels []remote.Tunnel
+	// DownSince is when a server that answered stopped answering; zero when
+	// it answers or never did while Ryoport was open.
+	DownSince time.Time
+}
+
+// ContainerStorage is what the engine keeps besides containers, read when the
+// Images, Volumes or Networks list is shown.
+type ContainerStorage struct {
+	docker.Storage
+	Loading bool
+	At      time.Time
+	Error   string
+}
+
+// Run is one command sent to several servers, with an answer from each.
+type Run struct {
+	ID      uint64
+	Command string
+	Started time.Time
+	Results []RunResult
+}
+
+type RunResult struct {
+	Alias  string
+	Done   bool
+	Output string
+	Exit   int
+	Error  string
 }
 
 type Console struct {
@@ -182,6 +210,8 @@ type Snapshot struct {
 	Servers     map[string]*Server
 	Consoles    map[string]*Console
 	Containers  map[string]*Container
+	Storage     ContainerStorage
+	Runs        []Run
 	Keys        remote.Keys
 	Metrics     map[model.ID]map[model.Metric]*model.Series
 	Jobs        []model.Job
@@ -243,6 +273,7 @@ type Ops interface {
 
 	Start(name string, display vm.Display, disposable bool)
 	Stop(name string, force bool)
+	Restart(name string)
 	OpenViewer(name string)
 	OpenSSH(name string)
 	Power(name string, action qmp.PowerAction)
@@ -254,6 +285,7 @@ type Ops interface {
 	DeleteSnapshot(name, tag string)
 	Rename(old, new string)
 	Resize(name, size string)
+	Clone(name, as string) string
 	Seal(name string)
 	RestoreSeal(name string)
 	MakeTemplate(name, template string)
@@ -265,10 +297,10 @@ type Ops interface {
 	VirtIO(name string) string
 
 	LoadCatalog(refresh bool)
-	Create(osName, release, edition string) string
-	Import(name, iso, guest, osName string)
+	Create(options build.CreateOptions) string
+	Import(name, iso, guest, osName string, size build.Size)
 	Instant(options build.InstantOptions) string
-	Spawn(template, name string, disposable bool) string
+	Spawn(options build.SpawnOptions) string
 	InstallEngine()
 
 	StartPassthrough(name string)
@@ -280,6 +312,7 @@ type Ops interface {
 	Connect(alias string)
 	OpenFiles(alias string)
 	RunCommand(alias, command string)
+	RunOn(aliases []string, command string)
 	SaveServer(input remote.HostInput, previous string)
 	RemoveServer(alias string)
 	SetPassword(alias, password string)
@@ -309,6 +342,15 @@ type Ops interface {
 	OpenContainerShell(name string)
 	OpenContainerLogs(name string)
 	OpenContainerPort(name string, port docker.Port)
+	RevealContainerEnv(name string)
+	Project(project string, action ProjectAction)
+	OpenProjectFolder(project string)
+	OpenComposeFile(project string)
+	RefreshStorage()
+	RemoveImage(image docker.Image)
+	RemoveVolume(name string)
+	RemoveNetwork(network docker.EngineNetwork)
+	PruneImages()
 	StartContainerEngine()
 	GrantContainerAccess()
 

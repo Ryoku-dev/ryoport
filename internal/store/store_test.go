@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/fetch"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/passthrough"
+	"github.com/ryoku-dev/ryoport/internal/qmp"
 	"github.com/ryoku-dev/ryoport/internal/remote"
 	"github.com/ryoku-dev/ryoport/internal/update"
 	"github.com/ryoku-dev/ryoport/internal/vm"
@@ -159,10 +161,64 @@ func TestServerState(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := serverState(test.reach, test.probe); got != test.want {
+			if got := serverState(&Server{Reach: test.reach, Probe: test.probe}); got != test.want {
 				t.Fatalf("state = %q, want %q", got, test.want)
 			}
 		})
+	}
+}
+
+func TestServerBehindAJumpHostCountsItsProbe(t *testing.T) {
+	server := &Server{Host: remote.Host{ProxyJump: "bastion"}, Reach: &remote.Reach{}}
+	if got := serverState(server); got != model.StateUnknown {
+		t.Fatalf("before the probe: %q", got)
+	}
+	server.Probe = &remote.Probe{OK: true}
+	if got := serverState(server); got != model.StateOnline {
+		t.Fatalf("after a good probe: %q", got)
+	}
+}
+
+func TestServerTroubleIsAnAlert(t *testing.T) {
+	up := &remote.Reach{Up: true, SSHUp: true}
+	snap := &Snapshot{Servers: map[string]*Server{
+		"db":    {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: 93, FailedUnits: 1, FailedNames: []string{"pgbouncer.service"}}},
+		"nas":   {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: 90}},
+		"fine":  {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: 89}},
+		"gone":  {Reach: &remote.Reach{Error: "gone doesn't answer on port 22"}, DownSince: time.Now()},
+		"never": {Reach: &remote.Reach{}},
+	}}
+	var got []string
+	for _, alert := range deriveAlerts(snap) {
+		got = append(got, alert.Title+": "+alert.Body)
+	}
+	want := []string{
+		"db has a failed service: pgbouncer.service",
+		"gone stopped answering: gone doesn't answer on port 22",
+		"nas is 90% full: The disk mounted at / is running out of space.",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("alerts = %q", got)
+	}
+}
+
+func TestMachineStates(t *testing.T) {
+	paused := &qmp.Stats{Running: true, Status: "paused"}
+	for _, test := range []struct {
+		name    string
+		machine Machine
+		pending model.State
+		want    model.State
+	}{
+		{"first start, disk not made yet", Machine{Detail: vm.Detail{Machine: vm.Machine{Running: true}}}, "", model.StateRunning},
+		{"paused", Machine{Detail: vm.Detail{Machine: vm.Machine{Running: true, Installed: true}}, Stats: paused}, "", model.StatePaused},
+		{"stopped after a pause", Machine{Detail: vm.Detail{Machine: vm.Machine{Installed: true}}, Stats: paused}, "", model.StateStopped},
+		{"shutting down", Machine{Detail: vm.Detail{Machine: vm.Machine{Running: true, Installed: true}}}, model.StateStopping, model.StateStopping},
+		{"never started", Machine{}, "", model.StateAbsent},
+	} {
+		if got := machineState(&test.machine, test.pending, false); got != test.want {
+			t.Errorf("%s: %q, want %q", test.name, got, test.want)
+		}
 	}
 }
 
@@ -351,6 +407,18 @@ func TestJobMappingFromBuildEvents(t *testing.T) {
 	}
 }
 
+func TestDownloadBarBecomesProgress(t *testing.T) {
+	job := model.Job{Progress: -1}
+	applyBuildEvent(&job, build.Event{Phase: build.PhaseLog, Line: "##############               28.0%"})
+	if job.Progress != 0.28 || len(job.Log) != 0 {
+		t.Fatalf("job = %+v", job)
+	}
+	applyBuildEvent(&job, build.Event{Phase: build.PhaseLog, Line: "Checksum is 100%"})
+	if len(job.Log) != 1 {
+		t.Fatalf("a sentence was taken for a bar: %+v", job)
+	}
+}
+
 func TestJobLogIsSharedUntilItChanges(t *testing.T) {
 	s := New(Options{Now: func() time.Time { return time.Unix(1, 0) }})
 	s.mu.Lock()
@@ -526,7 +594,7 @@ func TestMachineResourcePinnedFromSettings(t *testing.T) {
 		Servers:     map[string]*Server{},
 		Consoles:    map[string]*Console{},
 	}
-	resources := deriveResources(snap, map[string]bool{}, nil)
+	resources := deriveResources(snap, nil, nil)
 	if len(resources) != 1 || !resources[0].Pinned || !resources[0].Instant || !resources[0].Disposable || !resources[0].Sealed {
 		t.Fatalf("resources = %#v", resources)
 	}

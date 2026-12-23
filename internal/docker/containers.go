@@ -94,6 +94,10 @@ type Compose struct {
 	Project    string `json:"project,omitempty"`
 	Service    string `json:"service,omitempty"`
 	WorkingDir string `json:"workingDir,omitempty"`
+	// Files are the compose files the project came from, and DependsOn the
+	// services this one waits for.
+	Files     []string `json:"files,omitempty"`
+	DependsOn []string `json:"dependsOn,omitempty"`
 }
 
 // List returns every container, running or not.
@@ -190,7 +194,13 @@ func (raw inspectAnswer) container() Container {
 			Project:    firstLabel(raw.Config.Labels, "com.docker.compose.project", "io.podman.compose.project"),
 			Service:    firstLabel(raw.Config.Labels, "com.docker.compose.service", "io.podman.compose.service"),
 			WorkingDir: firstLabel(raw.Config.Labels, "com.docker.compose.project.working_dir", "io.podman.compose.project.working_dir"),
+			Files:      splitLabel(raw.Config.Labels["com.docker.compose.project.config_files"]),
 		},
+	}
+	// "db:service_healthy:false,redis:service_started:true"
+	for _, item := range splitLabel(raw.Config.Labels["com.docker.compose.depends_on"]) {
+		service, _, _ := strings.Cut(item, ":")
+		out.Compose.DependsOn = append(out.Compose.DependsOn, service)
 	}
 	if raw.State.Health != nil {
 		out.Health = strings.ToLower(raw.State.Health.Status)
@@ -236,6 +246,23 @@ func (raw inspectAnswer) container() Container {
 	}
 	sort.Slice(out.Networks, func(i, j int) bool { return out.Networks[i].Name < out.Networks[j].Name })
 	return out
+}
+
+// Env reads a container's environment as NAME=value lines. Inspect leaves it
+// out because the values are often secrets.
+func (c *Client) Env(ctx context.Context, name string) ([]string, error) {
+	var raw struct{ Config struct{ Env []string } }
+	if err := c.getJSON(ctx, containerPath(name, "/json"), nil, &raw); err != nil {
+		return nil, err
+	}
+	return raw.Config.Env, nil
+}
+
+func splitLabel(value string) []string {
+	if value == "" {
+		return nil
+	}
+	return strings.Split(value, ",")
 }
 
 func firstLabel(labels map[string]string, keys ...string) string {

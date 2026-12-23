@@ -12,7 +12,7 @@ import (
 )
 
 // Import creates a quickemu config for local installation media.
-func (b *Builder) Import(name, iso, guest, osName string) error {
+func (b *Builder) Import(name, iso, guest, osName string, size Size) error {
 	if !vm.ValidName(name) {
 		return fmt.Errorf("invalid machine name %q", name)
 	}
@@ -61,6 +61,9 @@ func (b *Builder) Import(name, iso, guest, osName string) error {
 		if err := conf.Set(item[0], item[1]); err != nil {
 			return err
 		}
+	}
+	if err := setSize(conf, size); err != nil {
+		return err
 	}
 	return conf.Write(path)
 }

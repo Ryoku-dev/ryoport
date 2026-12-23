@@ -107,11 +107,12 @@ func (m *Manager) machine(name string, conf *qconf.Conf) (Machine, error) {
 	machine.Running = running(pid)
 	machine.DiskUsed = allocatedBytes(dir)
 	machine.Installed = pathExists(disk)
-	machine.Disposable = machine.Burn || (machine.Running && pathExists(filepath.Join(dir, name+".disposable")))
+	machine.Disposable = machine.Running && pathExists(filepath.Join(dir, name+".disposable"))
 	machine.Sealed = conf.Get("ryovm_sealed") == "1" && machine.Installed
 	if machine.Running {
 		machine.SSH = portOf(ports, "ssh")
 		machine.Spice = spiceTarget(ports, dir)
+		machine.RestartToApply = changedSince(m.ConfPath(name), pid)
 	}
 	return machine, nil
 }
@@ -144,11 +145,23 @@ func machineDefaults(name string, conf *qconf.Conf) Machine {
 	machine.Disk = conf.Get("disk_size")
 	machine.Instant = conf.Has("ryovm_ssh_user") || conf.Has("ryovm_tools")
 	machine.Burn = conf.Get("ryovm_burn") == "1"
-	machine.Disposable = machine.Burn
+	machine.Network = conf.Get("network")
+	machine.Shared = conf.Get("public_dir")
 	machine.TPM = conf.Get("tpm") == "on"
 	machine.SecureBoot = conf.Get("secureboot") == "on"
 	machine.UEFI = conf.Get("boot") != "legacy"
 	return machine
+}
+
+// changedSince reports a config written after the machine started. Launch
+// writes it too, just before the pid file appears.
+func changedSince(conf, pid string) bool {
+	written, err := os.Stat(conf)
+	if err != nil {
+		return false
+	}
+	started, err := os.Stat(pid)
+	return err == nil && written.ModTime().After(started.ModTime())
 }
 
 func pathExists(path string) bool {

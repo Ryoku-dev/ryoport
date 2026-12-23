@@ -17,6 +17,7 @@ type Spawn struct {
 	header         common.Header
 	template       kit.Picker
 	name           kit.TextField
+	start          kit.Toggle
 	disposable     kit.Toggle
 	make           kit.Plaque
 	cancel         kit.Plaque
@@ -41,7 +42,7 @@ func (p *Spawn) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			Mark:    draftMark(e, template.OS, template.Name, icons.ContentCopy),
 			Name:    "From a template",
 			Outline: -1,
-			Proof:   []common.Span{{Text: "Make a thin copy of a prepared machine."}},
+			Proof:   []common.Span{{Text: "A new machine that starts out as a copy of a template."}},
 			Acts: func(gtx layout.Context) layout.Dimensions {
 				return p.actions(gtx, e, submitted)
 			},
@@ -101,14 +102,21 @@ func (p *Spawn) body(e *env.Env) layout.Widget {
 			nameErr = nameError(p.name.Text())
 		}
 		nameField := func(gtx layout.Context) layout.Dimensions {
-			p.name.Label, p.name.Placeholder, p.name.Help, p.name.Error = "Name", "template-copy", "The template stays unchanged.", nameErr
+			p.name.Label, p.name.Placeholder, p.name.Help, p.name.Error = "Name", "template-copy", "The template itself does not change.", nameErr
 			return p.name.Layout(gtx, e.Th)
 		}
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
 			layout.Rigid(fullWidth(templatePicker)),
 			layout.Rigid(nameField),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				p.disposable.Label = "Disposable"
+				p.start.Label = "Start it now"
+				return p.start.Layout(gtx, e.Th)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if !p.start.Value {
+					gtx, p.disposable.Value = gtx.Disabled(), false
+				}
+				p.disposable.Label = "Throw away what this first run writes"
 				return p.disposable.Layout(gtx, e.Th)
 			}),
 		)
@@ -120,7 +128,7 @@ func (p *Spawn) actions(gtx layout.Context, e *env.Env, submitted bool) layout.D
 		p.submitted = true
 		if nameError(p.name.Text()) == "" && p.templateName != "" {
 			name := p.name.Text()
-			e.Ops.Spawn(p.templateName, name, p.disposable.Value)
+			e.Ops.Spawn(build.SpawnOptions{Template: p.templateName, Name: name, Start: p.start.Value, Disposable: p.disposable.Value})
 			p.submitted = false
 			p.nameValidation.reset()
 			p.initialized = false
@@ -138,7 +146,7 @@ func (p *Spawn) actions(gtx layout.Context, e *env.Env, submitted bool) layout.D
 	return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			p.make.Small = true
-			p.make.Kind, p.make.Icon, p.make.Label = kit.PlaqueGold, icons.ContentCopy, "Make it"
+			p.make.Kind, p.make.Icon, p.make.Label = kit.PlaqueGold, icons.ContentCopy, "Create machine"
 			return p.make.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -179,15 +187,16 @@ func (p *Spawn) aside(e *env.Env) layout.Widget {
 		if templateSize == "" {
 			templateSize = "Unavailable"
 		}
-		disposable := "No"
-		if p.disposable.Value {
-			disposable = "Yes"
+		starts := "When you start it"
+		if p.start.Value {
+			starts = "As soon as it is ready"
 		}
 		return kit.Aside(gtx, e.Th, "What you will get",
 			kit.AsideFact(e.Th, "Template", templateName),
 			kit.AsideFact(e.Th, "OS", templateOS),
 			kit.AsideFact(e.Th, "Size", templateSize),
-			kit.AsideFact(e.Th, "Disposable", disposable),
+			kit.AsideFact(e.Th, "Starts", starts),
+			kit.AsideFact(e.Th, "Folder", machineFolder(p.name.Text())),
 		)
 	}
 }

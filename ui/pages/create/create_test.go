@@ -141,7 +141,7 @@ func TestCatalogueBackPreservesSelectionAndPosition(t *testing.T) {
 	if len(c.hits) < 2 {
 		t.Fatal("expected multiple cloud images")
 	}
-	c.cursor, c.selected = 1, c.hits[1].id
+	c.cursor, c.selected, c.picked = 1, c.hits[1].id, true
 	c.table.list.ScrollTo(1)
 	c.narrow, c.choosing = true, true
 	if !c.Back() || c.Back() || c.choosing || !c.focus {

@@ -97,7 +97,7 @@ func TestImportWritesCompatibleConfig(t *testing.T) {
 	if err := os.WriteFile(iso, []byte("iso"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := builder.Import("win11", iso, "windows", "windows"); err != nil {
+	if err := builder.Import("win11", iso, "windows", "windows", Size{}); err != nil {
 		t.Fatal(err)
 	}
 	conf, err := qconf.Read(manager.ConfPath("win11"))
@@ -275,6 +275,37 @@ exit 1
 	}
 }
 
+// A copy used to come out with the default hardware and start by itself.
+func TestSpawnKeepsTheHardwareAndWaits(t *testing.T) {
+	testEnvironment(t)
+	writeBuildTools(t)
+	t.Setenv("RYOPORT_SEED_CAPTURE", t.TempDir())
+	manager := vm.New()
+	base := filepath.Join(xdg.TemplatesDir(), "golden.qcow2")
+	if err := os.MkdirAll(xdg.TemplatesDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	meta, _ := json.Marshal(templateMetadata{OS: "debian", Base: base, Conf: map[string]string{"cpu_cores": "6", "ram": "12G", "tpm": "on"}})
+	for path, data := range map[string][]byte{base: []byte("disk"), filepath.Join(xdg.TemplatesDir(), "golden.json"): meta} {
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := New(manager).Spawn(context.Background(), SpawnOptions{Template: "golden", Name: "copy"}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(manager.ConfPath("copy"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf := qconf.Parse(data)
+	for key, want := range map[string]string{"cpu_cores": "6", "ram": "12G", "tpm": "on"} {
+		if got := conf.Get(key); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+}
+
 func testEnvironment(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -343,4 +374,49 @@ mkdir -p "$name"
 echo $$ > "$name/$name.pid"
 sleep 2
 `)
+}
+
+func TestCatalogueNameMatchesQuickget(t *testing.T) {
+	for _, test := range []struct{ edition, want string }{
+		{"", "windows-11"},
+		{"English International", "windows-11-English-International"},
+		{"English (United States)", "windows-11-English-United-States"},
+	} {
+		if got := CatalogueName("windows", "11", test.edition); got != test.want {
+			t.Errorf("CatalogueName(%q) = %q, want %q", test.edition, got, test.want)
+		}
+	}
+}
+
+func TestDefaultEditionFollowsTheComputer(t *testing.T) {
+	windows := OS{OS: "windows", Editions: map[string][]string{"11": {"Arabic", "English (United States)", "English International", "German"}}}
+	for locale, want := range map[string]string{"en_US.UTF-8": "English (United States)", "en_GB.UTF-8": "English International", "de_DE.UTF-8": "German", "xx_XX": "English (United States)"} {
+		t.Setenv("LC_ALL", locale)
+		if got := DefaultEdition(windows, "11"); got != want {
+			t.Errorf("%s: %q, want %q", locale, got, want)
+		}
+	}
+	fedora := OS{OS: "fedora", Editions: map[string][]string{"43": {"Budgie", "KDE", "Workstation"}}}
+	if got := DefaultEdition(fedora, "43"); got != "Workstation" {
+		t.Errorf("fedora default = %q", got)
+	}
+}
+
+func TestImportTakesTheChosenSize(t *testing.T) {
+	root := t.TempDir()
+	iso := filepath.Join(root, "debian.iso")
+	if err := os.WriteFile(iso, []byte("iso"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	builder := New(&vm.Manager{Root: root})
+	if err := builder.Import("deb", iso, "linux", "debian", Size{Cores: 4, RAMGB: 8, DiskGB: 80}); err != nil {
+		t.Fatal(err)
+	}
+	conf, err := qconf.Read(filepath.Join(root, "deb.conf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conf.Get("cpu_cores") != "4" || conf.Get("ram") != "8G" || conf.Get("disk_size") != "80G" {
+		t.Fatalf("config = %s", conf.Bytes())
+	}
 }

@@ -187,6 +187,126 @@ func (m *Manager) Stop(ctx context.Context, name string, force bool) error {
 	return nil
 }
 
+// ShutDown asks the guest to shut down and waits for it. Unlike Stop it never
+// kills: a guest that is installing updates or asking its user something is
+// reported, and ending it stays a separate choice.
+func (m *Manager) ShutDown(ctx context.Context, name string, wait time.Duration) error {
+	monitor, _, pid := m.Sockets(name)
+	if !running(pid) {
+		return nil
+	}
+	if err := qmp.Power(ctx, monitor, qmp.PowerShutdown); err != nil {
+		return err
+	}
+	if waitStopped(ctx, pid, wait) {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return fmt.Errorf("%s hasn't shut down yet. It may be busy, or waiting for an answer on its screen", name)
+}
+
+// WhileOff runs change with the machine off. A running machine is shut down
+// first, or killed when force is set because its state is thrown away
+// anyway, and started again the way it was afterwards, also when change fails.
+func (m *Manager) WhileOff(ctx context.Context, name string, force bool, wait time.Duration, change func() error) error {
+	conf, _, err := m.readConf(name)
+	if err != nil {
+		return err
+	}
+	_, dir, pid, _, err := m.runtimePathsFor(name, conf)
+	if err != nil {
+		return err
+	}
+	if !running(pid) {
+		return change()
+	}
+	display := DisplayWindow
+	switch conf.Get("display") {
+	case "none":
+		display = DisplayHeadless
+	case "spice":
+		display = DisplaySpice
+	}
+	disposable := pathExists(filepath.Join(dir, name+".disposable"))
+	if force {
+		err = m.Stop(ctx, name, true)
+	} else {
+		err = m.ShutDown(ctx, name, wait)
+	}
+	if err != nil {
+		return err
+	}
+	return errors.Join(change(), m.Launch(ctx, name, display, disposable))
+}
+
+// Clone copies a stopped machine under a new name. What two machines cannot
+// share stays behind: the network address, the fixed ports and the forwards.
+func (m *Manager) Clone(ctx context.Context, source, name string) error {
+	if !ValidName(name) {
+		return fmt.Errorf("invalid name: '%s'", name)
+	}
+	conf, _, err := m.readConf(source)
+	if err != nil {
+		return err
+	}
+	disk, dir, pid, _, err := m.runtimePathsFor(source, conf)
+	if err != nil {
+		return err
+	}
+	if running(pid) {
+		return fmt.Errorf("stop %s before cloning it", source)
+	}
+	if !pathExists(disk) {
+		return fmt.Errorf("%s has no disk yet; launch it once first", source)
+	}
+	target := m.Dir(name)
+	if pathExists(m.ConfPath(name)) || pathExists(target) {
+		return fmt.Errorf("a VM named '%s' already exists", name)
+	}
+	if err := os.Mkdir(target, 0o700); err != nil {
+		return err
+	}
+	done := false
+	defer func() {
+		if !done {
+			_ = os.RemoveAll(target)
+		}
+	}()
+	copies := map[string]string{disk: filepath.Join(target, filepath.Base(disk))}
+	for _, file := range []string{"OVMF_VARS.fd", "OVMF_VARS_4M.fd", source + "-vars.fd", "seed.iso"} {
+		if path := filepath.Join(dir, file); pathExists(path) {
+			copies[path] = filepath.Join(target, strings.Replace(file, source+"-", name+"-", 1))
+		}
+	}
+	for from, to := range copies {
+		// cp shares the blocks on btrfs and XFS, so a clone is instant there.
+		if output, err := exec.CommandContext(ctx, "cp", "--reflink=auto", "--sparse=always", "--", from, to).CombinedOutput(); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return fmt.Errorf("could not copy the disk: %s", firstNonemptyLine(output))
+		}
+	}
+	for _, key := range []string{"iso", "macaddr", "ssh_port", "spice_port", "port_forwards", "usb_devices"} {
+		conf.Delete(key)
+	}
+	if err := conf.Set("disk_img", name+"/"+filepath.Base(disk)); err != nil {
+		return err
+	}
+	if strings.HasSuffix(conf.Get("fixed_iso"), "/seed.iso") && pathExists(filepath.Join(target, "seed.iso")) {
+		if err := conf.Set("fixed_iso", name+"/seed.iso"); err != nil {
+			return err
+		}
+	}
+	if err := conf.Write(m.ConfPath(name)); err != nil {
+		return err
+	}
+	done = true
+	return nil
+}
+
 func waitStopped(ctx context.Context, pidFile string, timeout time.Duration) bool {
 	if !running(pidFile) {
 		return true
@@ -373,7 +493,10 @@ func (m *Manager) Resize(ctx context.Context, name, size string) error {
 	if !pathExists(disk) {
 		return fmt.Errorf("%s has no disk yet; launch it once first", name)
 	}
-	if err := exec.CommandContext(ctx, "qemu-img", "resize", disk, size).Run(); err != nil {
+	if output, err := exec.CommandContext(ctx, "qemu-img", "resize", disk, size).CombinedOutput(); err != nil {
+		if strings.Contains(string(output), "--shrink") {
+			return fmt.Errorf("the disk is already larger than %s, and shrinking it would lose data", size)
+		}
 		return fmt.Errorf("could not grow the disk to %s", size)
 	}
 	if err := conf.Set("disk_size", size); err != nil {

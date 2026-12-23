@@ -3,6 +3,7 @@ package create
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"gioui.org/io/key"
@@ -25,12 +26,14 @@ type Import struct {
 	header         common.Header
 	iso            kit.TextField
 	name           kit.TextField
-	osSlug         kit.TextField
+	size           sizeFields
 	guest          kit.Picker
 	browse         kit.Plaque
 	importISO      kit.Plaque
 	cancel         kit.Plaque
 	guestOS        string
+	guestPicked    bool
+	suggested      string
 	fileErr        string
 	file           filePreview
 	focusFirst     bool
@@ -42,9 +45,49 @@ type Import struct {
 func NewImport() *Import {
 	p := &Import{guestOS: "linux", focusFirst: true}
 	p.iso.Mono = true
-	p.osSlug.Mono = true
-	p.osSlug.SetText("linux")
 	return p
+}
+
+// reset empties the form for the next machine.
+func (p *Import) reset() {
+	*p = Import{guestOS: "linux", focusFirst: true, header: p.header}
+	p.iso.Mono = true
+}
+
+// suggest names the machine after its ISO and guesses the guest from it, until
+// the reader names it or picks one.
+func (p *Import) suggest() {
+	base := filepath.Base(strings.TrimSpace(p.iso.Text()))
+	if isoError(base) != "" {
+		return
+	}
+	name := strings.Trim(notNameRune.ReplaceAllString(strings.TrimSuffix(base, filepath.Ext(base)), "-"), "-.")
+	if text := p.name.Text(); name != p.suggested && (text == "" || text == p.suggested) {
+		p.name.SetText(name)
+		p.suggested = name
+	}
+	if !p.guestPicked {
+		p.guestOS = "linux"
+		if lower := strings.ToLower(base); strings.HasPrefix(lower, "win") || strings.Contains(lower, "windows") {
+			p.guestOS = "windows"
+		}
+	}
+}
+
+var notNameRune = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// system is the catalogue's name for what the ISO holds, which gives the
+// machine its logo: the longest one the file name starts with.
+func (p *Import) system(e *env.Env) string {
+	file := strings.ToLower(filepath.Base(strings.TrimSpace(p.iso.Text())))
+	best := p.guestOS
+	found := 0
+	for slug := range e.Snap.Catalog.Logos {
+		if len(slug) > found && strings.HasPrefix(file, slug) {
+			best, found = slug, len(slug)
+		}
+	}
+	return best
 }
 
 func isoError(path string) string {
@@ -71,19 +114,17 @@ func (p *Import) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 				p.fileErr = ""
 				p.iso.SetText(path)
 				p.file.refresh(e, path)
-				if p.name.Text() == "" {
-					base := filepath.Base(path)
-					p.name.SetText(strings.TrimSuffix(base, filepath.Ext(base)))
-				}
 			})
 		}
 	}
-	submitted := consumeDraftSubmit(gtx, &p.iso, &p.name, &p.osSlug)
+	submitted := consumeDraftSubmit(gtx, &p.iso, &p.name)
+	p.size.prepare(e)
 	p.file.refresh(e, p.iso.Text())
+	p.suggest()
 	header := func(gtx layout.Context) layout.Dimensions {
 		return p.header.Layout(gtx, e, common.HeaderContent{
 			Tone:    model.ToneIdle,
-			Mark:    draftMark(e, strings.TrimSpace(p.osSlug.Text()), "From an ISO", icons.Album),
+			Mark:    draftMark(e, p.system(e), "From an ISO", icons.Album),
 			Name:    "From an ISO",
 			Outline: -1,
 			Proof:   []common.Span{{Text: "Make a local machine from installation media you choose."}},
@@ -137,25 +178,17 @@ func (p *Import) body(e *env.Env) layout.Widget {
 		}
 		guestIndex := stringIndex(guestValues, p.guestOS)
 		guestPicker := func(gtx layout.Context) layout.Dimensions {
-			dims := p.guest.Layout(gtx, e.Th, "Guest OS", guestLabels, guestIndex)
+			dims := p.guest.Layout(gtx, e.Th, "System on it", guestLabels, guestIndex)
 			if index, changed := p.guest.Changed(gtx); changed && index >= 0 && index < len(guestValues) {
-				old := p.guestOS
-				p.guestOS = guestValues[index]
-				if p.osSlug.Text() == "" || p.osSlug.Text() == old {
-					p.osSlug.SetText(p.guestOS)
-				}
+				p.guestOS, p.guestPicked = guestValues[index], true
 			}
 			return dims
-		}
-		slugField := func(gtx layout.Context) layout.Dimensions {
-			p.osSlug.Label, p.osSlug.Placeholder, p.osSlug.Help, p.osSlug.Error = "OS slug", "linux", "Used to find the engraved logo.", ""
-			return p.osSlug.Layout(gtx, e.Th)
 		}
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
 			layout.Rigid(isoRow),
 			layout.Rigid(nameField),
 			layout.Rigid(fullWidth(guestPicker)),
-			layout.Rigid(slugField),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.size.Layout(gtx, e) }),
 		)
 	}
 }
@@ -165,28 +198,19 @@ func (p *Import) actions(gtx layout.Context, e *env.Env, submitted bool) layout.
 		p.submitted = true
 		if nameError(p.name.Text()) == "" && isoError(p.iso.Text()) == "" && p.fileErr == "" {
 			name := p.name.Text()
-			e.Ops.Import(name, strings.TrimSpace(p.iso.Text()), p.guestOS, strings.TrimSpace(p.osSlug.Text()))
-			p.submitted = false
-			p.isoValidation.reset()
-			p.nameValidation.reset()
-			p.file = filePreview{}
-			p.focusFirst = true
+			e.Ops.Import(name, strings.TrimSpace(p.iso.Text()), p.guestOS, p.system(e), p.size.size())
+			p.reset()
 			e.Nav.Select(model.NewID(model.KindMachine, name))
 		}
 	}
 	if p.cancel.Clicked(gtx) {
-		p.submitted = false
-		p.fileErr = ""
-		p.isoValidation.reset()
-		p.nameValidation.reset()
-		p.file = filePreview{}
-		p.focusFirst = true
+		p.reset()
 		e.Nav.CloseDraft()
 	}
 	return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			p.importISO.Small = true
-			p.importISO.Kind, p.importISO.Icon, p.importISO.Label = kit.PlaqueGold, icons.PlayArrow, "Make it"
+			p.importISO.Kind, p.importISO.Icon, p.importISO.Label = kit.PlaqueGold, icons.Add, "Create machine"
 			return p.importISO.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -212,12 +236,12 @@ func (p *Import) aside(e *env.Env) layout.Widget {
 		if index := stringIndex(guestValues, p.guestOS); index >= 0 && index < len(guestLabels) {
 			guest = guestLabels[index]
 		}
-		defaults := e.Snap.Settings.Defaults
+		size := p.size.size()
 		return kit.Aside(gtx, e.Th, "What happens",
 			kit.AsideFact(e.Th, "ISO", isoName),
 			kit.AsideFact(e.Th, "File size", isoSize),
-			kit.AsideFact(e.Th, "Guest OS", guest),
-			kit.AsideFact(e.Th, "Size", machineSize(defaults.Cores, defaults.RAMGB, defaults.DiskGB)),
+			kit.AsideFact(e.Th, "System", guest),
+			kit.AsideFact(e.Th, "Size", machineSize(size.Cores, size.RAMGB, size.DiskGB)),
 			kit.AsideFact(e.Th, "Folder", machineFolder(p.name.Text())),
 			kit.AsideNote(e.Th, "After creation, Start boots the machine from this ISO."),
 		)

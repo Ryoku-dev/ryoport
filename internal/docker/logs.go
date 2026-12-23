@@ -6,9 +6,11 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -30,11 +32,17 @@ const (
 // Logs returns the last tail lines with their timestamps. tty must match the
 // container's own setting: without a terminal the engine frames every write
 // with an 8 byte header naming its stream; with one the bytes come raw.
-func (c *Client) Logs(ctx context.Context, name string, tail int, tty bool) ([]LogLine, error) {
+//
+// since asks only for lines written after it, so a poll does not read the
+// whole tail again; the zero time reads the tail.
+func (c *Client) Logs(ctx context.Context, name string, tail int, tty bool, since time.Time) ([]LogLine, error) {
 	if tail <= 0 || tail > maxLogTail {
 		tail = maxLogTail
 	}
 	query := url.Values{"stdout": {"1"}, "stderr": {"1"}, "timestamps": {"1"}, "tail": {strconv.Itoa(tail)}}
+	if !since.IsZero() {
+		query.Set("since", fmt.Sprintf("%d.%09d", since.Unix(), since.Nanosecond()))
+	}
 	ctx, cancel := context.WithTimeout(ctx, logsTimeout)
 	defer cancel()
 	response, err := c.send(ctx, http.MethodGet, containerPath(name, "/logs"), query)
@@ -55,6 +63,9 @@ func (c *Client) Logs(ctx context.Context, name string, tail int, tty bool) ([]L
 	if err != nil {
 		return nil, err
 	}
+	// The engine's since includes the instant itself, and some releases
+	// round it down to the second.
+	lines = slices.DeleteFunc(lines, func(line LogLine) bool { return !since.IsZero() && !line.Time.After(since) })
 	if len(lines) > tail {
 		lines = lines[len(lines)-tail:]
 	}

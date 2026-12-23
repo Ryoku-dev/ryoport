@@ -2,6 +2,7 @@ package build
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -19,9 +20,26 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/xdg"
 )
 
+// Size is what a new machine gets; a zero field leaves quickemu's own choice.
+type Size struct {
+	Cores, RAMGB, DiskGB int
+}
+
 type CreateOptions struct {
 	OS, Release, Edition string
-	Cores, RAMGB, DiskGB int
+	// Name replaces the name quickget makes from the other three.
+	Name string
+	Size
+}
+
+// CatalogueName is the name quickget gives a download. It writes a language
+// such as "English (United States)" without the spaces and brackets.
+func CatalogueName(osName, release, edition string) string {
+	name := osName + "-" + release
+	if edition != "" {
+		name += "-" + strings.NewReplacer(" ", "-", "(", "", ")", "").Replace(edition)
+	}
+	return name
 }
 
 // Create downloads and configures one quickget catalogue machine.
@@ -30,12 +48,11 @@ func (b *Builder) Create(ctx context.Context, options CreateOptions, emit func(E
 	if osName == "" || release == "" {
 		return "", failEvent(emit, errors.New("create needs <os> <release> [edition]"))
 	}
-	name := osName + "-" + release
-	if edition != "" {
-		name += "-" + edition
-	}
-	if !vm.ValidName(name) {
-		return "", failEvent(emit, fmt.Errorf("invalid machine name %q", name))
+	name := CatalogueName(osName, release, edition)
+	for _, name := range []string{name, options.Name} {
+		if name != "" && !vm.ValidName(name) {
+			return "", failEvent(emit, fmt.Errorf("invalid machine name %q", name))
+		}
 	}
 	if err := xdg.EnsureDir(b.VM.Root); err != nil {
 		return "", failEvent(emit, err)
@@ -50,6 +67,11 @@ func (b *Builder) Create(ctx context.Context, options CreateOptions, emit func(E
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", failEvent(emit, err)
 	}
+	if options.Name != "" && options.Name != name {
+		if _, err := os.Stat(b.VM.ConfPath(options.Name)); err == nil {
+			return "", failEvent(emit, fmt.Errorf("%s already exists", options.Name))
+		}
+	}
 	_, dirErr := os.Lstat(b.VM.Dir(name))
 	newDir := errors.Is(dirErr, os.ErrNotExist)
 
@@ -58,10 +80,14 @@ func (b *Builder) Create(ctx context.Context, options CreateOptions, emit func(E
 		b.cleanPartial(name, newDir)
 		return "", failEvent(emit, err)
 	}
-	if options.Cores > 0 && options.RAMGB > 0 && options.DiskGB > 0 {
-		if err := b.configureNewMachine(made, options); err != nil {
-			return made, failEvent(emit, fmt.Errorf("created %s but could not apply its size: %w", made, err))
+	if err := applySize(b.VM.ConfPath(made), options.Size); err != nil {
+		return made, failEvent(emit, fmt.Errorf("created %s but could not apply its size: %w", made, err))
+	}
+	if options.Name != "" && options.Name != made {
+		if err := b.VM.Rename(made, options.Name); err != nil {
+			return made, failEvent(emit, fmt.Errorf("created %s but could not rename it: %w", made, err))
 		}
+		made = options.Name
 	}
 	emitEvent(emit, Event{Phase: PhaseDone, Name: made})
 	return made, nil
@@ -92,23 +118,30 @@ func lockQuickget(ctx context.Context, root string) (*os.File, error) {
 	return nil, ctx.Err()
 }
 
-func (b *Builder) configureNewMachine(name string, options CreateOptions) error {
-	path := b.VM.ConfPath(name)
+func applySize(path string, size Size) error {
 	conf, err := qconf.Read(path)
 	if err != nil {
 		return err
 	}
-	sizing := [][2]string{
-		{"cpu_cores", strconv.Itoa(options.Cores)},
-		{"ram", strconv.Itoa(options.RAMGB) + "G"},
-		{"disk_size", strconv.Itoa(options.DiskGB) + "G"},
+	if err := setSize(conf, size); err != nil {
+		return err
 	}
-	for _, setting := range sizing {
-		if err := conf.Set(setting[0], setting[1]); err != nil {
+	return conf.Write(path)
+}
+
+func setSize(conf *qconf.Conf, size Size) error {
+	for _, setting := range []struct {
+		key, unit string
+		amount    int
+	}{{"cpu_cores", "", size.Cores}, {"ram", "G", size.RAMGB}, {"disk_size", "G", size.DiskGB}} {
+		if setting.amount <= 0 {
+			continue
+		}
+		if err := conf.Set(setting.key, strconv.Itoa(setting.amount)+setting.unit); err != nil {
 			return err
 		}
 	}
-	return conf.Write(path)
+	return nil
 }
 
 func (b *Builder) createWithQuickget(ctx context.Context, requested, osName, release, edition string, emit func(Event)) (string, error) {
@@ -145,6 +178,7 @@ func (b *Builder) createWithQuickget(ctx context.Context, requested, osName, rel
 	var lastLine string
 	scanner := bufio.NewScanner(pipe)
 	scanner.Buffer(make([]byte, 64<<10), 1<<20)
+	scanner.Split(splitProgress)
 	for scanner.Scan() {
 		lastLine = strings.TrimSuffix(scanner.Text(), "\r")
 		if lastLine != "" {
@@ -202,6 +236,18 @@ func (b *Builder) createWithQuickget(ctx context.Context, requested, osName, rel
 		_ = os.Remove(filepath.Join(b.VM.Dir(result), "virtio-win.iso"))
 	}
 	return result, nil
+}
+
+// splitProgress ends a line at a carriage return too: a download redraws its
+// bar with those, and would otherwise say nothing until it is done.
+func splitProgress(data []byte, atEOF bool) (int, []byte, error) {
+	if i := bytes.IndexAny(data, "\r\n"); i >= 0 {
+		return i + 1, data[:i], nil
+	}
+	if atEOF && len(data) > 0 {
+		return len(data), data, nil
+	}
+	return 0, nil, nil
 }
 
 func confNames(root string) (map[string]bool, error) {

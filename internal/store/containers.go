@@ -31,6 +31,10 @@ type Container struct {
 	CPUValid   bool
 	Logs       []docker.LogLine
 	LogsAt     time.Time
+	// Env holds NAME=value lines once RevealContainerEnv was asked for them.
+	Env []string
+	// logTail is how many lines the first read asked for.
+	logTail int
 }
 
 const (
@@ -45,6 +49,8 @@ const (
 	containerStopTimeout   = 10 * time.Second
 	containerFixTimeout    = 5 * time.Minute
 	containerLogTail       = 200
+	// containerLogKeep bounds the lines a watched log holds in memory.
+	containerLogKeep = 5000
 )
 
 var containerNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
@@ -173,7 +179,7 @@ func (s *Store) applyContainers(keep []string, inspected map[string]docker.Conta
 	for name, detail := range inspected {
 		entry := &Container{Container: detail}
 		if old := s.containers[name]; old != nil && old.ID == detail.ID {
-			entry.Logs, entry.LogsAt = old.Logs, old.LogsAt
+			entry.Logs, entry.LogsAt, entry.logTail, entry.Env = old.Logs, old.LogsAt, old.logTail, old.Env
 			if detail.State == "running" {
 				entry.Stats, entry.CPUPercent, entry.CPUValid = old.Stats, old.CPUPercent, old.CPUValid
 			}
@@ -527,7 +533,7 @@ func containerState(c docker.Container) model.State {
 	case "dead":
 		return model.StateError
 	case "exited", "stopped":
-		if c.ExitCode != 0 {
+		if c.ExitCode != 0 && !stoppedBySignal(c) {
 			return model.StateError
 		}
 		return model.StateStopped
@@ -535,6 +541,13 @@ func containerState(c docker.Container) model.State {
 		return model.StateStopped
 	}
 	return model.StateUnknown
+}
+
+// stoppedBySignal reports the exit codes a plain stop leaves behind: 130, 137
+// and 143 are Ctrl+C, a kill after the timeout, and a polite end. Without
+// this, stopping a container would file it under failures.
+func stoppedBySignal(c docker.Container) bool {
+	return !c.OOMKilled && (c.ExitCode == 130 || c.ExitCode == 137 || c.ExitCode == 143)
 }
 
 func containerPrimary(c docker.Container) model.Verb {
@@ -574,7 +587,7 @@ func containerDetail(c docker.Container) string {
 func ContainerProof(c *Container) string {
 	switch c.State {
 	case "exited", "stopped":
-		if c.ExitCode == 0 {
+		if c.ExitCode == 0 || stoppedBySignal(c.Container) {
 			return ""
 		}
 		if c.OOMKilled {
@@ -627,11 +640,18 @@ func containerAlerts(snap *Snapshot) []model.Alert {
 		}
 	}
 	for name, entry := range snap.Containers {
+		id := model.NewID(model.KindContainer, name)
+		if containerState(entry.Container) == model.StateDegraded {
+			alerts = append(alerts, model.Alert{
+				ID: "container-unhealthy:" + name, Target: id,
+				Severity: model.SeverityWarn, Title: name + " is unhealthy", Body: ContainerProof(entry),
+			})
+		}
 		if containerState(entry.Container) != model.StateError {
 			continue
 		}
 		alerts = append(alerts, model.Alert{
-			ID: "container-failed:" + name, Target: model.NewID(model.KindContainer, name),
+			ID: "container-failed:" + name, Target: id,
 			Severity: model.SeverityBad, Title: name + " failed", Body: ContainerProof(entry),
 		})
 	}
@@ -730,8 +750,9 @@ func (s *Store) RemoveContainer(name string, force, volumes bool) {
 }
 
 // RefreshContainerLogs reads the last tail lines of a container's log into
-// Snapshot.Containers[name].Logs. Reading is not an event; only a failure
-// is recorded.
+// Snapshot.Containers[name].Logs. Once a log is held, only the lines written
+// since are read and added. Reading is not an event; only a failure is
+// recorded.
 func (s *Store) RefreshContainerLogs(name string, tail int) {
 	if tail <= 0 {
 		tail = containerLogTail
@@ -739,7 +760,7 @@ func (s *Store) RefreshContainerLogs(name string, tail int) {
 	go func() {
 		id := model.NewID(model.KindContainer, name)
 		client, _, err := s.containerTarget(name)
-		var lines []docker.LogLine
+		var lines, held []docker.LogLine
 		if err == nil {
 			s.mu.Lock()
 			entry := s.containers[name]
@@ -747,7 +768,11 @@ func (s *Store) RefreshContainerLogs(name string, tail int) {
 			if entry == nil {
 				return
 			}
-			lines, err = client.Logs(s.currentContext(), name, tail, entry.TTY)
+			var since time.Time
+			if n := len(entry.Logs); n > 0 && n >= min(tail, entry.logTail) {
+				held, since = entry.Logs, entry.Logs[n-1].Time
+			}
+			lines, err = client.Logs(s.currentContext(), name, tail, entry.TTY, since)
 		}
 		if err != nil {
 			s.finishAction(model.EventError, "Couldn't read the log of "+name, id, err)
@@ -759,7 +784,19 @@ func (s *Store) RefreshContainerLogs(name string, tail int) {
 			s.mu.Unlock()
 			return
 		}
+		// Two reads can overlap; the lines another one already added stay out.
+		if n := len(entry.Logs); len(held) > 0 && n > 0 {
+			held = entry.Logs
+			last := held[n-1].Time
+			lines = slices.DeleteFunc(lines, func(line docker.LogLine) bool { return !line.Time.After(last) })
+		}
 		updated := *entry
+		if len(held) > 0 {
+			lines = append(slices.Clip(held), lines...)
+			lines = lines[max(0, len(lines)-containerLogKeep):]
+		} else {
+			updated.logTail = tail
+		}
 		updated.Logs, updated.LogsAt = lines, s.o.Now()
 		s.containers[name] = &updated
 		s.publishLocked()

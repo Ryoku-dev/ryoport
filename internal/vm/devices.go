@@ -3,10 +3,13 @@ package vm
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/ryoku-dev/ryoport/internal/qmp"
 )
 
 var (
@@ -52,7 +55,7 @@ func (m *Manager) USB(ctx context.Context, name string) ([]USBDevice, error) {
 	return devices, nil
 }
 
-// SetUSB changes one next-boot USB assignment on a stopped machine.
+// SetUSB changes one USB assignment for the next start.
 func (m *Manager) SetUSB(name, id string, on bool) error {
 	if !usbIDPattern.MatchString(id) {
 		return fmt.Errorf("bad device id: %s", id)
@@ -60,13 +63,6 @@ func (m *Manager) SetUSB(name, id string, on bool) error {
 	conf, confPath, err := m.readConf(name)
 	if err != nil {
 		return err
-	}
-	_, _, pid, _, err := m.runtimePathsFor(name, conf)
-	if err != nil {
-		return err
-	}
-	if running(pid) {
-		return fmt.Errorf("stop %s before changing USB devices", name)
 	}
 	current := conf.List("usb_devices")
 	updated := make([]string, 0, len(current)+1)
@@ -112,21 +108,15 @@ func (m *Manager) PortForwards(name string) ([]PortForward, error) {
 }
 
 // AddPortForward adds a mapping, replacing any mapping on the same host port.
-func (m *Manager) AddPortForward(name, spec string) error {
-	host, _, err := validateForward(spec)
+// A running machine gets it at once and keeps it for the next start.
+func (m *Manager) AddPortForward(ctx context.Context, name, spec string) error {
+	host, guest, err := validateForward(spec)
 	if err != nil {
 		return err
 	}
 	conf, confPath, err := m.readConf(name)
 	if err != nil {
 		return err
-	}
-	_, _, pid, _, err := m.runtimePathsFor(name, conf)
-	if err != nil {
-		return err
-	}
-	if running(pid) {
-		return fmt.Errorf("stop %s before changing port forwards", name)
 	}
 	values := conf.List("port_forwards")
 	updated := make([]string, 0, len(values)+1)
@@ -136,6 +126,16 @@ func (m *Manager) AddPortForward(name, spec string) error {
 			updated = append(updated, value)
 		}
 	}
+	monitor, _, pid := m.Sockets(name)
+	if running(pid) {
+		if len(updated) != len(values) {
+			_ = qmp.Forward(ctx, monitor, host, "")
+		}
+		if err := qmp.Forward(ctx, monitor, host, guest); err != nil {
+			return err
+		}
+		defer keepModTime(confPath)()
+	}
 	updated = append(updated, spec)
 	if err := conf.SetList("port_forwards", updated); err != nil {
 		return err
@@ -143,18 +143,18 @@ func (m *Manager) AddPortForward(name, spec string) error {
 	return conf.Write(confPath)
 }
 
-// RemovePortForward removes an exact mapping from a stopped machine.
-func (m *Manager) RemovePortForward(name, spec string) error {
+// RemovePortForward removes an exact mapping, at once on a running machine.
+func (m *Manager) RemovePortForward(ctx context.Context, name, spec string) error {
 	conf, confPath, err := m.readConf(name)
 	if err != nil {
 		return err
 	}
-	_, _, pid, _, err := m.runtimePathsFor(name, conf)
-	if err != nil {
-		return err
-	}
-	if running(pid) {
-		return fmt.Errorf("stop %s before changing port forwards", name)
+	monitor, _, pid := m.Sockets(name)
+	if host, _, err := validateForward(spec); err == nil && running(pid) {
+		if err := qmp.Forward(ctx, monitor, host, ""); err != nil {
+			return err
+		}
+		defer keepModTime(confPath)()
 	}
 	values := conf.List("port_forwards")
 	updated := make([]string, 0, len(values))
@@ -167,6 +167,17 @@ func (m *Manager) RemovePortForward(name, spec string) error {
 		return err
 	}
 	return conf.Write(confPath)
+}
+
+// keepModTime puts the config's time back after a change the running machine
+// already has, so it does not read as waiting for a restart.
+func keepModTime(path string) func() {
+	info, err := os.Stat(path)
+	return func() {
+		if err == nil {
+			_ = os.Chtimes(path, info.ModTime(), info.ModTime())
+		}
+	}
 }
 
 func validateForward(spec string) (host, guest string, err error) {

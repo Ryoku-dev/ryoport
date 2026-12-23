@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/config"
 	"github.com/ryoku-dev/ryoport/internal/qconf"
 	"github.com/ryoku-dev/ryoport/internal/vm"
 	"github.com/ryoku-dev/ryoport/internal/xdg"
@@ -31,7 +32,12 @@ type templateMetadata struct {
 	OS    string `json:"os"`
 	Tools string `json:"tools"`
 	Base  string `json:"base"`
+	// Conf is the source's hardware, which its copies start with. Templates
+	// made before it was kept have none.
+	Conf map[string]string `json:"conf,omitempty"`
 }
+
+var templateKeys = [...]string{"guest_os", "cpu_cores", "ram", "disk_size", "display", "boot", "tpm", "secureboot", "network"}
 
 // MakeTemplate flattens a machine disk into an immutable golden image.
 func (b *Builder) MakeTemplate(ctx context.Context, source, name string) error {
@@ -78,6 +84,14 @@ func (b *Builder) MakeTemplate(ctx context.Context, source, name string) error {
 		return err
 	}
 	meta := templateMetadata{OS: conf.Get("ryovm_os"), Tools: conf.Get("ryovm_tools"), Base: base}
+	for _, key := range templateKeys {
+		if value := conf.Get(key); value != "" {
+			if meta.Conf == nil {
+				meta.Conf = make(map[string]string)
+			}
+			meta.Conf[key] = value
+		}
+	}
 	data, err := json.Marshal(meta)
 	if err != nil {
 		return err
@@ -133,8 +147,17 @@ func machineRunning(pidFile string) bool {
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
-// Spawn creates a thin overlay from a golden template and launches it.
-func (b *Builder) Spawn(ctx context.Context, tmpl, name string, disposable bool) (string, error) {
+// SpawnOptions is a copy of a template. A disposable copy is started and what
+// it writes is thrown away when it stops.
+type SpawnOptions struct {
+	Template, Name    string
+	Start, Disposable bool
+}
+
+// Spawn creates a thin overlay from a golden template, and launches it when
+// asked to.
+func (b *Builder) Spawn(ctx context.Context, options SpawnOptions) (string, error) {
+	tmpl, name := options.Template, options.Name
 	if !vm.ValidName(tmpl) {
 		return "", fmt.Errorf("invalid template name %q", tmpl)
 	}
@@ -186,15 +209,18 @@ func (b *Builder) Spawn(ctx context.Context, tmpl, name string, disposable bool)
 		}
 	}()
 	disk := filepath.Join(dir, "disk.qcow2")
-	if output, err := exec.CommandContext(ctx, "qemu-img", "create", "-f", "qcow2", "-F", "qcow2", "-b", base, disk, "32G").CombinedOutput(); err != nil {
+	if output, err := exec.CommandContext(ctx, "qemu-img", "create", "-f", "qcow2", "-F", "qcow2", "-b", base, disk).CombinedOutput(); err != nil {
 		return "", fmt.Errorf("overlay failed: %s", strings.TrimSpace(string(output)))
 	}
 	if err := b.writeSeed(ctx, dir, name, false, meta.OS, nil, nil, false); err != nil {
 		return "", fmt.Errorf("seed failed: %w", err)
 	}
 	conf := qconf.Parse(nil)
+	defaults := config.Defaults().Defaults
 	settings := [][2]string{
 		{"guest_os", "linux"},
+		{"cpu_cores", strconv.Itoa(defaults.Cores)},
+		{"ram", strconv.Itoa(defaults.RAMGB) + "G"},
 		{"disk_img", name + "/disk.qcow2"},
 		{"preallocation", "metadata"},
 		{"fixed_iso", name + "/seed.iso"},
@@ -202,6 +228,11 @@ func (b *Builder) Spawn(ctx context.Context, tmpl, name string, disposable bool)
 		{"ryovm_ssh_user", "ryoku"},
 		{"ryovm_burn", "1"},
 		{"ryovm_template", tmpl},
+	}
+	for _, key := range templateKeys {
+		if value := meta.Conf[key]; value != "" {
+			settings = append(settings, [2]string{key, value})
+		}
 	}
 	for _, setting := range settings {
 		if err := conf.Set(setting[0], setting[1]); err != nil {
@@ -212,7 +243,10 @@ func (b *Builder) Spawn(ctx context.Context, tmpl, name string, disposable bool)
 		return "", err
 	}
 	complete = true
-	if err := b.VM.Launch(ctx, name, vm.DisplayHeadless, disposable); err != nil {
+	if !options.Start && !options.Disposable {
+		return name, nil
+	}
+	if err := b.VM.Launch(ctx, name, vm.DisplayHeadless, options.Disposable); err != nil {
 		return name, err
 	}
 	return name, nil

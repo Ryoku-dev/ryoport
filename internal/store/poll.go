@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -320,8 +321,8 @@ func (s *Store) applyMachines(result map[string]*Machine) bool {
 	}
 	for name, machine := range result {
 		if machine.Running {
-			if _, ok := s.starting[name]; ok {
-				delete(s.starting, name)
+			if s.machinePending[name] == model.StateStarting {
+				delete(s.machinePending, name)
 				changed = true
 			}
 		}
@@ -349,7 +350,7 @@ func (s *Store) refreshServers() {
 	for _, host := range hosts {
 		server := &Server{Host: host}
 		if old := s.servers[host.Alias]; old != nil {
-			server.Reach, server.Probe = old.Reach, old.Probe
+			server.Reach, server.Probe, server.DownSince = old.Reach, old.Probe, old.DownSince
 			server.Apps, server.Guests, server.Tunnels = old.Apps, old.Guests, old.Tunnels
 		}
 		result[host.Alias] = server
@@ -429,6 +430,13 @@ func (s *Store) refreshReachability() {
 		if server := s.servers[reach.Alias]; server != nil && (server.Reach == nil || *server.Reach != reach) {
 			copyValue := *server
 			value := reach
+			// Only a server seen answering has a moment it went away.
+			switch {
+			case reach.Up:
+				copyValue.DownSince = time.Time{}
+			case server.Reach != nil && server.Reach.Up:
+				copyValue.DownSince = s.o.Now()
+			}
 			copyValue.Reach = &value
 			s.servers[reach.Alias] = &copyValue
 			changed = true
@@ -765,8 +773,8 @@ func (s *Store) serverProbeLoop() {
 			}
 		}
 		if len(due) > 0 {
+			s.refreshProbes(due)
 			for _, alias := range due {
-				s.refreshProbe(alias)
 				last[alias] = s.o.Now()
 			}
 			continue
@@ -798,9 +806,22 @@ func (s *Store) refreshAllProbes() {
 		aliases = append(aliases, alias)
 	}
 	s.mu.Unlock()
+	s.refreshProbes(aliases)
+}
+
+// refreshProbes asks several servers at once, so one that hangs until its
+// timeout does not hold back the figures of the others.
+func (s *Store) refreshProbes(aliases []string) {
+	var wait sync.WaitGroup
+	slots := make(chan struct{}, 6)
 	for _, alias := range aliases {
-		s.refreshProbe(alias)
+		slots <- struct{}{}
+		wait.Go(func() {
+			defer func() { <-slots }()
+			s.refreshProbe(alias)
+		})
 	}
+	wait.Wait()
 }
 
 func (s *Store) refreshProbe(alias string) {

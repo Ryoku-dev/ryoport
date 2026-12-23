@@ -27,6 +27,7 @@ type Instant struct {
 	results        map[string]*kit.Plaque
 	image          kit.Picker
 	name           kit.TextField
+	size           sizeFields
 	packages       kit.TextField
 	tools          map[string]*kit.Toggle
 	disposable     kit.Toggle
@@ -71,9 +72,10 @@ func (p *Instant) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	p.handleImageSearch(gtx, e.Snap.Catalog.Cloud)
 	submitted := consumeDraftSubmit(gtx, &p.name, &p.packages)
+	p.size.prepare(e)
 	image, _ := p.selectedImage(e.Snap.Catalog.Cloud)
 	header := func(gtx layout.Context) layout.Dimensions {
-		proof := "Make a provisioned machine from a ready cloud image."
+		proof := "A ready made Linux without a desktop. You use it over SSH, and it is up in about a minute."
 		engine := e.Snap.Host.Engine
 		if engine.Quickemu && engine.QEMU && !engine.KVM {
 			proof = "Enable KVM and give your account access to /dev/kvm to start a cloud machine."
@@ -211,19 +213,20 @@ func (p *Instant) fields(gtx layout.Context, e *env.Env, children []layout.FlexC
 		return p.packages.Layout(gtx, e.Th)
 	}
 	choices := func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S4)}.Layout(gtx,
+		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S1)}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				p.disposable.Label = "Disposable"
+				p.disposable.Label = "Throw away what this first run writes"
 				return p.disposable.Layout(gtx, e.Th)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				p.sealed.Label = "Sealed"
+				p.sealed.Label = "Keep a clean copy to go back to"
 				return p.sealed.Layout(gtx, e.Th)
 			}),
 		)
 	}
 	children = append(children,
 		layout.Rigid(nameField),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.size.Layout(gtx, e) }),
 		space(e.Th.Sp.S2),
 		layout.Rigid(kit.Text(e.Th, e.Th.T.Title, e.Th.R.Fg, "Tool sets")),
 		layout.Rigid(toolGrid),
@@ -259,7 +262,7 @@ func (p *Instant) actions(gtx layout.Context, e *env.Env, submitted bool) layout
 	}
 	return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return p.createButton(gtx, e, submitted, "Make it")
+			return p.createButton(gtx, e, submitted, "Create machine")
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			p.cancel.Small = true
@@ -275,9 +278,9 @@ func (p *Instant) createButton(gtx layout.Context, e *env.Env, submitted bool, l
 	if (p.make.Clicked(gtx) || submitted) && canMake {
 		p.submitted = true
 		if nameError(p.name.Text()) == "" && p.imageOS != "" {
-			name := p.name.Text()
+			name, size := p.name.Text(), p.size.size()
 			e.Ops.Instant(build.InstantOptions{
-				OS: p.imageOS, Name: name, Disposable: p.disposable.Value, Sealed: p.sealed.Value,
+				OS: p.imageOS, Name: name, Cores: size.Cores, RAMGB: size.RAMGB, DiskGB: size.DiskGB, Disposable: p.disposable.Value, Sealed: p.sealed.Value,
 				Tools: p.selectedTools(e.Snap.Catalog.ToolSets), Pkgs: strings.Fields(p.packages.Text()),
 			})
 			p.reset()
@@ -304,6 +307,7 @@ func (p *Instant) reset() {
 	p.nameValidation.reset()
 	p.initialized = false
 	p.search.SetText("")
+	p.size.reset()
 	p.sealed.Value = false
 	p.disposable.Value = false
 }
@@ -323,10 +327,10 @@ func (p *Instant) aside(e *env.Env) layout.Widget {
 		if packages == "" {
 			packages = "None"
 		}
-		defaults := e.Snap.Settings.Defaults
+		size := p.size.size()
 		rows := []layout.Widget{
 			kit.AsideFact(e.Th, "Image", imageName),
-			kit.AsideFact(e.Th, "Size", machineSize(defaults.Cores, defaults.RAMGB, defaults.DiskGB)),
+			kit.AsideFact(e.Th, "Size", machineSize(size.Cores, size.RAMGB, size.DiskGB)),
 			kit.AsideFact(e.Th, "SSH user", "ryoku"),
 			kit.AsideFact(e.Th, "SSH key", xdg.BurnKey()),
 			kit.AsideFact(e.Th, "Tools", tools),
@@ -334,10 +338,10 @@ func (p *Instant) aside(e *env.Env) layout.Widget {
 			kit.AsideFact(e.Th, "Folder", machineFolder(p.name.Text())),
 		}
 		if p.disposable.Value {
-			rows = append(rows, kit.AsideNote(e.Th, "Disposable deletes the machine when it stops."))
+			rows = append(rows, kit.AsideNote(e.Th, "When it stops, what this first run wrote is gone. The machine itself stays."))
 		}
 		if p.sealed.Value {
-			rows = append(rows, kit.AsideNote(e.Th, "Sealed lets you roll the machine back to its saved snapshot."))
+			rows = append(rows, kit.AsideNote(e.Th, "One click puts the machine back to how it was first made."))
 		}
 		return kit.Aside(gtx, e.Th, "What you will get", rows...)
 	}

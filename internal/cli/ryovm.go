@@ -140,7 +140,7 @@ func mainRYOVM(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		_ = writeJSON(stdout, build.Event{Phase: build.PhaseConfig})
-		made, err := builder.Spawn(ctx, tmpl, name, disposable)
+		made, err := builder.Spawn(ctx, build.SpawnOptions{Template: tmpl, Name: name, Start: true, Disposable: disposable})
 		if err != nil {
 			_ = writeJSON(stdout, build.Event{Phase: build.PhaseError, Message: err.Error()})
 			return 1
@@ -158,7 +158,7 @@ func mainRYOVM(args []string, stdout, stderr io.Writer) int {
 		if len(rest) > 3 {
 			osName = rest[3]
 		}
-		if err := builder.Import(rest[0], rest[1], guest, osName); err != nil {
+		if err := builder.Import(rest[0], rest[1], guest, osName, build.Size{}); err != nil {
 			return fail(stderr, "", err)
 		}
 		fmt.Fprintf(stdout, "Created %s\n", manager.ConfPath(rest[0]))
@@ -273,7 +273,7 @@ func mainRYOVM(args []string, stdout, stderr io.Writer) int {
 	case "usb":
 		return usbCommand(ctx, manager, rest, stdout, stderr)
 	case "portfwd":
-		return portCommand(manager, rest, stdout, stderr)
+		return portCommand(ctx, manager, rest, stdout, stderr)
 	case "ssh":
 		if !need(rest, 1, "ssh needs a VM name", stderr, "") {
 			return 1
@@ -451,7 +451,7 @@ func usbCommand(ctx context.Context, manager *vm.Manager, args []string, stdout,
 	}
 }
 
-func portCommand(manager *vm.Manager, args []string, stdout, stderr io.Writer) int {
+func portCommand(ctx context.Context, manager *vm.Manager, args []string, stdout, stderr io.Writer) int {
 	if !need(args, 2, "portfwd needs list|add|remove and a VM name", stderr, "") {
 		return 1
 	}
@@ -465,9 +465,9 @@ func portCommand(manager *vm.Manager, args []string, stdout, stderr io.Writer) i
 	var err error
 	switch args[0] {
 	case "add":
-		err = manager.AddPortForward(args[1], args[2])
+		err = manager.AddPortForward(ctx, args[1], args[2])
 	case "remove":
-		err = manager.RemovePortForward(args[1], args[2])
+		err = manager.RemovePortForward(ctx, args[1], args[2])
 	default:
 		return fail(stderr, "", fmt.Errorf("unknown portfwd subcommand: %s", args[0]))
 	}

@@ -76,6 +76,10 @@ func applyBuildEvent(job *model.Job, event build.Event) {
 	case build.PhaseError:
 		job.Phase = firstNonempty(event.Message, "Failed")
 	case build.PhaseLog:
+		if done, ok := barPercent(event.Line); ok {
+			job.Progress = done
+			break
+		}
 		if line := cleanLogLine(event.Line); line != "" {
 			job.Detail = line
 			log := job.Log
@@ -96,6 +100,17 @@ func applyBuildEvent(job *model.Job, event build.Event) {
 			job.Progress = clamp01(float64(job.Done) / float64(job.Total))
 		}
 	}
+}
+
+// barPercent reads curl's bar, "#######   28.0%", which quickget prints while
+// it downloads.
+func barPercent(line string) (float64, bool) {
+	fields := strings.Fields(line)
+	if len(fields) == 0 || !strings.HasSuffix(fields[len(fields)-1], "%") || strings.Trim(strings.Join(fields[:len(fields)-1], ""), "#=O-") != "" {
+		return 0, false
+	}
+	value, err := strconv.ParseFloat(strings.TrimSuffix(fields[len(fields)-1], "%"), 64)
+	return clamp01(value / 100), err == nil
 }
 
 // cleanLogLine turns a line of quickget or download output into something a

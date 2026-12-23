@@ -15,6 +15,9 @@ const (
 	KindServer      Kind = "server"
 	KindConsole     Kind = "console"
 	KindContainer   Kind = "container"
+	// KindProject is a compose project: a group of containers with its own
+	// page and actions. It is never a row of Snapshot.Resources.
+	KindProject Kind = "project"
 )
 
 // ID is "<kind>:<key>", for example "machine:ubuntu-24.04" or "server:ally".
@@ -101,13 +104,13 @@ func (s State) Label() string {
 	case StateOnline:
 		return "Online"
 	case StateOffline:
-		return "Offline"
+		return "No answer"
 	case StateConnecting:
 		return "Connecting"
 	case StateNeedsAuth:
 		return "Needs password"
 	case StateDegraded:
-		return "Degraded"
+		return "Needs attention"
 	case StateError:
 		return "Failed"
 	}
@@ -140,8 +143,8 @@ type Resource struct {
 	Pinned  bool
 	Primary Verb
 	Updated time.Time
-	// Machines only: made from a cloud image with Instant, deleted when it
-	// stops (Disposable), or rolled back to its sealed snapshot on each start
+	// Machines only: made from a cloud image with Instant, running without
+	// keeping what it writes (Disposable), or keeping a clean snapshot to go back to
 	// (Sealed). Rows and headers show them as marks.
 	Instant    bool
 	Disposable bool

@@ -2,11 +2,10 @@ package create
 
 import (
 	"slices"
-	"strconv"
+	"strings"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
-	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/build"
@@ -21,6 +20,9 @@ type catalogSetup struct {
 	release, edition           string
 	matchRelease, matchEdition string
 	releases, editions         catalogChoices
+	name                       kit.TextField
+	nameValidation             fieldValidation
+	size                       sizeFields
 	instant                    *Instant
 	scroll                     appkit.List
 	create                     kit.Plaque
@@ -64,6 +66,8 @@ func (d *catalogSetup) prepare(gtx layout.Context, e *env.Env, entry catalogEntr
 		d.scroll.ScrollTo(0)
 		d.releases.reset(gtx)
 		d.editions.reset(gtx)
+		d.name.SetText("")
+		d.nameValidation.reset()
 		d.id = entry.id
 	}
 	if entry.id.source == cloudImages {
@@ -94,6 +98,8 @@ func (d *catalogSetup) Layout(gtx layout.Context, e *env.Env, entry catalogEntry
 	submit := false
 	if cloud {
 		submit = consumeDraftSubmit(gtx, &d.instant.name, &d.instant.packages)
+	} else {
+		submit = consumeDraftSubmit(gtx, &d.name)
 	}
 	gtx.Constraints.Min.Y = 0
 	dims := appkit.Card(gtx, e.Th, e.Th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
@@ -103,21 +109,22 @@ func (d *catalogSetup) Layout(gtx layout.Context, e *env.Env, entry catalogEntry
 				layout.Rigid(catalogRule(e)),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Min.Y = 0
-					if !cloud {
-						return d.installOptions(gtx, e, entry.system)
-					}
 					d.scroll.Clear = true
 					return d.scroll.Layout(gtx, e.Th, 1, func(gtx layout.Context, _ int) layout.Dimensions {
-						return layout.UniformInset(e.Th.Sp.S1).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return d.cloudFields(gtx, e) })
+						return layout.UniformInset(e.Th.Sp.S1).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							if cloud {
+								return d.cloudFields(gtx, e)
+							}
+							return d.installOptions(gtx, e, entry.system)
+						})
 					})
 				}),
 				layout.Rigid(catalogRule(e)),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return machineDefaults(gtx, e) }),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					if cloud {
 						return d.instant.createButton(gtx, e, submit, "Create and start")
 					}
-					return d.installAction(gtx, e, entry)
+					return d.installAction(gtx, e, entry, submit)
 				}),
 			)
 		})
@@ -128,9 +135,9 @@ func (d *catalogSetup) Layout(gtx layout.Context, e *env.Env, entry catalogEntry
 		case cloud:
 			d.instant.name.Focus(gtx)
 		case len(entry.system.Releases) > 1:
-			d.releases.focus(gtx, d.release)
+			d.releases.focus(gtx)
 		case len(entry.system.Editions[d.release]) > 1:
-			d.editions.focus(gtx, d.edition)
+			d.editions.focus(gtx)
 		default:
 			gtx.Execute(key.FocusCmd{Tag: &d.create.Clickable})
 		}
@@ -157,41 +164,11 @@ func (d *catalogSetup) heading(gtx layout.Context, e *env.Env, entry catalogEntr
 	)
 }
 
-func machineDefaults(gtx layout.Context, e *env.Env) layout.Dimensions {
-	defaults := e.Snap.Settings.Defaults
-	value := func(icon *widget.Icon, label, amount string) layout.FlexChild {
-		return layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S1)}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S1)}.Layout(gtx,
-						layout.Rigid(appkit.Icon(e.Th, icon, 18, e.Th.R.Fg2)),
-						layout.Flexed(1, kit.Text(e.Th, e.Th.T.Detail, e.Th.R.Fg2, label)),
-					)
-				}),
-				layout.Rigid(kit.Text(e.Th, e.Th.T.Row, e.Th.R.Fg, amount)),
-			)
-		})
-	}
-	return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
-		value(icons.DeveloperBoard, "CPU", optionCount(defaults.Cores, "core")),
-		value(icons.Dns, "Memory", strconv.Itoa(defaults.RAMGB)+" GB"),
-		value(icons.HardDrive, "Disk", strconv.Itoa(defaults.DiskGB)+" GB"),
-	)
-}
-
+// installOptions are a machine's release, edition, name and size.
 func (d *catalogSetup) installOptions(gtx layout.Context, e *env.Env, system build.OS) layout.Dimensions {
-	hasEditions := len(system.Editions[d.release]) > 0
-	short := gtx.Constraints.Max.Y < gtx.Dp(245)
 	gap := gtx.Dp(e.Th.Sp.S3)
-	sideBySide := hasEditions && (short || gtx.Constraints.Max.X >= gtx.Dp(460))
-	height := gtx.Constraints.Max.Y - gtx.Dp(64)
-	if hasEditions && !sideBySide {
-		height = (height - gap) / 2
-	}
-	compact := short || height < gtx.Dp(130)
 	release := func(gtx layout.Context) layout.Dimensions {
-		releases := catalogReleases(system)
-		return d.releases.Layout(gtx, e, "Release", releases, d.release, build.DefaultRelease(system), height, compact, func(value string) {
+		return d.releases.Layout(gtx, e, "Release", catalogReleases(system), d.release, build.DefaultRelease(system), func(value string) {
 			d.release = value
 			d.edition = build.DefaultEdition(system, value)
 			d.editions.reset(gtx)
@@ -202,27 +179,37 @@ func (d *catalogSetup) installOptions(gtx layout.Context, e *env.Env, system bui
 		if system.OS == "windows" || system.OS == "windows-server" {
 			label = "Language"
 		}
-		return d.editions.Layout(gtx, e, label, system.Editions[d.release], d.edition, "", height, compact, func(value string) { d.edition = value })
+		return d.editions.Layout(gtx, e, label, system.Editions[d.release], d.edition, "", func(value string) { d.edition = value })
 	}
 	choices := func(gtx layout.Context) layout.Dimensions {
-		if !hasEditions {
+		if len(system.Editions[d.release]) == 0 {
 			return release(gtx)
 		}
-		if sideBySide {
-			return layout.Flex{Axis: layout.Horizontal, Gap: gap}.Layout(gtx, layout.Flexed(1, release), layout.Flexed(1, edition))
-		}
-		return layout.Flex{Axis: layout.Vertical, Gap: gap}.Layout(gtx, layout.Rigid(release), layout.Rigid(edition))
+		return layout.Flex{Axis: layout.Horizontal, Gap: gap}.Layout(gtx, layout.Flexed(1, release), layout.Flexed(1, edition))
 	}
-	note := wrappedCatalogText(e, "Start the machine after the download to run the installer.")
+	d.nameValidation.update(gtx, &d.name)
+	name := func(gtx layout.Context) layout.Dimensions {
+		d.name.Label, d.name.Placeholder, d.name.Help, d.name.Error = "Name", build.CatalogueName(system.OS, d.release, d.edition), "Leave it empty to use this name.", ""
+		if text := strings.TrimSpace(d.name.Text()); text != "" && d.nameValidation.show(false) {
+			d.name.Error = nameError(text)
+		}
+		return d.name.Layout(gtx, e.Th)
+	}
+	children := []layout.FlexChild{
+		layout.Rigid(choices),
+		layout.Rigid(name),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.size.Layout(gtx, e) }),
+		layout.Rigid(wrappedCatalogText(e, "Start the machine after the download to run the installer.")),
+	}
 	if d.err != "" && d.jobSlug == system.OS {
-		note = func(gtx layout.Context) layout.Dimensions {
-			return kit.Label{Style: e.Th.T.Detail, Color: e.Th.R.Jasper, MaxLines: 3}.Layout(gtx, e.Th, d.err)
-		}
+		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return kit.Label{Style: e.Th.T.Detail, Color: e.Th.R.Jasper, MaxLines: 4}.Layout(gtx, e.Th, d.err)
+		}))
 	}
-	return layout.Flex{Axis: layout.Vertical, Gap: gap}.Layout(gtx, layout.Rigid(choices), layout.Rigid(note))
+	return layout.Flex{Axis: layout.Vertical, Gap: gap}.Layout(gtx, children...)
 }
 
-func (d *catalogSetup) installAction(gtx layout.Context, e *env.Env, entry catalogEntry) layout.Dimensions {
+func (d *catalogSetup) installAction(gtx layout.Context, e *env.Env, entry catalogEntry, submit bool) layout.Dimensions {
 	engine := e.Snap.Host.Engine.Quickget
 	d.create.Small, d.create.Kind = true, kit.PlaqueGold
 	d.create.Label, d.create.Icon = "Download and create", icons.Download
@@ -230,31 +217,36 @@ func (d *catalogSetup) installAction(gtx layout.Context, e *env.Env, entry catal
 		d.create.Label, d.create.Icon = "Install VM engine", nil
 	}
 	d.create.Busy = d.pendingJob != "" || (engine && d.release == "")
-	if d.create.Clicked(gtx) {
+	name := strings.TrimSpace(d.name.Text())
+	invalid := name != "" && nameError(name) != ""
+	if d.create.Clicked(gtx) || submit && !d.create.Busy && !invalid {
 		if engine {
 			d.err, d.jobSlug = "", entry.id.slug
-			d.pendingJob = e.Ops.Create(entry.id.slug, d.release, d.edition)
+			d.pendingJob = e.Ops.Create(build.CreateOptions{OS: entry.id.slug, Release: d.release, Edition: d.edition, Name: name, Size: d.size.size()})
 			d.follow = true
 			d.create.Busy = d.pendingJob != ""
 		} else {
 			e.Ops.InstallEngine()
 		}
 	}
+	if invalid {
+		gtx = gtx.Disabled()
+	}
 	return d.create.Layout(gtx, e.Th)
 }
 
 func (d *catalogSetup) cloudFields(gtx layout.Context, e *env.Env) layout.Dimensions {
-	hint := "Starts headless. Connect over SSH as ryoku using your key."
+	hint := "Ready in about a minute, without a desktop. Open a terminal in it over SSH; Ryoport sets up the key."
 	engine := e.Snap.Host.Engine
 	if engine.Quickemu && engine.QEMU && !engine.KVM {
 		hint = "Enable KVM and allow access to /dev/kvm to start this machine."
 	}
 	children := []layout.FlexChild{layout.Rigid(wrappedCatalogText(e, hint))}
 	if d.instant.disposable.Value {
-		children = append(children, layout.Rigid(wrappedCatalogText(e, "Disposable deletes this machine when it stops.")))
+		children = append(children, layout.Rigid(wrappedCatalogText(e, "Everything written in the first run is thrown away when it stops.")))
 	}
 	if d.instant.sealed.Value {
-		children = append(children, layout.Rigid(wrappedCatalogText(e, "Sealed saves a snapshot you can roll back to.")))
+		children = append(children, layout.Rigid(wrappedCatalogText(e, "Sealed keeps a clean copy you can go back to in one click.")))
 	}
 	return d.instant.fields(gtx, e, children)
 }

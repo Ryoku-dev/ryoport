@@ -3,12 +3,14 @@ package vm
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestListAndGetFixtures(t *testing.T) {
@@ -97,7 +99,7 @@ ryovm_burn="1"
 	if !byName["cloud"].Instant || byName["cloud"].Burn || byName["cloud"].Disposable {
 		t.Fatalf("cloud marks = %+v", byName["cloud"])
 	}
-	if !byName["burn"].Burn || !byName["burn"].Disposable || byName["burn"].Running {
+	if !byName["burn"].Burn || byName["burn"].Disposable || byName["burn"].Running {
 		t.Fatalf("burn marks = %+v", byName["burn"])
 	}
 	if !byName["session"].Disposable || byName["session"].Burn || !byName["session"].Running {
@@ -216,10 +218,10 @@ port_forwards=("2022:22" "8080:80")
 	if err := manager.SetUSB("box", "1111:2222", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.AddPortForward("box", "2022:2222"); err != nil {
+	if err := manager.AddPortForward(context.Background(), "box", "2022:2222"); err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.RemovePortForward("box", "8080:80"); err != nil {
+	if err := manager.RemovePortForward(context.Background(), "box", "8080:80"); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(confPath)
@@ -318,9 +320,6 @@ ryovm_ssh_user="guest"
 		t.Fatalf("ordinary argv = %#v", ordinary)
 	}
 
-	if err := manager.SetConfig("box", "ryovm_burn", "1"); err == nil {
-		t.Fatal("SetConfig should reject a running machine")
-	}
 	writeFile(t, filepath.Join(root, "burn.conf"), `disk_img="burn/disk.qcow2"
 ryovm_ssh_user="ryoku"
 ryovm_burn="1"
@@ -364,10 +363,10 @@ func TestValidation(t *testing.T) {
 	if err := manager.Resize(context.Background(), "missing", "64GiB"); err == nil || err.Error() != "size must look like 64G or 4096M" {
 		t.Fatalf("bad size error = %v", err)
 	}
-	if err := manager.AddPortForward("missing", "0:22"); err == nil || err.Error() != "port out of range in '0:22'" {
+	if err := manager.AddPortForward(context.Background(), "missing", "0:22"); err == nil || err.Error() != "port out of range in '0:22'" {
 		t.Fatalf("bad port error = %v", err)
 	}
-	if err := manager.AddPortForward("missing", "host:22"); err == nil || err.Error() != "bad forward 'host:22' (want hostport:guestport)" {
+	if err := manager.AddPortForward(context.Background(), "missing", "host:22"); err == nil || err.Error() != "bad forward 'host:22' (want hostport:guestport)" {
 		t.Fatalf("bad forward error = %v", err)
 	}
 }
@@ -388,4 +387,177 @@ func writeFile(t *testing.T, path, content string) {
 
 func processID() string {
 	return strconv.Itoa(os.Getpid())
+}
+
+// fakeQuickemu puts a quickemu on PATH that keeps its pid file pointing at a
+// real process while "running" and records every call.
+func fakeQuickemu(t *testing.T, root string) string {
+	t.Helper()
+	bin, calls := t.TempDir(), filepath.Join(t.TempDir(), "calls")
+	script := `#!/bin/sh
+echo "$*" >>"` + calls + `"
+name=${2%.conf}
+case "$*" in
+*--kill*) rm -f "` + root + `/$name/$name.pid" ;;
+*) echo ` + processID() + ` >"` + root + `/$name/$name.pid" ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(bin, "quickemu"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	return calls
+}
+
+func TestCloneLeavesBehindWhatMachinesCannotShare(t *testing.T) {
+	root := t.TempDir()
+	manager := &Manager{Root: root}
+	writeFile(t, filepath.Join(root, "box.conf"), `guest_os="linux"
+disk_img="box/disk.qcow2"
+iso="box/system.iso"
+fixed_iso="box/seed.iso"
+macaddr="52:54:00:00:00:01"
+ssh_port="2222"
+port_forwards=("8080:80")
+ram="8G"
+`)
+	if err := os.Mkdir(filepath.Join(root, "box"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"disk.qcow2", "OVMF_VARS.fd", "seed.iso", "box.ports", "box.log"} {
+		writeFile(t, filepath.Join(root, "box", name), name)
+	}
+	if err := manager.Clone(context.Background(), "box", "copy"); err != nil {
+		t.Fatal(err)
+	}
+	conf, err := os.ReadFile(filepath.Join(root, "copy.conf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `guest_os="linux"
+disk_img="copy/disk.qcow2"
+fixed_iso="copy/seed.iso"
+ram="8G"
+`
+	if string(conf) != want {
+		t.Fatalf("config:\n%s", conf)
+	}
+	entries, _ := os.ReadDir(filepath.Join(root, "copy"))
+	var names []string
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	if !reflect.DeepEqual(names, []string{"OVMF_VARS.fd", "disk.qcow2", "seed.iso"}) {
+		t.Fatalf("files = %v", names)
+	}
+	if err := manager.Clone(context.Background(), "box", "copy"); err == nil {
+		t.Fatal("a clone replaced an existing machine")
+	}
+	writeFile(t, filepath.Join(root, "box", "box.pid"), processID())
+	if err := manager.Clone(context.Background(), "box", "other"); err == nil {
+		t.Fatal("a running machine's disk was copied")
+	}
+}
+
+func TestWhileOffStartsTheMachineTheWayItRan(t *testing.T) {
+	root := t.TempDir()
+	calls := fakeQuickemu(t, root)
+	manager := &Manager{Root: root}
+	writeFile(t, filepath.Join(root, "box.conf"), "disk_img=\"box/disk.qcow2\"\ndisplay=\"none\"\n")
+	if err := os.Mkdir(filepath.Join(root, "box"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(root, "box", "disk.qcow2"), "")
+	ran := 0
+	change := func() error {
+		ran++
+		if running(filepath.Join(root, "box", "box.pid")) {
+			t.Fatal("changed while it runs")
+		}
+		return nil
+	}
+	if err := manager.WhileOff(context.Background(), "box", true, time.Second, change); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(calls); err == nil || ran != 1 {
+		t.Fatal("a machine that was off got started")
+	}
+	writeFile(t, filepath.Join(root, "box", "box.pid"), processID())
+	if err := manager.WhileOff(context.Background(), "box", true, time.Second, change); err != nil {
+		t.Fatal(err)
+	}
+	log, _ := os.ReadFile(calls)
+	if want := "--vm box.conf --kill\n--vm box.conf --display none --viewer none\n"; string(log) != want || ran != 2 {
+		t.Fatalf("calls:\n%s", log)
+	}
+}
+
+func TestShutDownNeverKills(t *testing.T) {
+	root := t.TempDir()
+	calls := fakeQuickemu(t, root)
+	manager := &Manager{Root: root}
+	writeFile(t, filepath.Join(root, "box.conf"), "disk_img=\"box/disk.qcow2\"\n")
+	if err := os.Mkdir(filepath.Join(root, "box"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(root, "box", "box.pid"), processID())
+	listener, err := net.Listen("unix", filepath.Join(root, "box", "box-monitor.socket"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_, _ = conn.Write([]byte("(qemu)"))
+		_, _ = conn.Read(make([]byte, 64))
+		_, _ = conn.Write([]byte("(qemu)"))
+	}()
+	if err := manager.ShutDown(context.Background(), "box", 300*time.Millisecond); err == nil || !strings.Contains(err.Error(), "hasn't shut down yet") {
+		t.Fatalf("error = %v", err)
+	}
+	if _, err := os.Stat(calls); err == nil {
+		t.Fatal("the machine was killed")
+	}
+}
+
+func TestSettingsChangedWhileRunningWaitForARestart(t *testing.T) {
+	root := t.TempDir()
+	manager := &Manager{Root: root}
+	conf := filepath.Join(root, "box.conf")
+	writeFile(t, conf, "disk_img=\"box/disk.qcow2\"\n")
+	if err := os.Mkdir(filepath.Join(root, "box"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(root, "box", "disk.qcow2"), "")
+	writeFile(t, filepath.Join(root, "box", "box.pid"), processID())
+	past := time.Now().Add(-time.Minute)
+	if err := os.Chtimes(conf, past, past); err != nil {
+		t.Fatal(err)
+	}
+	waiting := func() bool {
+		detail, err := manager.Get(context.Background(), "box")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return detail.RestartToApply
+	}
+	if waiting() {
+		t.Fatal("nothing changed yet")
+	}
+	if err := manager.SetConfig("box", "ram", "8G"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(filepath.Join(root, "box", "box.pid"), past, past); err != nil {
+		t.Fatal(err)
+	}
+	if !waiting() {
+		t.Fatal("a change made while it runs is not reported")
+	}
+	if err := manager.SetConfig("box", "disk_size", "128G"); err == nil {
+		t.Fatal("the size of an existing disk was only written down")
+	}
 }

@@ -1,8 +1,10 @@
 package store
 
 import (
+	"cmp"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,11 +17,11 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/vm"
 )
 
-func deriveResources(snap *Snapshot, starting map[string]bool, containerPending map[string]model.State) []model.Resource {
+func deriveResources(snap *Snapshot, machinePending, containerPending map[string]model.State) []model.Resource {
 	resources := make([]model.Resource, 0, len(snap.Machines)+len(snap.Passthrough)+len(snap.Servers)+len(snap.Consoles)+len(snap.Containers)+len(snap.Jobs))
 	for name, machine := range snap.Machines {
 		id := model.NewID(model.KindMachine, name)
-		state := machineState(machine.Machine, starting[name], hasCreateJob(snap.Jobs, id))
+		state := machineState(machine, machinePending[name], hasCreateJob(snap.Jobs, id))
 		resources = append(resources, model.Resource{
 			ID: id, Kind: model.KindMachine, Name: name, State: state,
 			Detail: machineDetail(machine.Machine), Icon: machine.OS,
@@ -51,7 +53,7 @@ func deriveResources(snap *Snapshot, starting map[string]bool, containerPending 
 	}
 	for alias, server := range snap.Servers {
 		id := model.NewID(model.KindServer, alias)
-		state := serverState(server.Reach, server.Probe)
+		state := serverState(server)
 		icon := "server"
 		if server.Probe != nil {
 			if slug := build.DistroSlug(server.Probe.Distro); slug != "" {
@@ -90,16 +92,18 @@ func deriveResources(snap *Snapshot, starting map[string]bool, containerPending 
 	return resources
 }
 
-func machineState(machine vm.Machine, starting, creating bool) model.State {
+func machineState(machine *Machine, pending model.State, creating bool) model.State {
 	switch {
 	case creating:
 		return model.StateCreating
-	case starting:
-		return model.StateStarting
-	case !machine.Installed:
-		return model.StateAbsent
+	case pending != "":
+		return pending
+	case machine.Running && machine.Stats != nil && machine.Stats.Status == "paused":
+		return model.StatePaused
 	case machine.Running:
 		return model.StateRunning
+	case !machine.Installed:
+		return model.StateAbsent
 	default:
 		return model.StateStopped
 	}
@@ -107,7 +111,7 @@ func machineState(machine vm.Machine, starting, creating bool) model.State {
 
 func machinePrimary(state model.State) model.Verb {
 	switch state {
-	case model.StateRunning:
+	case model.StateRunning, model.StatePaused:
 		return model.VerbOpen
 	case model.StateStopped, model.StateAbsent:
 		return model.VerbStart
@@ -143,9 +147,17 @@ func passthroughPrimary(state model.State) model.Verb {
 	return model.VerbNone
 }
 
-func serverState(reach *remote.Reach, probe *remote.Probe) model.State {
+// serverState reads the port check first. A server behind a jump host never
+// answers that check from here, so only its probe counts.
+func serverState(server *Server) model.State {
+	reach, probe := server.Reach, server.Probe
 	if probe != nil && probe.NeedAuth {
 		return model.StateNeedsAuth
+	}
+	if server.ProxyJump != "" && probe != nil {
+		reach = &remote.Reach{Up: probe.OK, SSHUp: probe.OK}
+	} else if server.ProxyJump != "" {
+		reach = nil
 	}
 	if reach == nil {
 		return model.StateUnknown
@@ -153,7 +165,7 @@ func serverState(reach *remote.Reach, probe *remote.Probe) model.State {
 	if !reach.Up || !reach.SSHUp {
 		return model.StateOffline
 	}
-	if probe != nil && probe.FailedUnits > 0 {
+	if probe != nil && (probe.FailedUnits > 0 || !probe.OK) {
 		return model.StateDegraded
 	}
 	return model.StateOnline
@@ -281,12 +293,14 @@ func deriveAlerts(snap *Snapshot) []model.Alert {
 		alerts = append(alerts, model.Alert{ID: "kvm-unavailable", Severity: model.SeverityBad, Title: "KVM is unavailable", Body: "Enable hardware virtualisation and grant access to /dev/kvm.", Fix: model.FixEnableKVM})
 	}
 	for alias, server := range snap.Servers {
-		if serverState(server.Reach, server.Probe) == model.StateNeedsAuth {
+		if serverState(server) == model.StateNeedsAuth {
 			fix := model.FixDeployKey
 			if snap.Host.Keyring {
 				fix = model.FixSavePassword
 			}
 			alerts = append(alerts, model.Alert{ID: "server-auth:" + alias, Target: model.NewID(model.KindServer, alias), Severity: model.SeverityWarn, Title: alias + " needs a password", Body: "Save a password or deploy a key.", Fix: fix})
+		} else if title, body := serverTrouble(server); title != "" {
+			alerts = append(alerts, model.Alert{ID: "server:" + alias, Target: model.NewID(model.KindServer, alias), Severity: model.SeverityWarn, Title: alias + title, Body: body})
 		}
 	}
 	if snap.Host.Passthrough && snap.Loaded[SourcePassthrough] && !snap.GPU.Ready {
@@ -305,7 +319,35 @@ func deriveAlerts(snap *Snapshot) []model.Alert {
 	if snap.Update.Available {
 		alerts = append(alerts, model.Alert{ID: "update-available", Severity: model.SeverityWarn, Title: "Ryoport " + snap.Update.Latest + " is available", Body: "Open settings to review the update.", Fix: model.FixOpenSettings})
 	}
+	// They come out of maps; a list that swaps its rows can't be clicked.
+	slices.SortStableFunc(alerts, func(a, b model.Alert) int {
+		return cmp.Or(cmp.Compare(b.Severity, a.Severity), cmp.Compare(a.ID, b.ID))
+	})
 	return alerts
+}
+
+// diskFull is the share of a server's main disk that needs someone.
+const diskFull = 90
+
+// serverTrouble is the first thing wrong with a server. One that never
+// answered is left out: it may be a computer that is simply off.
+func serverTrouble(server *Server) (title, body string) {
+	probe := server.Probe
+	switch {
+	case !server.DownSince.IsZero():
+		return " stopped answering", server.Reach.Error
+	case probe == nil || serverState(server) == model.StateOffline:
+		return "", ""
+	case !probe.OK:
+		return " answers, but its figures can't be read", sentenceStart(probe.Error)
+	case probe.FailedUnits == 1 && len(probe.FailedNames) == 1:
+		return " has a failed service", probe.FailedNames[0]
+	case probe.FailedUnits > 0:
+		return fmt.Sprintf(" has %d failed services", probe.FailedUnits), strings.Join(probe.FailedNames, ", ")
+	case probe.DiskPct >= diskFull:
+		return fmt.Sprintf(" is %d%% full", probe.DiskPct), "The disk mounted at / is running out of space."
+	}
+	return "", ""
 }
 
 func firstLine(err error) string {

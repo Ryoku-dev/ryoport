@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"runtime"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -231,6 +232,34 @@ func Power(ctx context.Context, monitorSock string, action PowerAction) error {
 	defer m.close()
 	_, err = m.cmd(ctx, command)
 	return err
+}
+
+// Forward opens host port host to guest port guest on the user network, or
+// closes the host port when guest is empty. quickemu forwards both protocols.
+func Forward(ctx context.Context, monitorSock, host, guest string) error {
+	m, err := dialMonitor(ctx, monitorSock)
+	if err != nil {
+		return fmt.Errorf("monitor: %w", err)
+	}
+	defer m.close()
+	for _, protocol := range []string{"tcp", "udp"} {
+		command := "hostfwd_remove nic " + protocol + "::" + host
+		if guest != "" {
+			command = "hostfwd_add nic " + protocol + "::" + host + "-:" + guest
+		}
+		reply, err := m.cmd(ctx, command)
+		if err != nil {
+			return err
+		}
+		reply = strings.ToLower(reply)
+		if strings.Contains(reply, "could not set up") {
+			return fmt.Errorf("port %s is already in use on this computer", host)
+		}
+		if strings.Contains(reply, "unrecognized netdev") || strings.Contains(reply, "not in user mode") {
+			return errors.New("this machine isn't on the shared network, so ports can't be forwarded to it")
+		}
+	}
+	return nil
 }
 
 // Balloon changes the guest-visible memory size in MiB.

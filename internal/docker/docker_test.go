@@ -161,7 +161,7 @@ func TestListAndInspect(t *testing.T) {
 	engine := dockertest.Start(t, false)
 	engine.SetContainers(
 		dockertest.Container{
-			ID: "abc", Name: "web", Image: "nginx:1.27", State: "running", Health: "healthy", Project: "site",
+			ID: "abc", Name: "web", Image: "nginx:1.27", State: "running", Health: "healthy", Project: "site", DependsOn: "db:service_healthy:false,redis:service_started:true",
 			Env:   []string{"PASSWORD=hunter2", "PATH=/usr/bin"},
 			Ports: []dockertest.Port{{ContainerPort: 80, Protocol: "tcp", HostIP: "0.0.0.0", HostPort: 8080}, {ContainerPort: 443, Protocol: "tcp"}},
 		},
@@ -201,7 +201,7 @@ func TestListAndInspect(t *testing.T) {
 	if (Port{HostIP: "127.0.0.2", HostPort: 81}).URL() != "http://127.0.0.2:81" || (Port{HostIP: "::1", HostPort: 81}).URL() != "http://[::1]:81" {
 		t.Fatal("bound ports do not open their own address")
 	}
-	if web.Compose != (Compose{Project: "site", Service: "web", WorkingDir: "/srv/site"}) || web.RestartPolicy != "unless-stopped" {
+	if !reflect.DeepEqual(web.Compose, Compose{Project: "site", Service: "web", WorkingDir: "/srv/site", Files: []string{"/srv/site/compose.yaml"}, DependsOn: []string{"db", "redis"}}) || web.RestartPolicy != "unless-stopped" {
 		t.Fatalf("compose = %+v, restart %q", web.Compose, web.RestartPolicy)
 	}
 	if len(web.Networks) != 1 || web.Networks[0].IP != "172.17.0.2" || len(web.Mounts) != 1 || web.Mounts[0].Destination != "/data" {
@@ -244,7 +244,7 @@ func TestLogsDemux(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines, err := client.Logs(context.Background(), "plain", 10, false)
+	lines, err := client.Logs(context.Background(), "plain", 10, false, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +267,7 @@ func TestLogsDemux(t *testing.T) {
 		t.Fatalf("logs request = %+v", request)
 	}
 
-	lines, err = client.Logs(context.Background(), "tty", 1, true)
+	lines, err = client.Logs(context.Background(), "tty", 1, true, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,5 +385,60 @@ func TestEventsStream(t *testing.T) {
 	stream.Close()
 	if _, err := stream.Next(); err == nil {
 		t.Fatal("a closed stream kept reading")
+	}
+}
+
+func TestLogsReadOnlyWhatIsNew(t *testing.T) {
+	engine := dockertest.Start(t, false)
+	engine.SetContainers(dockertest.Container{ID: "b", Name: "tty", State: "running", TTY: true})
+	engine.SetLogs("tty", []byte("2026-11-30T10:00:00Z old\r\n2026-11-30T10:00:01Z new\r\n"))
+	client, _, err := Dial(context.Background(), engine.Socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The fake ignores since and answers both lines, as engines that round
+	// it down do.
+	lines, err := client.Logs(context.Background(), "tty", 100, true, time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC))
+	if err != nil || len(lines) != 1 || lines[0].Text != "new" {
+		t.Fatalf("lines = %+v, %v", lines, err)
+	}
+	if since := engine.Requests()[len(engine.Requests())-1].Query.Get("since"); since != "1796032800.000000000" {
+		t.Fatalf("since = %q", since)
+	}
+}
+
+func TestStorage(t *testing.T) {
+	engine := dockertest.Start(t, false)
+	engine.SetStorage(
+		`{"Images":[{"Id":"sha256:aaaaaaaaaaaaaaaa","RepoTags":["nginx:1.27"],"Size":100,"SharedSize":40,"Containers":2},
+			{"Id":"sha256:bbbbbbbbbbbbbbbb","RepoTags":["<none>:<none>"],"Size":100,"SharedSize":40,"Containers":0}],
+		"Volumes":[{"Name":"data","UsageData":{"Size":7,"RefCount":1},"Labels":{"com.docker.compose.project":"site"}},{"Name":"unmeasured"}],
+		"BuildCache":[{"Size":5},{"Size":50,"InUse":true},{"Size":500,"Shared":true}]}`,
+		`[{"Id":"n1","Name":"bridge","IPAM":{"Config":[{"Subnet":"172.17.0.0/16"}]}},{"Id":"n2","Name":"site_default"}]`)
+	client, _, err := Dial(context.Background(), engine.Socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	storage, err := client.Storage(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if images, bytes := storage.Unused(); images != 1 || bytes != 65 {
+		t.Fatalf("unused = %d images, %d bytes", images, bytes)
+	}
+	if label := storage.Images[1].Label(); label != "untagged bbbbbbbbbbbb" {
+		t.Fatalf("label = %q", label)
+	}
+	if v := storage.Volumes; v[0].Size != 7 || v[0].Project != "site" || v[1].Size != -1 {
+		t.Fatalf("volumes = %+v", v)
+	}
+	if n := storage.Networks; !n[0].BuiltIn() || n[0].Subnet != "172.17.0.0/16" || n[1].BuiltIn() {
+		t.Fatalf("networks = %+v", n)
+	}
+	if err := client.RemoveImage(context.Background(), storage.Images[1].ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if last := engine.Requests()[len(engine.Requests())-1]; last.Method != http.MethodDelete || last.Path != "/images/sha256:bbbbbbbbbbbbbbbb" || last.Query.Has("force") {
+		t.Fatalf("remove = %+v", last)
 	}
 }

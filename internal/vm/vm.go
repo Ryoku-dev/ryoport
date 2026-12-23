@@ -47,6 +47,14 @@ type Machine struct {
 	TPM        bool   `json:"tpm"`
 	SecureBoot bool   `json:"secureboot"`
 	UEFI       bool   `json:"uefi"`
+	// Network is quickemu's network setting: empty for the usual NAT,
+	// "restrict" for no way out, "none", or a bridge.
+	Network string `json:"network,omitempty"`
+	// Shared is the folder of this computer the guest can open: empty for
+	// quickemu's default, the public folder, or "none".
+	Shared string `json:"shared,omitempty"`
+	// RestartToApply is set when the settings changed since it started.
+	RestartToApply bool `json:"-"`
 }
 
 // Snapshot is a named qcow2 snapshot.

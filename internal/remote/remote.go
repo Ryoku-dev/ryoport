@@ -86,6 +86,8 @@ type Reach struct {
 	Up    bool   `json:"up"`
 	RTTMs int    `json:"rttMs"`
 	SSHUp bool   `json:"sshUp"`
+	// Error says in plain words why the port did not answer.
+	Error string `json:"-"`
 }
 
 type Probe struct {
@@ -115,6 +117,8 @@ type Probe struct {
 	Services       map[string]string `json:"services,omitempty"`
 	Error          string            `json:"error,omitempty"`
 	NeedAuth       bool              `json:"needAuth,omitempty"`
+	// FailedNames are the first units FailedUnits counts.
+	FailedNames []string `json:"-"`
 }
 
 func (p Probe) MarshalJSON() ([]byte, error) {
@@ -410,6 +414,7 @@ func (m *Manager) Ping(ctx context.Context, alias string) Reach {
 	start := time.Now()
 	conn, err := (&net.Dialer{}).DialContext(dialCtx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
+		result.Error = dialError(err, host, port)
 		return result
 	}
 	conn.Close()
@@ -417,6 +422,19 @@ func (m *Manager) Ping(ctx context.Context, alias string) Reach {
 	result.SSHUp = true
 	result.RTTMs = int(time.Since(start).Milliseconds())
 	return result
+}
+
+func dialError(err error, host string, port int) string {
+	var lookup *net.DNSError
+	switch {
+	case errors.As(err, &lookup):
+		return "The name " + host + " doesn't resolve"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return host + " refuses connections on port " + strconv.Itoa(port)
+	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH):
+		return "There is no route to " + host
+	}
+	return host + " doesn't answer on port " + strconv.Itoa(port)
 }
 
 func (m *Manager) PingAll(ctx context.Context) []Reach {
@@ -1180,26 +1198,16 @@ echo "disk_read_bytes=${1:-0}"; echo "disk_write_bytes=${2:-0}"
 set -- $(awk -F'[: ]+' 'NR>2 && $2!="lo"{rx+=$3; tx+=$11} END{print rx+0, tx+0}' /proc/net/dev)
 echo "net_rx_bytes=${1:-0}"; echo "net_tx_bytes=${2:-0}"
 command -v systemctl >/dev/null 2>&1 && echo "failed_units=$(systemctl --failed --no-legend 2>/dev/null | wc -l)"
+command -v systemctl >/dev/null 2>&1 && echo "failed_names=$(systemctl --failed --no-legend --plain 2>/dev/null | awk "NR<=8{printf \"%s \",\$1}")"
 echo "logins=$(who 2>/dev/null | wc -l)"
 ps -eo pcpu,comm --sort=-pcpu 2>/dev/null | awk "NR>1&&NR<=4{printf \"top%d=%s:%s\n\",NR-1,\$2,\$1}"`
 
 func probeOne(ctx context.Context, alias string, watch []string, passwordAlias string) Probe {
-	_ = xdg.EnsureDir(xdg.SSHDir())
-	opts := nonInteractiveOpts()
-	env := os.Environ()
 	usePassword := passwordAlias != ""
-	if usePassword {
-		opts = passwordOpts()
-		askpass, err := ensureAskpass()
-		if err != nil {
-			return Probe{Alias: alias, Error: err.Error()}
-		}
-		env = append(env, "SSH_ASKPASS="+askpass, "SSH_ASKPASS_REQUIRE=force", "RYOPORT_ALIAS="+passwordAlias)
+	cmd, err := scriptCommand(ctx, alias, passwordAlias, buildProbeScript(watch))
+	if err != nil {
+		return Probe{Alias: alias, Error: err.Error()}
 	}
-	args := append(opts, alias, "sh", "-s")
-	cmd := exec.CommandContext(ctx, "ssh", args...)
-	cmd.Env = env
-	cmd.Stdin = strings.NewReader(buildProbeScript(watch))
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	output, err := cmd.Output()
@@ -1209,6 +1217,66 @@ func probeOne(ctx context.Context, alias string, watch []string, passwordAlias s
 		return Probe{Alias: alias, Error: message, NeedAuth: auth}
 	}
 	return fillProbe(alias, values)
+}
+
+// scriptCommand runs script in a shell on alias without ever asking anything.
+func scriptCommand(ctx context.Context, alias, passwordAlias, script string) (*exec.Cmd, error) {
+	_ = xdg.EnsureDir(xdg.SSHDir())
+	opts, env := nonInteractiveOpts(), os.Environ()
+	if passwordAlias != "" {
+		opts = passwordOpts()
+		askpass, err := ensureAskpass()
+		if err != nil {
+			return nil, err
+		}
+		env = append(env, "SSH_ASKPASS="+askpass, "SSH_ASKPASS_REQUIRE=force", "RYOPORT_ALIAS="+passwordAlias)
+	}
+	cmd := exec.CommandContext(ctx, "ssh", append(opts, alias, "sh", "-s")...)
+	cmd.Env = env
+	cmd.Stdin = strings.NewReader(script)
+	return cmd, nil
+}
+
+const (
+	runTimeout   = 2 * time.Minute
+	runOutputMax = 64 << 10
+)
+
+// Run runs command on alias and returns what it printed, both streams in
+// order. exit is the command's own exit code; err means it never ran.
+func (m *Manager) Run(ctx context.Context, alias, command string) (output string, exit int, err error) {
+	if !ValidAlias(alias) {
+		return "", 0, errors.New("bad alias")
+	}
+	if strings.TrimSpace(command) == "" || strings.ContainsRune(command, 0) {
+		return "", 0, errors.New("invalid remote command")
+	}
+	plan := m.connectionPlan(ctx, alias)
+	ctx, cancel := context.WithTimeout(ctx, runTimeout)
+	defer cancel()
+	// The command must not read the rest of the script as its input.
+	cmd, err := scriptCommand(ctx, alias, plan.passwordAlias, "{ "+command+"\n} 2>&1 </dev/null\n")
+	if err != nil {
+		return "", 0, err
+	}
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	data, runErr := cmd.Output()
+	if len(data) > runOutputMax {
+		data = append([]byte("…\n"), data[len(data)-runOutputMax:]...)
+	}
+	output = strings.ToValidUTF8(string(data), "\uFFFD")
+	var exitErr *exec.ExitError
+	switch {
+	case runErr == nil:
+		return output, 0, nil
+	case ctx.Err() == context.DeadlineExceeded:
+		return output, 0, fmt.Errorf("still running after %s, so Ryoport stopped waiting", runTimeout)
+	case errors.As(runErr, &exitErr) && exitErr.ExitCode() != 255:
+		return output, exitErr.ExitCode(), nil
+	}
+	message, _ := probeError(ctx, runErr, stderr.String(), plan.passwordAlias != "")
+	return output, 0, errors.New(message)
 }
 
 func nonInteractiveOpts() []string {
@@ -1269,6 +1337,11 @@ func fillProbe(alias string, values map[string]string) Probe {
 			break
 		}
 		probe.TopProcs = append(probe.TopProcs, value)
+	}
+	for _, unit := range strings.Fields(values["failed_names"]) {
+		if validUnit(unit) {
+			probe.FailedNames = append(probe.FailedNames, unit)
+		}
 	}
 	for key, value := range values {
 		if service, ok := strings.CutPrefix(key, "service."); ok {

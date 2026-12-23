@@ -1,7 +1,9 @@
 package store
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -193,8 +195,6 @@ func (s *Store) UpdateSettings(change func(*config.Settings)) {
 		}
 		s.mu.Lock()
 		s.settings = settings
-		s.recordLocked(model.EventOK, "Saved settings", "", "")
-		s.pushNoticeLocked(model.EventOK, "Saved settings", "", "")
 		s.publishLocked()
 		s.mu.Unlock()
 		s.o.Invalidate()
@@ -202,30 +202,86 @@ func (s *Store) UpdateSettings(change func(*config.Settings)) {
 	}()
 }
 
-func (s *Store) Start(name string, display vm.Display, disposable bool) {
-	id := model.NewID(model.KindMachine, name)
+// setMachinePending shows state on a machine's row until the next one is
+// set; empty goes back to what the machine reports.
+func (s *Store) setMachinePending(name string, state model.State) {
 	s.mu.Lock()
-	s.starting[name] = true
+	if state == "" {
+		delete(s.machinePending, name)
+	} else {
+		s.machinePending[name] = state
+	}
 	s.publishLocked()
 	s.mu.Unlock()
 	s.o.Invalidate()
+}
+
+func (s *Store) Start(name string, display vm.Display, disposable bool) {
+	id := model.NewID(model.KindMachine, name)
+	s.setMachinePending(name, model.StateStarting)
 	s.runAction(id, "Started "+name, "start "+name, func(ctx context.Context) error {
 		return s.o.VM.Launch(ctx, name, display, disposable)
 	}, func(ok bool) {
 		if !ok {
-			s.mu.Lock()
-			delete(s.starting, name)
-			s.publishLocked()
-			s.mu.Unlock()
-			s.o.Invalidate()
+			s.setMachinePending(name, "")
 		}
 		go s.refreshMachines()
 	})
 }
 
+// shutDownWait is how long a guest gets to shut down before Ryoport says it
+// has not. Installing updates can take longer; nothing is killed.
+const shutDownWait = 90 * time.Second
+
+// Stop shuts a machine down, or cuts its power. Cutting the power does not
+// wait its turn: it is what people reach for while a shutdown hangs.
 func (s *Store) Stop(name string, force bool) {
 	id := model.NewID(model.KindMachine, name)
-	s.runAction(id, "Stopped "+name, "stop "+name, func(ctx context.Context) error { return s.o.VM.Stop(ctx, name, force) }, func(bool) { go s.refreshMachines() })
+	s.setMachinePending(name, model.StateStopping)
+	after := func() {
+		s.refreshMachines()
+		s.setMachinePending(name, "")
+	}
+	if force {
+		go func() {
+			err := s.o.VM.Stop(s.currentContext(), name, true)
+			after()
+			if err != nil {
+				s.finishAction(model.EventError, "Couldn't force off "+name, id, err)
+				return
+			}
+			s.finishAction(model.EventOK, "Forced off "+name, id, nil)
+		}()
+		return
+	}
+	s.runAction(id, "Shut down "+name, "shut down "+name, func(ctx context.Context) error {
+		return s.o.VM.ShutDown(ctx, name, shutDownWait)
+	}, func(bool) { after() })
+}
+
+// Restart shuts a machine down and starts it again, which is also what picks
+// up changed hardware.
+func (s *Store) Restart(name string) {
+	s.whileOff(name, false, "Restarted "+name, "restart "+name, func(context.Context) error { return nil })
+}
+
+// whileOff runs change with the machine off and starts it again when it ran.
+func (s *Store) whileOff(name string, force bool, success, failure string, change func(context.Context) error) {
+	machine := s.Snapshot().Machines[name]
+	if machine != nil && machine.Running {
+		s.setMachinePending(name, model.StateStopping)
+	}
+	s.runAction(model.NewID(model.KindMachine, name), success, failure, func(ctx context.Context) error {
+		return s.o.VM.WhileOff(ctx, name, force, shutDownWait, func() error {
+			if machine != nil && machine.Running {
+				defer s.setMachinePending(name, model.StateStarting)
+			}
+			return change(ctx)
+		})
+	}, func(bool) {
+		s.refreshMachines()
+		s.setMachinePending(name, "")
+	})
 }
 
 func (s *Store) OpenViewer(name string) {
@@ -264,12 +320,34 @@ func (s *Store) SetConfig(name, key, value string) {
 	s.runAction(id, "Saved "+name, "save "+name, func(context.Context) error { return s.o.VM.SetConfig(name, key, value) }, func(bool) { go s.refreshMachines() })
 }
 
+// CreateSnapshot takes a snapshot. A running machine is shut down for it and
+// started again.
 func (s *Store) CreateSnapshot(name, tag string) {
-	s.machineAction(name, "Created snapshot "+tag+" for "+name, "create snapshot for "+name, func(ctx context.Context) error { return s.o.VM.CreateSnapshot(ctx, name, tag) })
+	s.whileOff(name, false, "Took snapshot "+tag+" of "+name, "take a snapshot of "+name, func(ctx context.Context) error {
+		return s.o.VM.CreateSnapshot(ctx, name, tag)
+	})
 }
 
+// RestoreSnapshot goes back to a snapshot. A running machine is cut off, since
+// what it holds is thrown away, and started again.
 func (s *Store) RestoreSnapshot(name, tag string) {
-	s.machineAction(name, "Restored snapshot "+tag+" for "+name, "restore snapshot for "+name, func(ctx context.Context) error { return s.o.VM.RestoreSnapshot(ctx, name, tag) })
+	s.whileOff(name, true, "Rolled "+name+" back to "+tag, "roll "+name+" back", func(ctx context.Context) error {
+		return s.o.VM.RestoreSnapshot(ctx, name, tag)
+	})
+}
+
+// Clone copies a machine under a new name as a job.
+func (s *Store) Clone(name, as string) string {
+	target := model.NewID(model.KindMachine, as)
+	return s.startJob("Create "+as, target, "Created", func(ctx context.Context, emit func(build.Event)) (string, error) {
+		lock := s.resourceLock(model.NewID(model.KindMachine, name))
+		lock.Lock()
+		defer lock.Unlock()
+		emit(build.Event{Phase: build.PhaseLog, Line: "Copying " + name})
+		return as, s.o.VM.WhileOff(ctx, name, false, shutDownWait, func() error {
+			return s.o.VM.Clone(ctx, name, as)
+		})
+	})
 }
 
 func (s *Store) DeleteSnapshot(name, tag string) {
@@ -316,11 +394,11 @@ func (s *Store) SetUSB(name, idValue string, on bool) {
 }
 
 func (s *Store) AddForward(name, spec string) {
-	s.machineAuxAction(name, "Added port forward to "+name, "add port forward to "+name, func(context.Context) error { return s.o.VM.AddPortForward(name, spec) })
+	s.machineAuxAction(name, "Added port forward to "+name, "add port forward to "+name, func(ctx context.Context) error { return s.o.VM.AddPortForward(ctx, name, spec) })
 }
 
 func (s *Store) RemoveForward(name, spec string) {
-	s.machineAuxAction(name, "Removed port forward from "+name, "remove port forward from "+name, func(context.Context) error { return s.o.VM.RemovePortForward(name, spec) })
+	s.machineAuxAction(name, "Removed port forward from "+name, "remove port forward from "+name, func(ctx context.Context) error { return s.o.VM.RemovePortForward(ctx, name, spec) })
 }
 
 func (s *Store) machineAuxAction(name, success, failure string, fn func(context.Context) error) {
@@ -344,25 +422,28 @@ func (s *Store) VirtIO(name string) string {
 	})
 }
 
-func (s *Store) Create(osName, release, edition string) string {
+// Create downloads and makes a catalogue machine. Sizes left at zero come
+// from Settings.
+func (s *Store) Create(options build.CreateOptions) string {
 	defaults := s.Snapshot().Settings.Defaults
-	options := build.CreateOptions{
-		OS: osName, Release: release, Edition: edition,
-		Cores: defaults.Cores, RAMGB: defaults.RAMGB, DiskGB: defaults.DiskGB,
-	}
-	return s.startJob("Create "+osName, "", "Created", func(ctx context.Context, emit func(build.Event)) (string, error) {
+	options.Cores = cmp.Or(options.Cores, defaults.Cores)
+	options.RAMGB = cmp.Or(options.RAMGB, defaults.RAMGB)
+	options.DiskGB = cmp.Or(options.DiskGB, defaults.DiskGB)
+	return s.startJob("Create "+cmp.Or(options.Name, options.OS), "", "Created", func(ctx context.Context, emit func(build.Event)) (string, error) {
 		return s.o.Build.Create(ctx, options, emit)
 	})
 }
 
-func (s *Store) Import(name, iso, guest, osName string) {
+func (s *Store) Import(name, iso, guest, osName string, size build.Size) {
 	id := model.NewID(model.KindMachine, name)
-	s.runAction(id, "Imported "+name, "import "+name, func(context.Context) error { return s.o.Build.Import(name, iso, guest, osName) }, func(bool) { go s.refreshMachines() })
+	s.runAction(id, "Created "+name, "create "+name, func(context.Context) error { return s.o.Build.Import(name, iso, guest, osName, size) }, func(bool) { go s.refreshMachines() })
 }
 
 func (s *Store) Instant(options build.InstantOptions) string {
 	defaults := s.Snapshot().Settings.Defaults
-	options.Cores, options.RAMGB, options.DiskGB = defaults.Cores, defaults.RAMGB, defaults.DiskGB
+	options.Cores = cmp.Or(options.Cores, defaults.Cores)
+	options.RAMGB = cmp.Or(options.RAMGB, defaults.RAMGB)
+	options.DiskGB = cmp.Or(options.DiskGB, defaults.DiskGB)
 	name := options.Name
 	if name == "" {
 		name = options.OS + "-instant"
@@ -373,10 +454,10 @@ func (s *Store) Instant(options build.InstantOptions) string {
 	})
 }
 
-func (s *Store) Spawn(template, name string, disposable bool) string {
-	target := model.NewID(model.KindMachine, name)
-	return s.startJob("Create "+name, target, "Created", func(ctx context.Context, _ func(build.Event)) (string, error) {
-		return s.o.Build.Spawn(ctx, template, name, disposable)
+func (s *Store) Spawn(options build.SpawnOptions) string {
+	target := model.NewID(model.KindMachine, options.Name)
+	return s.startJob("Create "+options.Name, target, "Created", func(ctx context.Context, _ func(build.Event)) (string, error) {
+		return s.o.Build.Spawn(ctx, options)
 	})
 }
 
@@ -440,6 +521,46 @@ func (s *Store) OpenFiles(alias string) {
 func (s *Store) RunCommand(alias, command string) {
 	id := model.NewID(model.KindServer, alias)
 	s.runAction(id, "Opened command on "+alias, "run command on "+alias, func(context.Context) error { return s.o.Remote.RunInTerminal(alias, command) }, nil)
+}
+
+// runsKept is how many commands sent to several servers stay readable.
+const runsKept = 5
+
+// RunOn runs one command on several servers at once and publishes what each
+// answered in Snapshot.Runs, newest first.
+func (s *Store) RunOn(aliases []string, command string) {
+	s.mu.Lock()
+	s.nextID++
+	run := Run{ID: s.nextID, Command: command, Started: s.o.Now(), Results: make([]RunResult, len(aliases))}
+	for i, alias := range aliases {
+		run.Results[i].Alias = alias
+	}
+	s.runs = append([]Run{run}, s.runs[:min(len(s.runs), runsKept-1)]...)
+	s.publishLocked()
+	s.mu.Unlock()
+	s.o.Invalidate()
+	for i, alias := range aliases {
+		go func() {
+			output, exit, err := s.o.Remote.Run(s.currentContext(), alias, command)
+			result := RunResult{Alias: alias, Done: true, Output: output, Exit: exit, Error: firstLine(err)}
+			s.mu.Lock()
+			s.runs = slices.Clone(s.runs)
+			for r := range s.runs {
+				if s.runs[r].ID == run.ID {
+					s.runs[r].Results = slices.Clone(s.runs[r].Results)
+					s.runs[r].Results[i] = result
+				}
+			}
+			level, text := model.EventOK, "Ran "+command+" on "+alias
+			if err != nil || exit != 0 {
+				level, text = model.EventWarn, command+" failed on "+alias
+			}
+			s.recordLocked(level, text, model.NewID(model.KindServer, alias), result.Error)
+			s.publishLocked()
+			s.mu.Unlock()
+			s.o.Invalidate()
+		}()
+	}
 }
 
 func (s *Store) SaveServer(input remote.HostInput, previous string) {

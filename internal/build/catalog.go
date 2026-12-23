@@ -255,11 +255,52 @@ func DefaultRelease(o OS) string {
 	return ""
 }
 
+// windowsLanguages names this computer's language the way Microsoft lists it,
+// from the first locale that is set, with English behind it.
+func windowsLanguages(locales ...string) []string {
+	locale := ""
+	for _, value := range locales {
+		if locale == "" {
+			locale = value
+		}
+	}
+	language, region, _ := strings.Cut(strings.SplitN(locale, ".", 2)[0], "_")
+	names := map[string]string{
+		"ar": "Arabic", "bg": "Bulgarian", "cs": "Czech", "da": "Danish", "de": "German", "el": "Greek", "es": "Spanish",
+		"et": "Estonian", "fi": "Finnish", "fr": "French", "he": "Hebrew", "hr": "Croatian", "hu": "Hungarian",
+		"it": "Italian", "ja": "Japanese", "ko": "Korean", "lt": "Lithuanian", "lv": "Latvian", "nb": "Norwegian",
+		"nl": "Dutch", "pl": "Polish", "pt": "Portuguese", "ro": "Romanian", "ru": "Russian", "sk": "Slovak",
+		"sl": "Slovenian", "sr": "Serbian Latin", "sv": "Swedish", "th": "Thai", "tr": "Turkish", "uk": "Ukrainian",
+	}
+	name := names[language]
+	switch {
+	case region == "BR":
+		name = "Brazilian Portuguese"
+	case region == "MX":
+		name = "Spanish (Mexico)"
+	case region == "CA" && language == "fr":
+		name = "French Canadian"
+	case language == "zh" && (region == "TW" || region == "HK"):
+		name = "Chinese (Traditional)"
+	case language == "zh":
+		name = "Chinese (Simplified)"
+	case language == "en" && region != "US":
+		name = "English International"
+	}
+	return []string{name, "English (United States)", "English International", "English"}
+}
+
 func DefaultEdition(o OS, release string) string {
 	editions := o.Editions[release]
-	for _, preferred := range []string{"standard", "default", "gnome", "plasma", "kde"} {
-		if contains(editions, preferred) {
-			return preferred
+	preferred := []string{"standard", "default", "workstation", "desktop", "gnome", "plasma", "kde"}
+	if strings.HasPrefix(o.OS, "windows") {
+		preferred = windowsLanguages(os.Getenv("LC_ALL"), os.Getenv("LC_MESSAGES"), os.Getenv("LANG"))
+	}
+	for _, wanted := range preferred {
+		for _, edition := range editions {
+			if strings.EqualFold(edition, wanted) {
+				return edition
+			}
 		}
 	}
 	if len(editions) > 0 {

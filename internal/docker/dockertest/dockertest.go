@@ -45,7 +45,9 @@ type Container struct {
 	TTY      bool
 	Ports    []Port
 	Project  string
-	Env      []string
+	// DependsOn is compose's label as it writes it, "db:service_started:true".
+	DependsOn string
+	Env       []string
 }
 
 type Engine struct {
@@ -56,6 +58,8 @@ type Engine struct {
 	containers []Container
 	logs       map[string][]byte
 	stats      map[string]string
+	usage      string
+	networks   string
 	requests   []Request
 	events     chan []byte
 	opened     chan struct{}
@@ -108,6 +112,13 @@ func (e *Engine) SetLogs(name string, body []byte) {
 func (e *Engine) SetStats(name, body string) {
 	e.mu.Lock()
 	e.stats[name] = body
+	e.mu.Unlock()
+}
+
+// SetStorage sets the JSON /system/df and /networks answer.
+func (e *Engine) SetStorage(usage, networks string) {
+	e.mu.Lock()
+	e.usage, e.networks = usage, networks
 	e.mu.Unlock()
 }
 
@@ -165,6 +176,16 @@ func (e *Engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		e.list(w)
 	case strings.HasPrefix(path, "/containers/"):
 		e.container(w, r, strings.TrimPrefix(path, "/containers/"))
+	case path == "/system/df":
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		_, _ = w.Write([]byte(e.usage))
+	case path == "/networks":
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		_, _ = w.Write([]byte(e.networks))
+	case r.Method == http.MethodDelete:
+		w.WriteHeader(http.StatusNoContent)
 	default:
 		http.NotFound(w, r)
 	}
@@ -286,6 +307,8 @@ func inspect(c Container) map[string]any {
 		labels["com.docker.compose.project"] = c.Project
 		labels["com.docker.compose.service"] = c.Name
 		labels["com.docker.compose.project.working_dir"] = "/srv/" + c.Project
+		labels["com.docker.compose.project.config_files"] = "/srv/" + c.Project + "/compose.yaml"
+		labels["com.docker.compose.depends_on"] = c.DependsOn
 	}
 	return map[string]any{
 		"Id": c.ID, "Name": "/" + c.Name, "Created": "2026-11-30T09:59:00Z",
