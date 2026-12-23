@@ -4,13 +4,19 @@ import (
 	"image"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
+	"time"
 
+	"gioui.org/f32"
 	"gioui.org/io/input"
+	"gioui.org/io/pointer"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
 
+	"github.com/ryoku-dev/ryoport/internal/docker"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
@@ -287,5 +293,60 @@ func TestGroupFilterKeepsPinnedRows(t *testing.T) {
 	e.Snap.Resources = e.Snap.Resources[2:]
 	if got := v.found(e); len(got) != 2 || v.group != "" {
 		t.Fatalf("a group that is gone still narrows the list: %d, %q", len(got), v.group)
+	}
+}
+
+// A press in the middle of a container opens it: what appears under the
+// pointer there once stopped it instead. What stands over it goes with the
+// pointer, also when the page was left meanwhile.
+func TestNothingAppearsUnderAPressOnAContainer(t *testing.T) {
+	e := homeFixture()
+	e.Nav.Page = store.PageContainers
+	e.Snap.Host.Containers.Reachable = true
+	e.Snap.Loaded = map[store.Source]bool{sectionSource(store.PageContainers): true}
+	e.Snap.Containers = map[string]*store.Container{"job0": {Container: docker.Container{Name: "job0", State: "running"}}}
+	for i := range 9 { // many, so that each has one line
+		name := "job" + strconv.Itoa(i)
+		e.Snap.Resources = append(e.Snap.Resources, model.Resource{ID: model.NewID(model.KindContainer, name), Kind: model.KindContainer, Name: name, State: model.StateRunning, Group: "shop"})
+	}
+	e.Ops = quietOps{}
+	view, router := New(store.PageContainers), new(input.Router)
+	draw := func() (job image.Rectangle, over []image.Rectangle) {
+		var ops op.Ops
+		e.Frame++
+		e.Now = e.Now.Add(2 * time.Second)
+		view.Layout(layout.Context{Ops: &ops, Constraints: layout.Exact(image.Pt(860, 700)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Now: e.Now, Source: router.Source()}, e)
+		router.Frame(&ops)
+		for _, node := range router.AppendSemantics(nil) {
+			switch {
+			case node.Desc.Label == "job0, Running":
+				job = node.Desc.Bounds
+			case node.Desc.Class == semantic.Button && node.Desc.Bounds != job && node.Desc.Bounds.In(job):
+				over = append(over, node.Desc.Bounds)
+			}
+		}
+		return job, over
+	}
+	draw()
+	job, _ := draw()
+	middle := job.Min.Add(job.Size().Div(2))
+	router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: f32.Pt(float32(middle.X), float32(middle.Y))})
+	draw()
+	draw()
+	_, over := draw()
+	if len(over) == 0 {
+		t.Fatal("nothing shows over the container under the pointer")
+	}
+	for _, button := range over {
+		if middle.In(button) {
+			t.Errorf("a button at %v lies on the middle of %v", button, job)
+		}
+	}
+	e.Frame += 5 // another page
+	router = new(input.Router)
+	draw()
+	draw()
+	if _, over := draw(); len(over) != 0 {
+		t.Errorf("%d buttons stay over a container the pointer has left", len(over))
 	}
 }

@@ -78,10 +78,31 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 	}
 	pointed := false
 	for _, one := range w.tiles {
-		pointed = pointed || one.pointed()
+		pointed = pointed || one.pointed(e)
 	}
 	w.pointed = pointed
-	if pointed && w.page != store.PageContainers {
+	switch {
+	case !pointed:
+	case w.page == store.PageContainers:
+		rows = nil
+		for i := range groups {
+			groups[i].Rows = held(groups[i].Rows, w.order)
+		}
+		first := make([]model.Resource, len(groups))
+		for i, g := range groups {
+			first[i] = g.Rows[0]
+		}
+		first = held(first, w.order)
+		slices.SortFunc(groups, func(a, b Group) int {
+			at := func(g Group) int {
+				return slices.IndexFunc(first, func(r model.Resource) bool { return r.ID == g.Rows[0].ID })
+			}
+			return at(a) - at(b)
+		})
+		for _, g := range groups {
+			rows = append(rows, g.Rows...)
+		}
+	default:
 		rows = held(rows, w.order)
 	}
 	w.order = w.order[:0]
@@ -163,12 +184,9 @@ func machineRank(r model.Resource) int {
 	return 3
 }
 
-// held keeps the tiles where they were while the pointer is among them: one
-// that starts would jump away from under it.
+// held keeps rows where they were while the pointer is among them: one that
+// starts or stops would jump, and put another under a press meant for it.
 func held(rows []model.Resource, before []model.ID) []model.Resource {
-	if len(rows) != len(before) {
-		return rows
-	}
 	at := make(map[model.ID]int, len(before))
 	for i, id := range before {
 		at[id] = i
@@ -218,6 +236,7 @@ func (w *wall) layoutTile(gtx layout.Context, e *env.Env, r model.Resource, boun
 	size := bounds.Size()
 	gtx.Constraints = layout.Exact(size)
 	one := w.tiles.of(r.ID)
+	one.drawn(e)
 	one.answer(gtx, e, r.ID)
 	if e.Nav.Selected == r.ID {
 		e.Nav.GrowFrom(bounds)
@@ -255,21 +274,13 @@ func (t *tile) answer(gtx layout.Context, e *env.Env, id model.ID) {
 	}
 }
 
-func (t *tile) pointed() bool {
-	near := t.Hovered() || t.box.Hovered() || t.more.Hovered()
-	for _, b := range t.buttons {
-		near = near || b.Hovered()
-	}
-	return near
-}
-
 // over is what a tile shows while the pointer is on it: the acts of its table
 // row, and the box that chooses it, which stays while any is chosen. They lie
 // over the tile's button and not in it, so a press on one is only that.
 func (t *tile) over(gtx layout.Context, e *env.Env, r model.Resource, places [][]string, corner float32, cursor bool) {
 	th, size := e.Th, gtx.Constraints.Max
 	marked := e.Nav.Marked[r.ID]
-	near := t.pointed() || cursor
+	near := t.pointed(e) || cursor
 	shown, chosen := t.acts.On(gtx, th, near), t.chosen.On(gtx, th, near || len(e.Nav.Marked) > 0)
 	if marked {
 		kit.StrokePart(gtx, th, image.Rectangle{Max: size}, corner, th.R.Gold)
@@ -277,6 +288,11 @@ func (t *tile) over(gtx layout.Context, e *env.Env, r model.Resource, places [][
 	inset, high := gtx.Dp(th.Sp.S2), gtx.Dp(slotWidth)
 	// a container's block is too narrow for these beside its name
 	low := store.PageContainers.Lists(r.Kind) && size.Y > 2*high
+	line := store.PageContainers.Lists(r.Kind) && !low
+	if line {
+		// and one that stops it would lie where a press opens it
+		places = [][]string{{"logs"}}
+	}
 	plane := palette.Mix(appkit.PlateInk(th), th.R.Field, .5)
 	lay := func(at image.Point, share float32, w layout.Widget) {
 		room := gtx
@@ -296,8 +312,11 @@ func (t *tile) over(gtx layout.Context, e *env.Env, r model.Resource, places [][
 		list := acts.For(e, r.ID)
 		has := slices.DeleteFunc(slices.Clone(places), func(ids []string) bool { act, ok := slot(list, ids); return !ok || act.Off() })
 		at, away := inset, -int(float32(gtx.Dp(6))*(1-shown))
-		if low {
+		switch {
+		case low:
 			at, away = size.Y-inset-high, -away
+		case line:
+			at = (size.Y - high) / 2
 		}
 		lay(image.Pt(-1, at+away), shown, t.slots(e, list, has, true))
 	}
@@ -343,6 +362,7 @@ func (w *wall) layoutStack(gtx layout.Context, e *env.Env, g Group, high unit.Dp
 	for _, r := range g.Rows {
 		parts = append(parts, func(gtx layout.Context) layout.Dimensions {
 			one := w.tiles.of(r.ID)
+			one.drawn(e)
 			one.answer(gtx, e, r.ID)
 			dims := one.layoutBlock(gtx, e, r, blockName(e, r), high)
 			gtx.Constraints = layout.Exact(dims.Size)

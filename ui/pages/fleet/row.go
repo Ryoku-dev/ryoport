@@ -32,15 +32,40 @@ type row struct {
 	buttons map[string]*actButton
 	more    kit.IconPlaque
 	menuTag appkit.Secondary
+	// seen is the frame it was last drawn in.
+	seen uint64
+}
+
+// drawn starts a row over that was off screen: what the pointer was on when
+// it went would count as pointed at until the pointer comes by again.
+func (r *row) drawn(e *env.Env) {
+	if r.seen+1 < e.Frame {
+		*r = row{}
+	}
+	r.seen = e.Frame
+}
+
+// pointed is while the pointer is on the row or on something over it.
+func (r *row) pointed(e *env.Env) bool {
+	if r.seen+1 < e.Frame {
+		return false
+	}
+	near := r.Hovered() || r.box.Hovered() || r.more.Hovered()
+	for _, b := range r.buttons {
+		near = near || b.seen+1 >= e.Frame && b.Hovered()
+	}
+	return near
 }
 
 type actButton struct {
 	kit.IconPlaque
-	tip appkit.Tip
+	tip  appkit.Tip
+	seen uint64
 }
 
 func (r *row) layout(gtx layout.Context, e *env.Env, t *Table, look shape, line entry) layout.Dimensions {
 	id, th := line.r.ID, e.Th
+	r.drawn(e)
 	for {
 		click, ok := r.Click.Update(gtx)
 		if !ok {
@@ -262,6 +287,10 @@ func (r *row) button(gtx layout.Context, e *env.Env, act env.Act) layout.Dimensi
 		b = new(actButton)
 		r.buttons[act.ID] = b
 	}
+	if b.seen+1 < e.Frame {
+		*b = actButton{}
+	}
+	b.seen = e.Frame
 	return b.layout(gtx, e, act)
 }
 

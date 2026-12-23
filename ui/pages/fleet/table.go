@@ -233,7 +233,14 @@ func (t *Table) ordered(e *env.Env, groups []Group) []Group {
 	for _, g := range groups {
 		all = append(all, g.Rows...)
 	}
-	return []Group{{Rows: sortRows(e, all, by, t.down)}}
+	all = sortRows(e, all, by, t.down)
+	for _, r := range t.rows {
+		if r.pointed(e) {
+			all = held(all, t.order)
+			break
+		}
+	}
+	return []Group{{Rows: all}}
 }
 
 func (t *Table) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dimensions {
