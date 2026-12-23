@@ -110,14 +110,31 @@ func columnsOf(page store.Page) []column {
 	return []column{
 		cpuColumn,
 		{title: "Memory", width: 124, rank: 1, of: machineMemory},
-		{title: "Disk", width: 124, rank: 2, of: machineDisk},
+		{title: "Disk used", width: 92, rank: 2, of: func(e *env.Env, r model.Resource) cell {
+			if m := e.Snap.Machines[r.ID.Key()]; m != nil && m.DiskUsed > 0 {
+				return figure(format.Bytes(m.DiskUsed), float64(m.DiskUsed))
+			}
+			return cell{meter: -1}
+		}},
+		{title: "Disk size", width: 84, rank: 3, of: func(e *env.Env, r model.Resource) cell {
+			size := int64(0)
+			if m := e.Snap.Machines[r.ID.Key()]; m != nil {
+				size = format.ParseSize(m.Disk)
+			} else if p := e.Snap.Passthrough[r.ID.Key()]; p != nil {
+				size = int64(p.DiskGB) << 30
+			}
+			if size > 0 {
+				return figure(format.Bytes(size), float64(size))
+			}
+			return cell{meter: -1}
+		}},
 		{title: "Cores", width: 60, rank: 6, of: func(e *env.Env, r model.Resource) cell {
 			if n := machineCores(e, r); n > 0 {
 				return figure(strconv.Itoa(n), float64(n))
 			}
 			return cell{meter: -1}
 		}},
-		{title: "Address", width: 150, rank: 4, mono: true, of: func(e *env.Env, r model.Resource) cell { return words(machineAddress(e, r)) }},
+		{title: "Address", width: 130, rank: 4, mono: true, of: func(e *env.Env, r model.Resource) cell { return words(machineAddress(e, r)) }},
 		uptimeColumn,
 	}
 }

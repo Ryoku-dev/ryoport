@@ -94,18 +94,26 @@ type shape struct {
 	extra   int
 }
 
-func (t *Table) shape(gtx layout.Context) shape {
+func (t *Table) shape(gtx layout.Context, e *env.Env) shape {
 	slots := slotsOf(t.Page)
 	if t.Narrow {
 		return shape{slots: slots[:1]}
 	}
 	width := unit.Dp(gtx.Metric.PxToDp(gtx.Constraints.Max.X))
 	left := width - leadWidth - markSize - stateWidth - nameMinimum - slotWidth - 36
-	fit := max(1, min(len(slots), int(left/slotWidth)))
+	// a column nothing has a value for is room for those that say something
+	columns := slices.DeleteFunc(columnsOf(t.Page), func(c column) bool { return t.sort != c.title && !t.says(e, c) })
+	// the figures one compares come before the buttons, which the menu has too
+	first := unit.Dp(0)
+	for _, c := range columns {
+		if c.rank <= 1 {
+			first += c.width
+		}
+	}
+	fit := max(1, min(len(slots), int((left-first)/slotWidth)))
 	slots = slots[:fit]
 	left -= slotWidth * unit.Dp(fit)
 
-	columns := columnsOf(t.Page)
 	keep := make([]bool, len(columns))
 	kept := 0
 	for rank := range 8 {
@@ -130,6 +138,10 @@ func (t *Table) shape(gtx layout.Context) shape {
 		out.extra = gtx.Dp(min(48, (left-170)/unit.Dp(kept)))
 	}
 	return out
+}
+
+func (t *Table) says(e *env.Env, c column) bool {
+	return slices.ContainsFunc(t.entries, func(line entry) bool { return line.group == nil && c.of(e, line.r).text != "" })
 }
 
 func (t *Table) prune(s *store.Snapshot) {
@@ -220,7 +232,7 @@ func (t *Table) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Di
 	if t.list.Clear {
 		inner.Constraints.Max.X -= gtx.Dp(t.list.Gutter(e.Th))
 	}
-	look := t.shape(inner)
+	look := t.shape(inner, e)
 	rows := func(gtx layout.Context) layout.Dimensions {
 		return t.list.Layout(gtx, e.Th, len(t.entries), selected, func(gtx layout.Context, i int) layout.Dimensions {
 			line := t.entries[i]

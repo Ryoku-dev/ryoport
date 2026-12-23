@@ -12,6 +12,9 @@ type rankItem struct {
 	// Main is what one mostly wants of a thing, and Grave what cannot be taken
 	// back: that comes last unless it is asked for by its own name.
 	Main, Grave bool
+	// Here is an act on the thing that is open or current: one who asks for an
+	// act and names nothing means that.
+	Here bool
 }
 
 // rank orders the items a query finds, best first. Every word of the query has
@@ -46,6 +49,9 @@ func scoreItem(words []string, item rankItem) (int, bool) {
 			score += 300
 		}
 		total += score
+	}
+	if item.Here && len(words) > 0 {
+		total += 400
 	}
 	switch {
 	case item.Main:

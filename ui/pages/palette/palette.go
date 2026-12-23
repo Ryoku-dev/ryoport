@@ -41,7 +41,7 @@ type entry struct {
 	icon  *widget.Icon
 	run   func()
 
-	main, grave bool
+	main, grave, here bool
 }
 
 func New() *Palette {
@@ -63,7 +63,7 @@ func (p *Palette) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	entries := p.entries(e, query)
 	items := make([]rankItem, len(entries))
 	for i, item := range entries {
-		items[i] = rankItem{Label: item.label, Terms: item.terms, Main: item.main, Grave: item.grave}
+		items[i] = rankItem{Label: item.label, Terms: item.terms, Main: item.main, Grave: item.grave, Here: item.here}
 	}
 	results := rank(query, items)
 	if query != p.query {
@@ -199,7 +199,10 @@ func (p *Palette) resultRow(gtx layout.Context, e *env.Env, item entry, selected
 			if item.shortcut != "" {
 				children = append(children,
 					layout.Rigid(layout.Spacer{Width: 13}.Layout),
-					layout.Rigid(kit.Text(e.Th, e.Th.T.MonoSm, quiet, item.shortcut)),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Min.Y = 0
+						return kit.Text(e.Th, e.Th.T.MonoSm, quiet, item.shortcut)(gtx)
+					}),
 				)
 			}
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, children...)
@@ -265,7 +268,11 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 	add := func(id model.ID, name, detail, terms string, icon *widget.Icon) {
 		out = append(out, entry{key: "resource:" + string(id), label: name, detail: detail, terms: terms, icon: icon, run: func() { e.Nav.Select(id) }})
 		if query != "" {
-			out = append(out, actEntries(e, id, name, terms)...)
+			own := actEntries(e, id, name, terms)
+			for i := range own {
+				own[i].here = id == here
+			}
+			out = append(out, own...)
 		}
 	}
 	projects := make(map[string]int)

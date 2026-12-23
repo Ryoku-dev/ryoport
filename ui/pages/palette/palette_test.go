@@ -48,3 +48,18 @@ func TestRankKeepsWhatCannotBeTakenBackLast(t *testing.T) {
 		}
 	}
 }
+
+// What is open comes first when no name is typed, and the name still wins.
+func TestRankPrefersWhatIsOpen(t *testing.T) {
+	items := []rankItem{
+		{Label: "Take a snapshot: arch"},
+		{Label: "Take a snapshot: a-much-longer-name", Here: true},
+		{Label: "Delete with its disk: a-much-longer-name", Grave: true, Here: true},
+		{Label: "disk-image", Terms: "container"},
+	}
+	for query, want := range map[string]int{"snapshot": 1, "snapshot arch": 0, "disk": 3} {
+		if got := rank(query, items); len(got) == 0 || got[0] != want {
+			t.Errorf("rank(%q) = %v, want %d first", query, got, want)
+		}
+	}
+}
