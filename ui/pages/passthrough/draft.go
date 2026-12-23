@@ -151,7 +151,7 @@ func (d *Draft) actions(gtx layout.Context, e *env.Env, options backend.CreateOp
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			d.cancel.Small = true
-			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueLine, icons.Close, "Cancel"
+			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueTonal, icons.Close, "Cancel"
 			return d.cancel.Layout(gtx, e.Th)
 		}),
 	)
@@ -217,7 +217,7 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs passthroughDraftErrors
 			}),
 			layout.Rigid(layout.Spacer{Height: e.Th.Sp.S2}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				d.browse.Kind, d.browse.Icon, d.browse.Label = kit.PlaqueLine, icons.FolderOpen, "Choose ISO"
+				d.browse.Kind, d.browse.Icon, d.browse.Label = kit.PlaqueTonal, icons.FolderOpen, "Choose ISO"
 				return d.browse.Layout(gtx, e.Th)
 			}),
 			layout.Rigid(layout.Spacer{Height: e.Th.Sp.S4}.Layout),

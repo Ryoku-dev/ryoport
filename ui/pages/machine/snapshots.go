@@ -131,7 +131,7 @@ func snapshotRow(e *env.Env, name, date string, restore, remove *kit.Plaque, edi
 		}
 		return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(8)}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				restore.Kind, restore.Icon, restore.Label = kit.PlaqueLine, icons.Restore, "Restore"
+				restore.Kind, restore.Icon, restore.Label = kit.PlaqueTonal, icons.Restore, "Restore"
 				return restore.Layout(gtx, e.Th)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {

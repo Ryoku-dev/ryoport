@@ -68,7 +68,7 @@ func (a *authView) Layout(gtx layout.Context, e *env.Env, server *store.Server) 
 					return a.signIn.Layout(signGTX, e.Th)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					a.useKey.Kind, a.useKey.Icon, a.useKey.Label = kit.PlaqueLine, icons.VpnKey, "Use a key instead"
+					a.useKey.Kind, a.useKey.Icon, a.useKey.Label = kit.PlaqueTonal, icons.VpnKey, "Use a key instead"
 					return a.useKey.Layout(gtx, e.Th)
 				}),
 			)
@@ -85,7 +85,7 @@ func (a *authView) layoutWithoutKeyring(gtx layout.Context, e *env.Env) layout.D
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					a.useKey.Kind, a.useKey.Icon, a.useKey.Label = kit.PlaqueLine, icons.VpnKey, "Use a key instead"
+					a.useKey.Kind, a.useKey.Icon, a.useKey.Label = kit.PlaqueTonal, icons.VpnKey, "Use a key instead"
 					return a.useKey.Layout(gtx, e.Th)
 				}),
 			)

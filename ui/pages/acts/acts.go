@@ -538,7 +538,7 @@ func container(e *env.Env, r model.Resource) []env.Act {
 	default:
 		add(env.Act{ID: "start", Label: "Start", Icon: icons.PlayArrow, Key: "S", Place: env.AsMain, Group: groupPower, Why: settling, Run: func() { e.Ops.StartContainer(name) }})
 	}
-	add(env.Act{ID: "logs", Label: "Logs", Icon: icons.Description, Key: "L", Place: env.AsButton, Group: groupUse, Run: func() {
+	add(env.Act{ID: "logs", Label: "Logs", Icon: icons.Description, Key: "L", Group: groupUse, Run: func() {
 		e.Nav.Select(r.ID)
 		e.Nav.SetTab(model.KindContainer, "Logs")
 	}})
@@ -662,11 +662,11 @@ func project(e *env.Env, name string) []env.Act {
 	}
 	id := model.NewID(model.KindProject, name)
 	return append(acts,
-		env.Act{ID: "logs", Label: "Logs", Icon: icons.Description, Key: "L", Place: env.AsButton, Group: groupUse, Run: func() {
+		env.Act{ID: "logs", Label: "Logs", Icon: icons.Description, Key: "L", Group: groupUse, Run: func() {
 			e.Nav.Select(id)
 			e.Nav.SetTab(model.KindProject, "Logs")
 		}},
-		env.Act{ID: "update", Label: "Pull newer images and update", Icon: icons.Update, Place: env.AsButton, Group: groupChange, Why: unknown(folder), Run: do(store.ProjectUpdate)},
+		env.Act{ID: "update", Label: "Pull newer images and update", Icon: icons.Update, Group: groupChange, Why: unknown(folder), Run: do(store.ProjectUpdate)},
 		env.Act{ID: "file", Label: "Open the compose file", Icon: icons.Edit, Key: "E", Group: groupChange, Why: unknown(file), Run: func() { e.Ops.OpenComposeFile(name) }},
 		env.Act{ID: "folder", Label: "Open its folder", Icon: icons.FolderOpen, Key: "F", Group: groupPlace, Why: unknown(folder), Run: func() { e.Ops.OpenProjectFolder(name) }},
 		env.Act{ID: "remove", Label: "Remove all…", Icon: icons.Delete, Key: "Del", Danger: true, Group: groupRemove, Run: func() {

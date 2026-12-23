@@ -32,6 +32,9 @@ type Table struct {
 	Narrow bool
 	// Fixed keeps the caller's order, with no sorting by a column.
 	Fixed bool
+	// Embedded is a table inside a page: the keys and the choosing of rows
+	// stay with the section's own list.
+	Embedded bool
 
 	list    appkit.RowList
 	rows    map[model.ID]*row
@@ -158,6 +161,9 @@ func (t *Table) fill(e *env.Env, groups []Group) {
 			t.order = append(t.order, r.ID)
 		}
 	}
+	if t.Embedded {
+		return
+	}
 	e.Nav.Rows = t.order
 	for id := range e.Nav.Marked {
 		if !slices.Contains(t.order, id) {
@@ -187,11 +193,10 @@ func (t *Table) ordered(e *env.Env, groups []Group) []Group {
 
 func (t *Table) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dimensions {
 	t.prune(e.Snap)
-	e.Nav.Rows = t.order
 	groups = t.ordered(e, groups)
 	t.fill(e, groups)
 
-	if e.Nav.TakeReveal() {
+	if !t.Embedded && e.Nav.TakeReveal() {
 		t.reveal(e.Nav.Cursor)
 	}
 	selected := -1
@@ -333,7 +338,11 @@ func (t *Table) layoutTitles(gtx layout.Context, e *env.Env, look shape) layout.
 		cells[i] = title(c.title, !probe)
 	}
 	trail := gtx.Dp(slotWidth) * (len(look.slots) + 1)
-	return layout.Inset{Left: leadWidth, Right: unit.Dp(gtx.Metric.PxToDp(trail))}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	lead := leadWidth
+	if t.Embedded {
+		lead = th.Sp.S3
+	}
+	return layout.Inset{Left: lead, Right: unit.Dp(gtx.Metric.PxToDp(trail))}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		return t.line(gtx, e, look, title("Name", false), title("State", false), cells)
 	})
@@ -371,6 +380,8 @@ func (t *Table) line(gtx layout.Context, e *env.Env, look shape, name, state lay
 // Shift so does everything up to it, else it opens.
 func (t *Table) clicked(gtx layout.Context, e *env.Env, id model.ID, mods key.Modifiers, times int) {
 	switch {
+	case t.Embedded:
+		e.Nav.Select(id)
 	case mods.Contain(key.ModShift):
 		e.Nav.MarkTo(id)
 		e.Nav.Cursor = id
@@ -389,8 +400,8 @@ func (t *Table) clicked(gtx layout.Context, e *env.Env, id model.ID, mods key.Mo
 	gtx.Execute(op.InvalidateCmd{})
 }
 
-// projectCount is how much of a project runs.
-func projectCount(rows []model.Resource) (string, model.Tone) {
+// ProjectCount is how much of a project runs.
+func ProjectCount(rows []model.Resource) (string, model.Tone) {
 	up, bad := 0, 0
 	for _, r := range rows {
 		if IsUp(r) {

@@ -2,11 +2,14 @@ package container
 
 import (
 	"image"
-	"io"
+	"image/color"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
-	"gioui.org/io/clipboard"
+	"gioui.org/io/key"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -16,7 +19,6 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/docker"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
-	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
@@ -24,119 +26,238 @@ import (
 
 const (
 	logInterval = 2 * time.Second
-	logTail     = 200
+	// logTail is how much of a log is read first; each step back reads
+	// logStep times as much, up to what the engine client allows.
+	logTail = 300
+	logStep = 4
+	logMost = 5000
 )
+
+// source is a container whose log is read; label names it where the logs of
+// several stand together.
+type source struct {
+	name, label string
+	c           *store.Container
+}
+
+// logEntry is a line of the log on screen.
+type logEntry struct {
+	docker.LogLine
+	label string
+	bad   bool
+}
 
 type logsTab struct {
 	list   appkit.List
+	search kit.Search
+	chips  kit.Filters
+	chip   int
 	follow kit.Plaque
 	copy   kit.Plaque
+	newest kit.Plaque
+	older  kit.Plaque
+	clicks []kit.Click
 
-	// polled is the container whose log this tab reads, empty while the tab
-	// is off screen, so coming back reads at once.
+	// polled is what this tab reads, empty while the tab is off screen, so
+	// coming back reads at once.
 	polled string
 	asked  time.Time
+	tail   int
+
+	// lines are what the search and the filter leave of the snapshot in made.
+	lines    []logEntry
+	all, bad int
+	made     string
 }
 
 // leave forgets the polling once the tab is off screen.
 func (l *logsTab) leave() { l.polled = "" }
 
-// due reports whether to read the log now: once as the tab opens, then
-// every logInterval while the container runs, and never while the window
-// is hidden.
+// due reports whether to read the log now: once as the tab opens, then every
+// logInterval while something runs, and never while the window is hidden.
 func (l *logsTab) due(key string, running, visible bool, now time.Time) bool {
 	if !visible {
 		return false
 	}
-	if l.polled != key {
-		return true
-	}
-	return running && now.Sub(l.asked) >= logInterval
+	return l.polled != key || running && now.Sub(l.asked) >= logInterval
 }
 
-func (l *logsTab) poll(gtx layout.Context, e *env.Env, name string, c *store.Container) {
-	running := c.State == "running"
-	if l.due(c.ID, running, e.Visible, e.Now) {
-		if l.polled != c.ID {
-			l.list.Position = layout.Position{}
+func (l *logsTab) poll(gtx layout.Context, e *env.Env, key string, sources []source) {
+	running := slices.ContainsFunc(sources, func(s source) bool { return s.c.State == "running" })
+	if l.due(key, running, e.Visible, e.Now) {
+		if l.polled != key {
+			l.list.Position, l.tail = layout.Position{}, logTail
 		}
-		l.polled, l.asked = c.ID, e.Now
-		e.Ops.RefreshContainerLogs(name, logTail)
+		first := l.polled != key
+		l.polled, l.asked = key, e.Now
+		for _, s := range sources {
+			// what has stopped writes nothing more, so it is read once
+			if first || s.c.State == "running" {
+				e.Ops.RefreshContainerLogs(s.name, l.tail)
+			}
+		}
 	}
 	if e.Visible && running {
 		gtx.Execute(op.InvalidateCmd{At: l.asked.Add(logInterval)})
 	}
 }
 
-func (l *logsTab) Layout(gtx layout.Context, e *env.Env, name string, c *store.Container) layout.Dimensions {
-	l.poll(gtx, e, name, c)
-	th := e.Th
-	if l.follow.Clicked(gtx) {
-		e.Ops.OpenContainerLogs(name)
+// gather merges the sources by time and keeps what is looked for.
+func (l *logsTab) gather(sources []source) {
+	needle := strings.ToLower(strings.TrimSpace(l.search.Text()))
+	stamp := needle + "|" + strconv.Itoa(l.chip) + "|" + l.polled
+	for _, s := range sources {
+		stamp += "|" + strconv.Itoa(len(s.c.Logs)) + "@" + s.c.LogsAt.String()
 	}
-	if l.copy.Clicked(gtx) && len(c.Logs) > 0 {
-		gtx.Execute(clipboard.WriteCmd{Type: "text/plain", Data: io.NopCloser(strings.NewReader(logText(c.Logs)))})
-		if e.Placards != nil {
-			e.Placards.Push(e.Now, "Copied "+countWord(len(c.Logs), "line", "lines")+" of "+name+"'s log", "")
+	if stamp == l.made {
+		return
+	}
+	l.made, l.lines, l.all, l.bad = stamp, nil, 0, 0
+	for _, s := range sources {
+		for _, line := range s.c.Logs {
+			if needle != "" && !strings.Contains(strings.ToLower(line.Text), needle) {
+				continue
+			}
+			entry := logEntry{LogLine: line, label: s.label, bad: errorLine(line.Text)}
+			l.all++
+			if entry.bad {
+				l.bad++
+			} else if l.chip == 1 {
+				continue
+			}
+			l.lines = append(l.lines, entry)
 		}
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: th.Sp.S4, Right: th.Sp.S5, Bottom: th.Sp.S3, Left: th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				proof := func(gtx layout.Context) layout.Dimensions {
-					return kit.Label{Style: th.T.Caption, Color: th.R.Fg2, MaxLines: 2}.Layout(gtx, th, logProof(c, e.Now))
-				}
-				copyAll := func(gtx layout.Context) layout.Dimensions {
-					if len(c.Logs) == 0 {
-						gtx = gtx.Disabled()
-					}
-					l.copy.Kind, l.copy.Icon, l.copy.Label = kit.PlaqueQuiet, icons.ContentCopy, "Copy all"
-					return l.copy.Layout(gtx, th)
-				}
-				follow := func(gtx layout.Context) layout.Dimensions {
-					l.follow.Kind, l.follow.Icon, l.follow.Label = kit.PlaqueLine, icons.Terminal, "Follow in terminal"
-					return l.follow.Layout(gtx, th)
-				}
-				if gtx.Constraints.Max.X < gtx.Dp(520) {
-					return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-						layout.Rigid(proof),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return common.Acts(gtx, th.Sp.S2, follow, copyAll)
-						}),
-					)
-				}
-				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-					layout.Flexed(1, proof),
-					layout.Rigid(copyAll),
-					layout.Rigid(follow),
-				)
+	if len(sources) > 1 {
+		slices.SortStableFunc(l.lines, func(a, b logEntry) int { return a.Time.Compare(b.Time) })
+	}
+	if len(l.clicks) < len(l.lines) {
+		l.clicks = append(l.clicks, make([]kit.Click, len(l.lines)-len(l.clicks))...)
+	}
+}
+
+func (l *logsTab) Layout(gtx layout.Context, e *env.Env, key string, sources []source) layout.Dimensions {
+	l.poll(gtx, e, key, sources)
+	l.gather(sources)
+	th := e.Th
+	if l.copy.Clicked(gtx) {
+		e.Nav.Copy(countWord(len(l.lines), "line", "lines"), logText(l.lines))
+	}
+	if l.follow.Clicked(gtx) {
+		e.Ops.OpenContainerLogs(sources[0].name)
+	}
+	if l.older.Clicked(gtx) {
+		l.tail = min(logMost, l.tail*logStep)
+		l.asked = e.Now
+		for _, s := range sources {
+			e.Ops.RefreshContainerLogs(s.name, l.tail)
+		}
+	}
+	return layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return l.layoutTools(gtx, e, len(sources) == 1) }),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return l.layoutWell(gtx, e, sources) }),
+		)
+	})
+}
+
+func (l *logsTab) layoutTools(gtx layout.Context, e *env.Env, single bool) layout.Dimensions {
+	th := e.Th
+	if e.Nav.TakeFocusSearch() {
+		l.search.Focus(gtx)
+	}
+	for {
+		if _, ok := l.search.Update(gtx); !ok {
+			break
+		}
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	search := func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(300))
+		l.search.Placeholder = "Find in the log"
+		return appkit.Search(gtx, th, &l.search)
+	}
+	chips := func(gtx layout.Context) layout.Dimensions {
+		l.chips.Labels, l.chips.Counts, l.chips.Selected = []string{"Everything", "Errors"}, []int{l.all, l.bad}, l.chip
+		dims := l.chips.Layout(gtx, th)
+		if i, ok := l.chips.Changed(); ok {
+			l.chip = i
+			gtx.Execute(op.InvalidateCmd{})
+		}
+		return dims
+	}
+	copyAll := func(gtx layout.Context) layout.Dimensions {
+		if len(l.lines) == 0 {
+			gtx = gtx.Disabled()
+		}
+		l.copy.Small, l.copy.Kind, l.copy.Icon, l.copy.Label = true, kit.PlaqueTonal, icons.ContentCopy, "Copy these"
+		return l.copy.Layout(gtx, th)
+	}
+	follow := func(gtx layout.Context) layout.Dimensions {
+		if !single {
+			return layout.Dimensions{}
+		}
+		l.follow.Small, l.follow.Kind, l.follow.Icon, l.follow.Label = true, kit.PlaqueTonal, icons.Terminal, "In a terminal"
+		return l.follow.Layout(gtx, th)
+	}
+	return common.Acts(gtx, th.Sp.S3, search, chips, copyAll, follow)
+}
+
+// layoutWell is the log itself, sunk into the page like a terminal.
+func (l *logsTab) layoutWell(gtx layout.Context, e *env.Env, sources []source) layout.Dimensions {
+	th, size := e.Th, gtx.Constraints.Max
+	bounds := image.Rectangle{Max: size}
+	appkit.Well(gtx, th, bounds)
+	gtx.Constraints = layout.Exact(size)
+	if len(l.lines) == 0 {
+		read := slices.ContainsFunc(sources, func(s source) bool { return !s.c.LogsAt.IsZero() })
+		switch {
+		case !read:
+			return layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return kit.Skeleton{Active: true, Rows: 6}.Layout(gtx, th)
 			})
-		}),
-		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			if len(c.Logs) == 0 {
-				if c.LogsAt.IsZero() {
-					return layout.Inset{Right: th.Sp.S5, Left: th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return kit.Skeleton{Active: true, Rows: 6}.Layout(gtx, th)
-					})
-				}
-				return kit.Empty{Icon: icons.Description, Title: "No output yet.", Body: name + " has written nothing to its log."}.Layout(gtx, th)
-			}
-			return l.layoutLines(gtx, e, c.Logs)
-		}),
-	)
+		case l.all == 0 && l.search.Text() == "":
+			return kit.Empty{Icon: icons.Description, Title: "Nothing in the log", Body: "It has written no output yet."}.Layout(gtx, th)
+		}
+		return kit.Empty{Icon: icons.Search, Title: "No line matches", Body: "Only the newest " + strconv.Itoa(l.tail) + " lines of each log are searched. Clear the filter and read older ones to look further back."}.Layout(gtx, th)
+	}
+	layout.UniformInset(th.Sp.S1).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return l.layoutLines(gtx, e, sources) })
+	if l.list.Position.BeforeEnd && l.list.ScrollToEnd {
+		if l.newest.Clicked(gtx) {
+			l.list.Position = layout.Position{}
+			gtx.Execute(op.InvalidateCmd{})
+		}
+		layout.S.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Bottom: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				l.newest.Small, l.newest.Kind, l.newest.Icon, l.newest.Label = true, kit.PlaqueGold, icons.ArrowDownward, "Newest"
+				return l.newest.Layout(gtx, th)
+			})
+		})
+	}
+	return layout.Dimensions{Size: size}
 }
 
 // layoutLines keeps a log that fills the pane pinned to its newest line, so
 // new lines push the old ones up and the view stays put once you scroll back.
 // A short log starts at the top instead of hanging at the foot of the pane.
-func (l *logsTab) layoutLines(gtx layout.Context, e *env.Env, lines []docker.LogLine) layout.Dimensions {
+func (l *logsTab) layoutLines(gtx layout.Context, e *env.Env, sources []source) layout.Dimensions {
 	th := e.Th
+	l.list.ScrollPages(gtx, e.Nav.TakeScroll())
+	more := 0
+	if l.tail < logMost && slices.ContainsFunc(sources, func(s source) bool { return len(s.c.Logs) >= l.tail }) {
+		more = 1
+	}
+	named := len(sources) > 1
 	draw := func() (layout.Dimensions, op.CallOp) {
 		macro := op.Record(gtx.Ops)
-		dims := l.list.Layout(gtx, th, len(lines), func(gtx layout.Context, index int) layout.Dimensions {
-			return layout.Inset{Right: th.Sp.S5, Left: th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return logLine(gtx, e, lines[index])
-			})
+		dims := l.list.Layout(gtx, th, len(l.lines)+more, func(gtx layout.Context, i int) layout.Dimensions {
+			if i < more {
+				return layout.UniformInset(th.Sp.S2).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					l.older.Small, l.older.Kind, l.older.Icon, l.older.Label = true, kit.PlaqueQuiet, icons.ArrowUpward, "Read older lines"
+					return l.older.Layout(gtx, th)
+				})
+			}
+			return l.line(gtx, e, i-more, named)
 		})
 		return dims, macro.Stop()
 	}
@@ -150,60 +271,61 @@ func (l *logsTab) layoutLines(gtx layout.Context, e *env.Env, lines []docker.Log
 	return dims
 }
 
-func logProof(c *store.Container, now time.Time) string {
-	if c.LogsAt.IsZero() {
-		return "Reading the log."
+// line is one line; a click copies it.
+func (l *logsTab) line(gtx layout.Context, e *env.Env, i int, named bool) layout.Dimensions {
+	th, entry, click := e.Th, l.lines[i], &l.clicks[i]
+	if click.Clicked(gtx) {
+		e.Nav.Copy("the line", entry.Text)
+		gtx.Execute(key.FocusCmd{})
 	}
-	line := "The last " + countWord(len(c.Logs), "line", "lines") + ", read " + format.Ago(c.LogsAt, now)
-	if c.State != "running" {
-		return line + ". It is not running, so nothing new arrives."
-	}
-	return line + "."
-}
-
-func logLine(gtx layout.Context, e *env.Env, line docker.LogLine) layout.Dimensions {
-	th := e.Th
 	ink := th.R.Fg
-	tone := palette.Idle
 	switch {
-	case errorLine(line.Text):
-		tone = palette.Failed
-	case line.Stderr:
+	case entry.bad:
+		ink = th.R.Stone(palette.Failed)
+	case entry.Stderr:
 		ink = th.R.Fg2
 	}
 	stamp := ""
-	if !line.Time.IsZero() {
-		stamp = line.Time.Local().Format("15:04:05")
+	if !entry.Time.IsZero() {
+		stamp = entry.Time.Local().Format("15:04:05")
 	}
-	return layout.Inset{Top: unit.Dp(2), Bottom: unit.Dp(2)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Start, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				width := gtx.Dp(unit.Dp(64))
-				gtx.Constraints.Min.X, gtx.Constraints.Max.X = width, width
-				return kit.Label{Style: th.T.MonoSm, Color: th.R.Fg3, MaxLines: 1}.Layout(gtx, th, stamp)
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Top: unit.Dp(5)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					if !line.Stderr && tone == palette.Idle {
-						size := gtx.Dp(unit.Dp(11))
-						return layout.Dimensions{Size: gtx.Constraints.Constrain(image.Pt(size, 1))}
-					}
-					return kit.Flake(gtx, th, tone, 1, unit.Dp(8))
+	macro := op.Record(gtx.Ops)
+	dims := click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		semantic.LabelOp("Copy the line").Add(gtx.Ops)
+		return layout.Inset{Top: 2, Bottom: 2, Left: th.Sp.S3, Right: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			cell := func(width unit.Dp, ink color.NRGBA, text string) layout.FlexChild {
+				return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(width), gtx.Dp(width)
+					return kit.Label{Style: th.T.MonoSm, Color: ink, MaxLines: 1}.Layout(gtx, th, text)
 				})
-			}),
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return kit.Label{Style: th.T.Mono, Color: ink}.Layout(gtx, th, line.Text)
-			}),
-		)
+			}
+			parts := []layout.FlexChild{cell(66, th.R.Fg3, stamp)}
+			if named {
+				parts = append(parts, cell(96, th.R.GoldInk, entry.label))
+			}
+			parts = append(parts, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				return kit.Label{Style: th.T.MonoSm, Color: ink}.Layout(gtx, th, entry.Text)
+			}))
+			return layout.Flex{Alignment: layout.Start, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx, parts...)
+		})
 	})
+	call := macro.Stop()
+	if click.Hovered() {
+		kit.FillPart(gtx, th, image.Rectangle{Max: dims.Size}, th.Spec().Corner.Badge, th.R.Field)
+	}
+	call.Add(gtx.Ops)
+	return dims
 }
 
-func logText(lines []docker.LogLine) string {
+func logText(lines []logEntry) string {
 	var text strings.Builder
 	for _, line := range lines {
 		if !line.Time.IsZero() {
 			text.WriteString(line.Time.Local().Format(time.RFC3339))
 			text.WriteByte(' ')
+		}
+		if line.label != "" {
+			text.WriteString(line.label + " ")
 		}
 		text.WriteString(line.Text)
 		text.WriteByte('\n')

@@ -38,7 +38,7 @@ func (a *appsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server) l
 	rows := make([]common.Row, len(server.Apps))
 	for i, app := range server.Apps {
 		rows[i] = appRow(e, app, func(gtx layout.Context) layout.Dimensions {
-			a.open[i].Kind, a.open[i].Icon, a.open[i].Label = kit.PlaqueLine, icons.OpenInNew, "Open"
+			a.open[i].Kind, a.open[i].Icon, a.open[i].Label = kit.PlaqueTonal, icons.OpenInNew, "Open"
 			return a.open[i].Layout(gtx, e.Th)
 		})
 	}
@@ -65,7 +65,7 @@ func (a *appsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server) l
 				e.Ops.PVEAction(server.Alias, guest.Node, guest.Type, guest.VMID, action)
 			}
 			guests[i] = guestRow(e, guest, func(gtx layout.Context) layout.Dimensions {
-				a.guest[i].Kind, a.guest[i].Icon, a.guest[i].Label = kit.PlaqueLine, icon, label
+				a.guest[i].Kind, a.guest[i].Icon, a.guest[i].Label = kit.PlaqueTonal, icon, label
 				return a.guest[i].Layout(gtx, e.Th)
 			})
 		}

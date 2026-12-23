@@ -106,6 +106,9 @@ func chooseWork(nav env.Nav, snapshot *store.Snapshot) workView {
 	case env.DraftSpawn:
 		return workSpawnDraft
 	}
+	if nav.Page.Lists(model.KindProject) && nav.Selected.Kind() == model.KindProject {
+		return workContainer
+	}
 	if snapshot != nil && nav.Selected != "" {
 		if resource, ok := snapshot.Resource(nav.Selected); ok && nav.Page.Lists(resource.Kind) {
 			switch resource.Kind {

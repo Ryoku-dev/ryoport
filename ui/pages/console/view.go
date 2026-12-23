@@ -148,13 +148,13 @@ func (v *View) actions(gtx layout.Context, e *env.Env, resource model.Resource, 
 			})
 		},
 		func(gtx layout.Context) layout.Dimensions {
-			v.edit.Kind, v.edit.Icon, v.edit.Label = kit.PlaqueLine, icons.Edit, "Edit"
+			v.edit.Kind, v.edit.Icon, v.edit.Label = kit.PlaqueTonal, icons.Edit, "Edit"
 			return v.edit.Layout(gtx, e.Th)
 		},
 		func(gtx layout.Context) layout.Dimensions {
 			return v.overflow.Layout(gtx,
 				func(gtx layout.Context) layout.Dimensions {
-					v.more.Kind, v.more.Icon, v.more.Description = kit.PlaqueLine, icons.MoreHoriz, "More actions"
+					v.more.Kind, v.more.Icon, v.more.Description = kit.PlaqueTonal, icons.MoreHoriz, "More actions"
 					return v.more.Layout(gtx, e.Th)
 				},
 				func(gtx layout.Context) layout.Dimensions {
@@ -197,7 +197,7 @@ func (v *View) passwordForm(e *env.Env, profile console.Profile) layout.Widget {
 							return v.savePassword.Layout(buttonGTX, e.Th)
 						}),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							v.cancelPass.Kind, v.cancelPass.Icon, v.cancelPass.Label = kit.PlaqueLine, icons.Close, "Cancel"
+							v.cancelPass.Kind, v.cancelPass.Icon, v.cancelPass.Label = kit.PlaqueTonal, icons.Close, "Cancel"
 							return v.cancelPass.Layout(gtx, e.Th)
 						}),
 					)

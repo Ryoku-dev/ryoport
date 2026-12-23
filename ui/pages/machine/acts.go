@@ -135,17 +135,17 @@ func (a *actState) widgetFor(e *env.Env, resource model.Resource, machine *store
 			if machine == nil || !machine.SSHReady {
 				gtx = gtx.Disabled()
 			}
-			a.terminal.Kind, a.terminal.Icon, a.terminal.Label = kit.PlaqueLine, icons.Terminal, "Terminal"
+			a.terminal.Kind, a.terminal.Icon, a.terminal.Label = kit.PlaqueTonal, icons.Terminal, "Terminal"
 			return a.terminal.Layout(gtx, e.Th)
 		}
 	case actPause:
 		return func(gtx layout.Context) layout.Dimensions {
-			a.pause.Kind, a.pause.Icon, a.pause.Label = kit.PlaqueLine, icons.Pause, "Pause"
+			a.pause.Kind, a.pause.Icon, a.pause.Label = kit.PlaqueTonal, icons.Pause, "Pause"
 			return a.pause.Layout(gtx, e.Th)
 		}
 	case actResume:
 		return func(gtx layout.Context) layout.Dimensions {
-			a.pause.Kind, a.pause.Icon, a.pause.Label = kit.PlaqueLine, icons.PlayArrow, "Resume"
+			a.pause.Kind, a.pause.Icon, a.pause.Label = kit.PlaqueTonal, icons.PlayArrow, "Resume"
 			return a.pause.Layout(gtx, e.Th)
 		}
 	case actStop:
@@ -155,24 +155,24 @@ func (a *actState) widgetFor(e *env.Env, resource model.Resource, machine *store
 		}
 	case actSnapshots:
 		return func(gtx layout.Context) layout.Dimensions {
-			a.snapshots.Kind, a.snapshots.Icon, a.snapshots.Label = kit.PlaqueLine, icons.Backup, "Snapshots"
+			a.snapshots.Kind, a.snapshots.Icon, a.snapshots.Label = kit.PlaqueTonal, icons.Backup, "Snapshots"
 			return a.snapshots.Layout(gtx, e.Th)
 		}
 	case actHardware:
 		return func(gtx layout.Context) layout.Dimensions {
-			a.hardware.Kind, a.hardware.Icon, a.hardware.Label = kit.PlaqueLine, icons.Settings, "Settings"
+			a.hardware.Kind, a.hardware.Icon, a.hardware.Label = kit.PlaqueTonal, icons.Settings, "Settings"
 			return a.hardware.Layout(gtx, e.Th)
 		}
 	case actCancel:
 		return func(gtx layout.Context) layout.Dimensions {
-			a.cancel.Kind, a.cancel.Icon, a.cancel.Label = kit.PlaqueLine, icons.Close, "Cancel"
+			a.cancel.Kind, a.cancel.Icon, a.cancel.Label = kit.PlaqueTonal, icons.Close, "Cancel"
 			return a.cancel.Layout(gtx, e.Th)
 		}
 	default:
 		return func(gtx layout.Context) layout.Dimensions {
 			items := overflowItems(resource, machine)
 			return a.morePop.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				a.more.Kind, a.more.Icon, a.more.Description = kit.PlaqueLine, icons.MoreHoriz, "More actions"
+				a.more.Kind, a.more.Icon, a.more.Description = kit.PlaqueTonal, icons.MoreHoriz, "More actions"
 				return a.more.Layout(gtx, e.Th)
 			}, func(gtx layout.Context) layout.Dimensions {
 				return a.moreMenu.Layout(gtx, e.Th, items)
@@ -379,7 +379,7 @@ func inlineEditor(gtx layout.Context, e *env.Env, field *kit.TextField, label, p
 					return save.Layout(gtx, e.Th)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					cancel.Kind, cancel.Icon, cancel.Label = kit.PlaqueLine, icons.Close, "Cancel"
+					cancel.Kind, cancel.Icon, cancel.Label = kit.PlaqueTonal, icons.Close, "Cancel"
 					return cancel.Layout(gtx, e.Th)
 				}),
 			)

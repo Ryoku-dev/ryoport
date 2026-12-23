@@ -2,6 +2,7 @@ package container
 
 import (
 	"image"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,19 +28,10 @@ var now = time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC)
 type recorder struct {
 	store.Ops
 	started  []string
-	removed  []removal
 	logReads []string
 }
 
-type removal struct {
-	name           string
-	force, volumes bool
-}
-
 func (r *recorder) StartContainer(name string) { r.started = append(r.started, name) }
-func (r *recorder) RemoveContainer(name string, force, volumes bool) {
-	r.removed = append(r.removed, removal{name, force, volumes})
-}
 func (r *recorder) RefreshContainerLogs(name string, tail int) {
 	r.logReads = append(r.logReads, name)
 }
@@ -89,22 +81,6 @@ func TestProofSentencePerState(t *testing.T) {
 	}
 }
 
-func TestPrimaryPerState(t *testing.T) {
-	for state, want := range map[string]primaryAct{
-		"running":    primaryTerminal,
-		"paused":     primaryResume,
-		"exited":     primaryStart,
-		"created":    primaryStart,
-		"dead":       primaryStart,
-		"restarting": primaryNone,
-		"removing":   primaryNone,
-	} {
-		if got := primaryFor(entry(state)); got != want {
-			t.Errorf("primaryFor(%s) = %d, want %d", state, got, want)
-		}
-	}
-}
-
 func frameContext(ops *op.Ops, source input.Source, at time.Time) layout.Context {
 	return layout.Context{
 		Ops:         ops,
@@ -134,7 +110,7 @@ func TestLogsPollOnlyWhileRunningAndVisible(t *testing.T) {
 		var logs logsTab
 		for _, at := range []time.Duration{0, time.Second, 2 * time.Second, 3 * time.Second, 4 * time.Second} {
 			e.Now = now.Add(at)
-			logs.poll(frameContext(ops, input.Source{}, e.Now), e, "web-1", c)
+			logs.poll(frameContext(ops, input.Source{}, e.Now), e, "web-1", []source{{name: "web-1", c: c}})
 		}
 		if len(fake.logReads) != test.want {
 			t.Errorf("%s: read the log %d times, want %d", test.name, len(fake.logReads), test.want)
@@ -148,41 +124,59 @@ func TestLogsReadAgainWhenTheTabReturns(t *testing.T) {
 	c := entry("exited")
 	var logs logsTab
 	gtx := frameContext(new(op.Ops), input.Source{}, now)
-	logs.poll(gtx, e, "web-1", c)
-	logs.poll(gtx, e, "web-1", c)
+	logs.poll(gtx, e, "web-1", []source{{name: "web-1", c: c}})
+	logs.poll(gtx, e, "web-1", []source{{name: "web-1", c: c}})
 	logs.leave()
-	logs.poll(gtx, e, "web-1", c)
+	logs.poll(gtx, e, "web-1", []source{{name: "web-1", c: c}})
 	if len(fake.logReads) != 2 {
 		t.Fatalf("read the log %d times, want once on open and once on return", len(fake.logReads))
 	}
 }
 
-func TestRemoveConfirmsAndPassesForceAndVolumes(t *testing.T) {
-	for _, test := range []struct {
-		state          string
-		act            actID
-		force, volumes bool
-		body           string
-	}{
-		{"exited", actRemove, false, false, "Removes web-1. Its volumes stay."},
-		{"running", actRemove, true, false, "Stops and removes web-1. Its volumes stay."},
-		{"exited", actRemoveVolumes, false, true, "Removes web-1 and deletes the anonymous volumes it made. Named volumes stay."},
-		{"paused", actRemoveVolumes, true, true, "Stops and removes web-1 and deletes the anonymous volumes it made. Named volumes stay."},
+func TestTheLogIsSearchedMergedAndFiltered(t *testing.T) {
+	line := func(seconds int, text string) docker.LogLine {
+		return docker.LogLine{Time: now.Add(time.Duration(seconds) * time.Second), Text: text}
+	}
+	web, db := entry("running"), entry("running")
+	web.Logs = []docker.LogLine{line(1, "GET /"), line(3, "ERROR upstream gone")}
+	db.Logs = []docker.LogLine{line(2, "ready"), line(4, "checkpoint")}
+	sources := []source{{name: "web-1", label: "web", c: web}, {name: "db-1", label: "db", c: db}}
+	read := func(l *logsTab) (out string) {
+		l.gather(sources)
+		for _, line := range l.lines {
+			out += line.label + ":" + line.Text + ";"
+		}
+		return out
+	}
+	var l logsTab
+	if got, want := read(&l), "web:GET /;db:ready;web:ERROR upstream gone;db:checkpoint;"; got != want {
+		t.Errorf("merged = %q, want %q", got, want)
+	}
+	l.chip = 1
+	if got, want := read(&l), "web:ERROR upstream gone;"; got != want || l.all != 4 || l.bad != 1 {
+		t.Errorf("errors = %q (%d of %d), want %q (1 of 4)", got, l.bad, l.all, want)
+	}
+	l.chip = 0
+	l.search.SetText("CHECK")
+	if got, want := read(&l), "db:checkpoint;"; got != want {
+		t.Errorf("search = %q, want %q", got, want)
+	}
+}
+
+func TestSecretsStayCovered(t *testing.T) {
+	for line, want := range map[string]bool{
+		"POSTGRES_PASSWORD=hunter2":                 true,
+		"API_KEY=abc":                               true,
+		"DATABASE_URL=postgres://app:pw@db/app":     true,
+		"POSTGRES_PASSWORD_FILE=/run/secrets/db":    false,
+		"UPSTREAM=http://api:8080/v1":               false,
+		"LANG=C.UTF-8":                              false,
+		"TOKEN=":                                    false,
+		"HOMEPAGE=https://example.org/@somebody:in": false,
 	} {
-		fake := &recorder{}
-		e := &env.Env{Ops: fake, Nav: &env.Nav{}, Snap: &store.Snapshot{}, Now: now}
-		var a acts
-		a.askRemove(e, model.NewID(model.KindContainer, "web-1"), test.act, entry(test.state))
-		if len(fake.removed) != 0 {
-			t.Fatalf("%s: removed before the answer", test.state)
-		}
-		if e.Nav.Confirm == nil || e.Nav.Confirm.Body != test.body {
-			t.Fatalf("%s: confirm = %#v, want body %q", test.state, e.Nav.Confirm, test.body)
-		}
-		e.Nav.Confirm.Run()
-		want := removal{"web-1", test.force, test.volumes}
-		if len(fake.removed) != 1 || fake.removed[0] != want {
-			t.Fatalf("%s: removed %#v, want %#v", test.state, fake.removed, want)
+		name, value, _ := strings.Cut(line, "=")
+		if got := secretVariable(name, value); got != want {
+			t.Errorf("secretVariable(%q) = %v, want %v", line, got, want)
 		}
 	}
 }

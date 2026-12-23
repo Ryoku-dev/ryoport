@@ -66,7 +66,13 @@ func (r *row) layout(gtx layout.Context, e *env.Env, t *Table, look shape, line 
 	r.Listed = !marked
 	r.Lead, r.Trail = nil, nil
 	list := acts.For(e, id)
-	if !t.Narrow {
+	switch {
+	case t.Narrow:
+	case t.Embedded:
+		r.Lead = func(gtx layout.Context) layout.Dimensions {
+			return layout.Dimensions{Size: image.Pt(gtx.Dp(th.Sp.S3), 0)}
+		}
+	default:
 		r.Lead = r.checkbox(e, id, marked, quiet)
 	}
 	r.Trail = r.slots(e, list, look.slots, !t.Narrow)
@@ -141,7 +147,7 @@ func (r *row) layout(gtx layout.Context, e *env.Env, t *Table, look shape, line 
 		progressLine(gtx, e, dims.Size, progress, unknown)
 	}
 	// where the keys are, when that is not what is open
-	if id == e.Nav.Cursor && !shown {
+	if id == e.Nav.Cursor && !shown && !t.Embedded {
 		kit.StrokePart(gtx, th, image.Rectangle{Max: dims.Size}, appkit.RowCorner(th), th.R.Fg3)
 	}
 	r.menuArea(gtx, dims.Size)
@@ -178,7 +184,7 @@ func (r *row) layoutProject(gtx layout.Context, e *env.Env, t *Table, look shape
 	slots := make([][]string, len(look.slots))
 	copy(slots, [][]string{{"start", "stop"}, {"restart"}, {"logs"}})
 	r.Trail = r.slots(e, acts.For(e, id), slots, !t.Narrow)
-	count, tone := projectCount(g.Rows)
+	count, tone := ProjectCount(g.Rows)
 	top := gtx.Dp(th.Sp.S2)
 	offset := op.Offset(image.Pt(0, top)).Push(gtx.Ops)
 	gtx = full(gtx, rowHeight)

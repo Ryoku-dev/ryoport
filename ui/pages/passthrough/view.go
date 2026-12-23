@@ -148,17 +148,17 @@ func (v *View) actions(gtx layout.Context, e *env.Env, resource model.Resource, 
 			if !running {
 				return layout.Dimensions{}
 			}
-			v.stop.Kind, v.stop.Icon, v.stop.Label = kit.PlaqueLine, icons.Stop, "Stop"
+			v.stop.Kind, v.stop.Icon, v.stop.Label = kit.PlaqueTonal, icons.Stop, "Stop"
 			return v.stop.Layout(gtx, e.Th)
 		},
 		func(gtx layout.Context) layout.Dimensions {
-			v.gpu.Kind, v.gpu.Icon, v.gpu.Label = kit.PlaqueLine, icons.Tune, "Open GPU settings"
+			v.gpu.Kind, v.gpu.Icon, v.gpu.Label = kit.PlaqueTonal, icons.Tune, "Open GPU settings"
 			return v.gpu.Layout(gtx, e.Th)
 		},
 		func(gtx layout.Context) layout.Dimensions {
 			return v.overflow.Layout(gtx,
 				func(gtx layout.Context) layout.Dimensions {
-					v.more.Kind, v.more.Icon, v.more.Description = kit.PlaqueLine, icons.MoreHoriz, "More actions"
+					v.more.Kind, v.more.Icon, v.more.Description = kit.PlaqueTonal, icons.MoreHoriz, "More actions"
 					return v.more.Layout(gtx, e.Th)
 				},
 				func(gtx layout.Context) layout.Dimensions {

@@ -118,7 +118,7 @@ func (c *Catalog) header(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if c.narrow && c.choosing {
 		title, c.back.Description = "Machine setup", "Back to catalogue"
 	}
-	c.localISO.Kind, c.localISO.Small = kit.PlaqueLine, true
+	c.localISO.Kind, c.localISO.Small = kit.PlaqueTonal, true
 	c.localISO.Icon, c.localISO.Label = icons.Album, "Import ISO"
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return c.back.Layout(gtx, e.Th) }),
@@ -218,7 +218,7 @@ func (c *Catalog) results(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	if len(c.hits) == 0 {
 		body := "Try a different name, version or edition."
-		c.retry.Kind, c.retry.Small, c.retry.Label = kit.PlaqueLine, true, "Clear search"
+		c.retry.Kind, c.retry.Small, c.retry.Label = kit.PlaqueTonal, true, "Clear search"
 		if c.counts[allImages] > 0 {
 			body, c.retry.Label = "Another source has matching images.", "Show matches"
 		}
@@ -246,7 +246,7 @@ func (c *Catalog) results(gtx layout.Context, e *env.Env) layout.Dimensions {
 }
 
 func (c *Catalog) mediaError(gtx layout.Context, e *env.Env) layout.Dimensions {
-	c.install.Kind, c.install.Small = kit.PlaqueLine, true
+	c.install.Kind, c.install.Small = kit.PlaqueTonal, true
 	c.install.Label = "Retry"
 	message := "Couldn’t refresh install media"
 	if !e.Snap.Host.Engine.Quickget {

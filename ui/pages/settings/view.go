@@ -361,7 +361,7 @@ func (v *View) layoutGPU(gtx layout.Context, e *env.Env) layout.Dimensions {
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return sectionAction(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
 				v.openGPU.Small = true
-				v.openGPU.Kind, v.openGPU.Icon, v.openGPU.Label = kit.PlaqueLine, icons.Hub, "Open GPU settings"
+				v.openGPU.Kind, v.openGPU.Icon, v.openGPU.Label = kit.PlaqueTonal, icons.Hub, "Open GPU settings"
 				return v.openGPU.Layout(gtx, e.Th)
 			})
 		}),
@@ -393,7 +393,7 @@ func (v *View) layoutKeys(gtx layout.Context, e *env.Env) layout.Dimensions {
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return sectionAction(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
 				v.makeKey.Small = true
-				v.makeKey.Kind, v.makeKey.Icon, v.makeKey.Label = kit.PlaqueLine, icons.Key, "Make a key"
+				v.makeKey.Kind, v.makeKey.Icon, v.makeKey.Label = kit.PlaqueTonal, icons.Key, "Make a key"
 				return v.makeKey.Layout(gtx, e.Th)
 			})
 		}),

@@ -166,7 +166,7 @@ func (v *View) layoutHead(gtx layout.Context, e *env.Env, tab string) layout.Dim
 				if v.ways.Clicked(gtx) {
 					e.Nav.OpenMenu(acts.New(e, v.page))
 				}
-				v.ways.Small, v.ways.Kind, v.ways.Icon, v.ways.Description = true, kit.PlaqueLine, icons.ExpandMore, "More ways to add"
+				v.ways.Small, v.ways.Kind, v.ways.Icon, v.ways.Description = true, kit.PlaqueTonal, icons.ExpandMore, "More ways to add"
 				return v.ways.Layout(gtx, th)
 			}),
 		)
@@ -281,7 +281,7 @@ func (v *View) layoutTable(gtx layout.Context, e *env.Env, rows []model.Resource
 			v.chip = 0
 			v.search.SetText("")
 		}
-		v.everything.Small, v.everything.Kind, v.everything.Icon, v.everything.Label = true, kit.PlaqueLine, icons.Close, "Show everything"
+		v.everything.Small, v.everything.Kind, v.everything.Icon, v.everything.Label = true, kit.PlaqueTonal, icons.Close, "Show everything"
 		return kit.Empty{Icon: icons.Search, Title: "Nothing matches", Body: "Try another word or another filter.", Actions: []*kit.Plaque{&v.everything}}.Layout(gtx, e.Th)
 	}
 	return v.table.Layout(gtx, e, groupRows(v.page, rows))
@@ -360,7 +360,7 @@ func (v *View) offers(gtx layout.Context, e *env.Env) {
 
 func (v *View) layoutEmpty(gtx layout.Context, e *env.Env) layout.Dimensions {
 	e.Nav.Rows = nil
-	v.second.Small, v.second.Kind = true, kit.PlaqueLine
+	v.second.Small, v.second.Kind = true, kit.PlaqueTonal
 	switch v.page {
 	case store.PageServers:
 		v.second.Icon, v.second.Label = icons.SettingsEthernet, "Add a console"

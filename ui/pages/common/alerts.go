@@ -107,7 +107,7 @@ func (r *alertRow) layout(gtx layout.Context, e *env.Env, alert model.Alert) lay
 		if label == "" {
 			return layout.Dimensions{}
 		}
-		r.button.Small, r.button.Kind, r.button.Icon, r.button.Label = true, kit.PlaqueLine, icon, label
+		r.button.Small, r.button.Kind, r.button.Icon, r.button.Label = true, kit.PlaqueTonal, icon, label
 		return r.button.Layout(gtx, th)
 	}
 	return appkit.ToneCard(gtx, th, 0, tone, func(gtx layout.Context) layout.Dimensions {

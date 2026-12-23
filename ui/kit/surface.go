@@ -17,13 +17,14 @@ import (
 // Lift sets Lithic's planes apart. Its ladder lays the window, the pane and
 // the card on one ground and tells them apart by a hairline, which leaves an
 // app this full of tables a flat sheet. Here the window keeps the ground, the
-// pane stands above it, and CardSurface sets a card above the pane. The other styles have their own.
+// pane stands above it, a card above the pane and a tonal button above the
+// card. The other styles have their own.
 func Lift(th *theme.Theme) {
 	if th.Spec().Look.Layer {
 		return
 	}
 	pane := palette.Mix(th.R.Ground, th.R.Stone3, .6)
-	th.R.Stone1, th.R.Stone2 = pane, pane
+	th.R.Stone1, th.R.Stone2, th.R.Field = pane, pane, palette.Mix(th.R.Field, th.R.Vein, .3)
 }
 
 // Slab is the library's slab: body inside a card and its inset. In Lithic the
@@ -68,6 +69,13 @@ func Sheet(gtx layout.Context, th *theme.Theme, titles, rows layout.Widget) layo
 	bodyCall.Add(gtx.Ops)
 	offset.Pop()
 	return layout.Dimensions{Size: bounds.Max}
+}
+
+// Well is a plane sunk below the pane, for text that scrolls by itself.
+func Well(gtx layout.Context, th *theme.Theme, bounds image.Rectangle) {
+	corner := th.Spec().Corner.Card
+	lithic.FillPart(gtx, th, bounds, corner, th.R.Ground)
+	lithic.StrokePart(gtx, th, bounds, corner, palette.WithAlpha(th.R.Vein, .7))
 }
 
 // Rule is a hairline over the width it is given, quieter than a card's edge.

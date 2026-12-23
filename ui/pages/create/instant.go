@@ -244,7 +244,7 @@ func (p *Instant) layoutImageMatches(gtx layout.Context, e *env.Env, matches []b
 		image := matches[index]
 		result := p.results[image.OS]
 		if result == nil {
-			result = &kit.Plaque{Kind: kit.PlaqueLine, Label: image.Name, Small: true}
+			result = &kit.Plaque{Kind: kit.PlaqueTonal, Label: image.Name, Small: true}
 			p.results[image.OS] = result
 		}
 		if result.Clicked(gtx) {

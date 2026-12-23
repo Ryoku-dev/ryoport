@@ -113,7 +113,7 @@ func (v *View) layoutTools(gtx layout.Context, e *env.Env) layout.Dimensions {
 						return layout.Inset{Top: 13}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							return sectionAction(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
 								v.savePackages.Small = true
-								v.savePackages.Kind, v.savePackages.Icon, v.savePackages.Label = kit.PlaqueLine, icons.Save, "Save packages"
+								v.savePackages.Kind, v.savePackages.Icon, v.savePackages.Label = kit.PlaqueTonal, icons.Save, "Save packages"
 								return v.savePackages.Layout(gtx, e.Th)
 							})
 						})

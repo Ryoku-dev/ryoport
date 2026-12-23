@@ -419,7 +419,7 @@ func (v *View) layoutActive(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if v.filter != "" {
 		trailing = func(gtx layout.Context) layout.Dimensions {
 			v.showAll.Small = true
-			v.showAll.Kind, v.showAll.Icon, v.showAll.Label = kit.PlaqueLine, nil, "Show all"
+			v.showAll.Kind, v.showAll.Icon, v.showAll.Label = kit.PlaqueTonal, nil, "Show all"
 			return v.showAll.Layout(gtx, th)
 		}
 	}

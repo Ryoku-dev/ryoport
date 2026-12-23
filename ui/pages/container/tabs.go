@@ -1,32 +1,44 @@
 package container
 
 import (
+	"slices"
 	"strconv"
 
 	"gioui.org/layout"
 	"gioui.org/unit"
+	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
+	"github.com/ryoku-dev/ryoport/internal/docker"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/acts"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 var chartTicks = []string{"earlier", "now"}
 
 type overviewTab struct {
-	rows  common.Group
-	ports []kit.Plaque
+	rows    common.Group
+	ports   []portButtons
+	project common.Group
+	open    kit.Plaque
+	file    kit.IconPlaque
+	folder  kit.IconPlaque
 	// The chart values are copied out of the snapshot once per snapshot,
 	// not once per frame.
 	snap     *store.Snapshot
 	id       model.ID
 	cpu, mem []float64
+}
+
+type portButtons struct {
+	open kit.Plaque
+	copy kit.IconPlaque
 }
 
 func (o *overviewTab) series(e *env.Env, id model.ID) {
@@ -44,13 +56,15 @@ func (o *overviewTab) series(e *env.Env, id model.ID) {
 
 func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, c *store.Container) layout.Dimensions {
 	o.series(e, r.ID)
-	ports := c.Ports
-	if len(o.ports) < len(ports) {
-		o.ports = make([]kit.Plaque, len(ports))
+	if len(o.ports) < len(c.Ports) {
+		o.ports = make([]portButtons, len(c.Ports))
 	}
-	for i, port := range ports {
-		if port.Published() && o.ports[i].Clicked(gtx) {
+	for i, port := range c.Ports {
+		if o.ports[i].open.Clicked(gtx) {
 			e.Ops.OpenContainerPort(r.ID.Key(), port)
+		}
+		if o.ports[i].copy.Clicked(gtx) {
+			e.Nav.Copy("the address", "localhost:"+strconv.Itoa(port.HostPort))
 		}
 	}
 	th := e.Th
@@ -73,8 +87,9 @@ func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, c
 	}
 	facts := func(gtx layout.Context) layout.Dimensions {
 		return stack(gtx, th.Sp.S5,
-			section(th, "About", common.Facts(th, aboutFacts(c, e))),
 			section(th, "Ports", func(gtx layout.Context) layout.Dimensions { return o.layoutPorts(gtx, e, c) }),
+			o.composeProject(gtx, e, c),
+			section(th, "About", common.Facts(th, aboutFacts(c, e))),
 			section(th, "Networks", func(gtx layout.Context) layout.Dimensions { return layoutNetworks(gtx, e, c) }),
 			o.events(e, r.ID),
 		)
@@ -158,15 +173,6 @@ func aboutFacts(c *store.Container, e *env.Env) []kit.Fact {
 	if len(c.Command) > 0 {
 		facts = append(facts, kit.Fact{Label: "Command", Value: commandLine(c.Command), Mono: true})
 	}
-	if c.Compose.Project != "" {
-		facts = append(facts, kit.Fact{Label: "Project", Value: c.Compose.Project})
-	}
-	if c.Compose.Service != "" {
-		facts = append(facts, kit.Fact{Label: "Service", Value: c.Compose.Service})
-	}
-	if c.Compose.WorkingDir != "" {
-		facts = append(facts, kit.Fact{Label: "Folder", Value: c.Compose.WorkingDir, Mono: true})
-	}
 	return facts
 }
 
@@ -181,12 +187,23 @@ func (o *overviewTab) layoutPorts(gtx layout.Context, e *env.Env, c *store.Conta
 			if !port.Published() {
 				return kit.Text(th, th.T.Caption, th.R.Fg3, "Inside only")(gtx)
 			}
-			button := &o.ports[i]
-			button.Small = true
-			button.Kind, button.Icon, button.Label = kit.PlaqueLine, icons.OpenInNew, "Open"
-			return button.Layout(gtx, th)
+			b := &o.ports[i]
+			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S1)}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if c.State != "running" || !slices.ContainsFunc(acts.WebPorts(c), func(web docker.Port) bool { return web.HostPort == port.HostPort }) {
+						return layout.Dimensions{}
+					}
+					b.open.Small, b.open.Kind, b.open.Icon, b.open.Label = true, kit.PlaqueTonal, icons.OpenInNew, "Open"
+					return b.open.Layout(gtx, th)
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					b.copy.Small, b.copy.Kind, b.copy.Icon, b.copy.Description = true, kit.PlaqueQuiet, icons.ContentCopy, "Copy the address"
+					return b.copy.Layout(gtx, th)
+				}),
+			)
 		}
-		rows[i] = common.Row{Title: portLabel(port), Control: control}
+		title, detail := portWords(port)
+		rows[i] = common.Row{Title: title, Detail: detail, Control: control}
 	}
 	return o.rows.Layout(gtx, th, rows...)
 }
@@ -226,18 +243,40 @@ func (o *overviewTab) events(e *env.Env, id model.ID) layout.Widget {
 	if len(lines) == 0 {
 		return nil
 	}
-	return section(e.Th, "Since you last looked", common.TimeLines(e, lines))
+	return section(e.Th, "Recent", common.TimeLines(e, lines))
 }
 
-// lineRow is one row of a list on Lithic's pane: the content and its trailing
-// control.
-func lineRow(th *theme.Theme, content, trailing layout.Widget) layout.Widget {
-	return func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Top: th.Sp.S2, Bottom: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
-				layout.Flexed(1, content),
-				layout.Rigid(trailing),
-			)
-		})
+// composeProject is the project a container is a service of, and the way to its
+// files.
+func (o *overviewTab) composeProject(gtx layout.Context, e *env.Env, c *store.Container) layout.Widget {
+	name, th := c.Compose.Project, e.Th
+	if name == "" {
+		return nil
 	}
+	if o.open.Clicked(gtx) {
+		e.Nav.Select(model.NewID(model.KindProject, name))
+	}
+	if o.file.Clicked(gtx) {
+		e.Ops.OpenComposeFile(name)
+	}
+	if o.folder.Clicked(gtx) {
+		e.Ops.OpenProjectFolder(name)
+	}
+	rows := []common.Row{{Title: name, Detail: "This is its service " + c.Compose.Service, Control: func(gtx layout.Context) layout.Dimensions {
+		o.open.Small, o.open.Kind, o.open.Icon, o.open.Label = true, kit.PlaqueTonal, icons.Hub, "Show project"
+		return o.open.Layout(gtx, th)
+	}}}
+	icon := func(b *kit.IconPlaque, icon *widget.Icon, says string) layout.Widget {
+		return func(gtx layout.Context) layout.Dimensions {
+			b.Small, b.Kind, b.Icon, b.Description = true, kit.PlaqueQuiet, icon, says
+			return b.Layout(gtx, th)
+		}
+	}
+	if len(c.Compose.Files) > 0 {
+		rows = append(rows, common.Row{Title: "Compose file", Detail: c.Compose.Files[0], Control: icon(&o.file, icons.Edit, "Open the compose file")})
+	}
+	if c.Compose.WorkingDir != "" {
+		rows = append(rows, common.Row{Title: "Folder", Detail: c.Compose.WorkingDir, Control: icon(&o.folder, icons.FolderOpen, "Open the folder")})
+	}
+	return section(th, "Project", func(gtx layout.Context) layout.Dimensions { return o.project.Layout(gtx, th, rows...) })
 }

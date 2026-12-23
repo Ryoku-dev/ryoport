@@ -103,85 +103,18 @@ func restarted(count int) string {
 	return " Restarted " + strconv.Itoa(count) + " times."
 }
 
-// primaryAct is the gold action of the act row.
-type primaryAct uint8
-
-const (
-	primaryNone primaryAct = iota
-	primaryTerminal
-	primaryStart
-	primaryResume
-)
-
-func primaryFor(c *store.Container) primaryAct {
-	switch c.State {
-	case "running":
-		return primaryTerminal
-	case "paused":
-		return primaryResume
-	case "exited", "stopped", "created", "configured", "dead":
-		return primaryStart
-	}
-	return primaryNone
-}
-
-// canKill reports whether the container has processes to kill.
-func canKill(c *store.Container) bool {
-	return c.State == "running" || c.State == "paused" || c.State == "restarting"
-}
-
-// removeWords is the confirmation for removing a container. A container that
-// still runs is stopped first, so the sentence says so.
-func removeWords(name string, running, volumes bool) (title, body, action string) {
-	verb := "Removes "
-	if running {
-		verb = "Stops and removes "
-	}
-	body = verb + name + ". Its volumes stay."
-	action = "Remove " + name
-	if volumes {
-		body = verb + name + " and deletes the anonymous volumes it made. Named volumes stay."
-		action = "Remove with volumes"
-	}
-	return "Remove " + name + "?", body, action
-}
-
-// publishedPorts lists the ports a browser can open, once each.
-func publishedPorts(c *store.Container) []docker.Port {
-	var out []docker.Port
-	for _, port := range c.Ports {
-		if !port.Published() {
-			continue
-		}
-		seen := false
-		for _, have := range out {
-			if have.HostPort == port.HostPort && have.HostIP == port.HostIP {
-				seen = true
-				break
-			}
-		}
-		if !seen {
-			out = append(out, port)
-		}
-	}
-	return out
-}
-
-// portLabel reads "0.0.0.0:8080 → 80/tcp" for a published port and
-// "80/tcp" for one that is not.
-func portLabel(port docker.Port) string {
+// portWords names a port by where to reach it, over what it leads to.
+func portWords(port docker.Port) (title, detail string) {
 	inside := strconv.Itoa(port.ContainerPort) + "/" + protocolOf(port)
 	if !port.Published() {
-		return inside
+		return inside, "Other containers on its networks reach it"
 	}
-	host := port.HostIP
-	if host == "" {
-		host = "0.0.0.0"
+	detail = "Leads to " + inside + ", from this computer only"
+	switch port.HostIP {
+	case "", "0.0.0.0", "::":
+		detail = "Leads to " + inside + ", open to the network"
 	}
-	if strings.Contains(host, ":") {
-		host = "[" + host + "]"
-	}
-	return host + ":" + strconv.Itoa(port.HostPort) + " → " + inside
+	return "localhost:" + strconv.Itoa(port.HostPort), detail
 }
 
 func protocolOf(port docker.Port) string {

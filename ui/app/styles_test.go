@@ -141,6 +141,15 @@ var stylePages = []struct {
 		w.shell.nav.Select("container:shop-web-1")
 		w.shell.nav.SetTab(model.KindContainer, "Logs")
 	}},
+	{"container-environment", func(w *testWindow) {
+		w.shell.nav.Select("container:shop-web-1")
+		w.shell.nav.SetTab(model.KindContainer, "Environment")
+	}},
+	{"project", func(w *testWindow) { w.shell.nav.Select("project:shop") }},
+	{"project-logs", func(w *testWindow) {
+		w.shell.nav.Select("project:shop")
+		w.shell.nav.SetTab(model.KindProject, "Logs")
+	}},
 	{"container-storage", func(w *testWindow) {
 		w.shell.nav.Select("container:shop-web-1")
 		w.shell.nav.SetTab(model.KindContainer, "Storage")
@@ -302,11 +311,11 @@ func styleSnapshot() *store.Snapshot {
 			"shop-web-1": {
 				Container: docker.Container{ID: "4be1", Name: "shop-web-1", Image: "nginx:1.27", State: "running", Health: "healthy", Created: ago(72 * time.Hour), StartedAt: ago(3 * time.Hour), Command: []string{"nginx", "-g", "daemon off;"},
 					Ports: []docker.Port{{ContainerPort: 80, Protocol: "tcp", HostPort: 8080}, {ContainerPort: 443, Protocol: "tcp", HostPort: 8443}}, Mounts: []docker.Mount{{Type: "bind", Source: "/home/sam/shop/site", Destination: "/usr/share/nginx/html", ReadOnly: true}, {Type: "volume", Name: "shop_cache", Source: "/var/lib/docker/volumes/shop_cache/_data", Destination: "/var/cache/nginx"}},
-					Networks: []docker.Network{{Name: "shop_default", IP: "172.20.0.3", Gateway: "172.20.0.1"}}, EnvCount: 6, RestartPolicy: "unless-stopped", Compose: docker.Compose{Project: "shop", Service: "web", WorkingDir: "/home/sam/shop"}},
-				Stats: &docker.Stats{Read: styleNow, OnlineCPUs: 16, MemoryUsed: 96 << 20, MemoryLimit: 64 << 30, NetRx: 4 << 20, NetTx: 18 << 20, PIDs: 9}, CPUPercent: 22, CPUValid: true,
-				Logs: []docker.LogLine{{Time: styleNow, Text: "GET / 200 14ms"}, {Time: styleNow, Text: "GET /assets/app.css 200 2ms"}, {Time: styleNow, Text: "a very long line that keeps going so the log view has something to wrap or scroll, with a path /srv/www/example/releases/2026-12-10/index.html in it"}}, LogsAt: styleNow,
+					Networks: []docker.Network{{Name: "shop_default", IP: "172.20.0.3", Gateway: "172.20.0.1"}}, EnvCount: 3, RestartPolicy: "unless-stopped", Compose: docker.Compose{Project: "shop", Service: "web", WorkingDir: "/home/sam/shop", Files: []string{"/home/sam/shop/compose.yaml"}}},
+				Stats: &docker.Stats{Read: styleNow, OnlineCPUs: 16, MemoryUsed: 96 << 20, MemoryLimit: 64 << 30, NetRx: 4 << 20, NetTx: 18 << 20, PIDs: 9}, CPUPercent: 22, CPUValid: true, Env: []string{"NGINX_PORT=80", "SESSION_SECRET=example", "TZ=Europe/Oslo"},
+				Logs: []docker.LogLine{{Time: styleNow, Text: "GET / 200 14ms"}, {Time: styleNow, Text: "GET /assets/app.css 200 2ms"}, {Time: styleNow, Stderr: true, Text: "[error] 31#31: upstream timed out (110: Connection timed out)"}, {Time: styleNow, Text: "a very long line that keeps going so the log view has something to wrap or scroll, with a path /srv/www/example/releases/2026-12-10/index.html in it"}}, LogsAt: styleNow,
 			},
-			"shop-db-1":     {Container: docker.Container{ID: "77aa", Name: "shop-db-1", Image: "postgres:17", State: "running", StartedAt: ago(3 * time.Hour), Compose: docker.Compose{Project: "shop", Service: "db", WorkingDir: "/home/sam/shop"}}, Stats: &docker.Stats{Read: styleNow, MemoryUsed: 310 << 20, MemoryLimit: 64 << 30}},
+			"shop-db-1":     {Container: docker.Container{ID: "77aa", Name: "shop-db-1", Image: "postgres:17", State: "running", StartedAt: ago(3 * time.Hour), Compose: docker.Compose{Project: "shop", Service: "db", WorkingDir: "/home/sam/shop"}, Ports: []docker.Port{{ContainerPort: 5432, Protocol: "tcp", HostIP: "127.0.0.1", HostPort: 5432}}}, Logs: []docker.LogLine{{Time: styleNow, Text: "database system is ready to accept connections"}}, LogsAt: styleNow, Stats: &docker.Stats{Read: styleNow, MemoryUsed: 310 << 20, MemoryLimit: 64 << 30}},
 			"shop-worker-1": {Container: docker.Container{ID: "90cd", Name: "shop-worker-1", Image: "shop/worker:2.4", State: "exited", ExitCode: 1, FinishedAt: ago(4 * time.Minute), Compose: docker.Compose{Project: "shop", Service: "worker", WorkingDir: "/home/sam/shop"}}},
 			"notes":         {Container: docker.Container{ID: "11ef", Name: "notes", Image: "ghcr.io/example/notes:latest", State: "exited", FinishedAt: ago(26 * time.Hour)}},
 		},

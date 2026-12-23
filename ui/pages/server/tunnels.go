@@ -35,7 +35,7 @@ func (t *tunnelsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server
 			opened = "Opened " + format.Ago(time.Unix(tunnel.Opened, 0), e.Now)
 		}
 		rows[i] = tunnelRow(e, displayWord(tunnel.Kind), tunnel.Spec, opened, func(gtx layout.Context) layout.Dimensions {
-			t.close[i].Kind, t.close[i].Icon, t.close[i].Label = kit.PlaqueLine, icons.Close, "Close"
+			t.close[i].Kind, t.close[i].Icon, t.close[i].Label = kit.PlaqueTonal, icons.Close, "Close"
 			return t.close[i].Layout(gtx, e.Th)
 		})
 	}

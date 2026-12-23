@@ -8,49 +8,58 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/docker"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/ui/icons"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
-type storageTab struct{ rows common.Group }
+type storageTab struct {
+	rows common.Group
+	copy []kit.IconPlaque
+}
 
 func (s *storageTab) Layout(gtx layout.Context, e *env.Env, c *store.Container) layout.Dimensions {
 	th := e.Th
-	mounts := func(gtx layout.Context) layout.Dimensions {
-		if len(c.Mounts) == 0 {
-			return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, "No mounts. What it writes lives inside the container and goes when it is removed.")
-		}
-		rows := make([]common.Row, len(c.Mounts))
-		for i, mount := range c.Mounts {
-			rows[i] = mountRow(th, mount)
-		}
-		return s.rows.Layout(gtx, th, rows...)
+	if len(c.Mounts) == 0 {
+		return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, "No mounts. What it writes lives inside the container and goes when it is removed.")
 	}
-	return stack(gtx, th.Sp.S5,
-		section(th, "Mounts", mounts),
-		section(th, "Environment", func(gtx layout.Context) layout.Dimensions {
-			return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, envSentence(c.EnvCount))
-		}),
-	)
+	if len(s.copy) < len(c.Mounts) {
+		s.copy = make([]kit.IconPlaque, len(c.Mounts))
+	}
+	rows := make([]common.Row, len(c.Mounts))
+	for i, mount := range c.Mounts {
+		rows[i] = mountRow(th, mount)
+		access, button := rows[i].Control, &s.copy[i]
+		if button.Clicked(gtx) {
+			e.Nav.Copy("the path", mount.Source)
+		}
+		rows[i].Control = func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
+				layout.Rigid(access),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if mount.Source == "" {
+						return layout.Dimensions{}
+					}
+					button.Small, button.Kind, button.Icon, button.Description = true, kit.PlaqueQuiet, icons.ContentCopy, "Copy where it is on this computer"
+					return button.Layout(gtx, th)
+				}),
+			)
+		}
+	}
+	return s.rows.Layout(gtx, th, rows...)
 }
 
-func envSentence(count int) string {
-	if count == 0 {
-		return "It sets no environment variables."
-	}
-	return "It sets " + countWord(count, "environment variable", "environment variables") + ". Ryoport shows only the count, because the values often hold secrets."
-}
-
-// mountRow reads "data → /data" over its kind and where the data lives.
+// mountRow is where the container sees a mount, over what it is and where the
+// data lives on this computer.
 func mountRow(th *theme.Theme, mount docker.Mount) common.Row {
 	source := mount.Source
 	if mount.Type == "volume" && mount.Name != "" {
 		source = mount.Name
 	}
-	where := mountKind(mount.Type)
+	where := mountKind(mount.Type) + " " + source
 	if source != mount.Source && mount.Source != "" {
 		where += ", stored at " + mount.Source
 	}
-	title, access := source+" → "+mount.Destination, kit.Text(th, th.T.Caption, th.R.Fg2, "Read and write")
+	title, access := mount.Destination, kit.Text(th, th.T.Caption, th.R.Fg2, "Read and write")
 	if mount.ReadOnly {
 		access = kit.Text(th, th.T.Caption, th.R.Fg2, "Read only")
 	}

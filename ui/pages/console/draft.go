@@ -222,7 +222,7 @@ func (d *Draft) actions(gtx layout.Context, e *env.Env, profile backend.Profile,
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			d.cancel.Small = true
-			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueLine, icons.Close, "Cancel"
+			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueTonal, icons.Close, "Cancel"
 			return d.cancel.Layout(gtx, e.Th)
 		}),
 	)

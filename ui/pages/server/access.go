@@ -90,7 +90,7 @@ func (a *accessTab) Layout(gtx layout.Context, e *env.Env, server *store.Server)
 						return a.set.Layout(setGTX, e.Th)
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						a.clear.Kind, a.clear.Icon, a.clear.Label = kit.PlaqueLine, icons.Close, "Clear password"
+						a.clear.Kind, a.clear.Icon, a.clear.Label = kit.PlaqueTonal, icons.Close, "Clear password"
 						return a.clear.Layout(gtx, e.Th)
 					}),
 				)
@@ -122,7 +122,7 @@ func (a *accessTab) layoutKeys(gtx layout.Context, e *env.Env, alias string) lay
 			e.Ops.DeployKey(alias, key.Path)
 		}
 		rows = append(rows, keyRow(e, key.Path, key.Fingerprint, func(gtx layout.Context) layout.Dimensions {
-			a.deploy[i].Kind, a.deploy[i].Icon, a.deploy[i].Label = kit.PlaqueLine, icons.Upload, "Deploy"
+			a.deploy[i].Kind, a.deploy[i].Icon, a.deploy[i].Label = kit.PlaqueTonal, icons.Upload, "Deploy"
 			return a.deploy[i].Layout(gtx, e.Th)
 		}))
 	}

@@ -178,17 +178,17 @@ func (v *View) layoutActions(gtx layout.Context, e *env.Env, resource model.Reso
 			)
 		},
 		func(gtx layout.Context) layout.Dimensions {
-			v.files.Kind, v.files.Icon, v.files.Label = kit.PlaqueLine, icons.FolderOpen, "Files"
+			v.files.Kind, v.files.Icon, v.files.Label = kit.PlaqueTonal, icons.FolderOpen, "Files"
 			return v.files.Layout(gtx, e.Th)
 		},
 		func(gtx layout.Context) layout.Dimensions {
-			v.runCommand.Kind, v.runCommand.Icon, v.runCommand.Label = kit.PlaqueLine, icons.Terminal, "Run a command"
+			v.runCommand.Kind, v.runCommand.Icon, v.runCommand.Label = kit.PlaqueTonal, icons.Terminal, "Run a command"
 			return v.runCommand.Layout(gtx, e.Th)
 		},
 		func(gtx layout.Context) layout.Dimensions {
 			return v.overflowPop.Layout(gtx,
 				func(gtx layout.Context) layout.Dimensions {
-					v.overflow.Kind, v.overflow.Icon, v.overflow.Description = kit.PlaqueLine, icons.MoreHoriz, "More actions"
+					v.overflow.Kind, v.overflow.Icon, v.overflow.Description = kit.PlaqueTonal, icons.MoreHoriz, "More actions"
 					return v.overflow.Layout(gtx, e.Th)
 				},
 				func(gtx layout.Context) layout.Dimensions {

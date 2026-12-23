@@ -1,14 +1,14 @@
 package acts
 
 import (
-	"slices"
+	"image"
 
 	"gioui.org/layout"
+	"gioui.org/op"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 // Bar is a row of acts as buttons, with the menu that holds them all.
@@ -17,28 +17,47 @@ type Bar struct {
 	more    kit.IconPlaque
 }
 
-// Layout draws the acts that have a place on the page and a button for the
-// rest. A greyed one keeps its reason in the menu.
+// Layout draws the acts that have a place on the page, as many as fit in one
+// row, and a button for the rest. A greyed one keeps its reason in the menu.
 func (b *Bar) Layout(gtx layout.Context, e *env.Env, acts []env.Act) layout.Dimensions {
-	widgets := make([]layout.Widget, 0, 6)
-	hidden := false
+	gap := gtx.Dp(e.Th.Sp.S2)
+	gtx.Constraints.Min = image.Point{}
+	measure := func(w layout.Widget) (layout.Dimensions, op.CallOp) {
+		macro := op.Record(gtx.Ops)
+		dims := w(gtx)
+		return dims, macro.Stop()
+	}
+	var menu []env.Act
+	clicked := b.more.Clicked(gtx)
+	moreDims, more := measure(func(gtx layout.Context) layout.Dimensions {
+		b.more.Small, b.more.Kind, b.more.Icon, b.more.Description = true, kit.PlaqueTonal, icons.MoreHoriz, "More actions"
+		return b.more.Layout(gtx, e.Th)
+	})
+	x, full := 0, false
 	for _, act := range acts {
-		if act.Place == env.InMenu {
-			hidden = true
+		if act.Place == env.InMenu || full {
+			menu = append(menu, act)
 			continue
 		}
-		widgets = append(widgets, b.button(e, act))
-	}
-	if hidden {
-		if b.more.Clicked(gtx) {
-			e.Nav.OpenMenu(slices.DeleteFunc(slices.Clone(acts), func(act env.Act) bool { return act.Place != env.InMenu }))
+		dims, call := measure(b.button(e, act))
+		if x > 0 && x+dims.Size.X+gap+moreDims.Size.X > gtx.Constraints.Max.X {
+			full, menu = true, append(menu, act)
+			continue
 		}
-		widgets = append(widgets, func(gtx layout.Context) layout.Dimensions {
-			b.more.Small, b.more.Kind, b.more.Icon, b.more.Description = true, kit.PlaqueLine, icons.MoreHoriz, "More actions"
-			return b.more.Layout(gtx, e.Th)
-		})
+		offset := op.Offset(image.Pt(x, 0)).Push(gtx.Ops)
+		call.Add(gtx.Ops)
+		offset.Pop()
+		x += dims.Size.X + gap
 	}
-	return common.Acts(gtx, e.Th.Sp.S2, widgets...)
+	if len(menu) == 0 {
+		return layout.Dimensions{Size: image.Pt(max(0, x-gap), moreDims.Size.Y)}
+	}
+	if clicked {
+		e.Nav.OpenMenu(menu)
+	}
+	defer op.Offset(image.Pt(x, 0)).Push(gtx.Ops).Pop()
+	more.Add(gtx.Ops)
+	return layout.Dimensions{Size: image.Pt(x+moreDims.Size.X, moreDims.Size.Y)}
 }
 
 // All draws every act as a button, for the bar over several chosen rows.
@@ -74,7 +93,7 @@ func (b *Bar) button(e *env.Env, act env.Act) layout.Widget {
 		case act.Danger:
 			plaque.Kind = kit.PlaqueDangerLine
 		default:
-			plaque.Kind = kit.PlaqueLine
+			plaque.Kind = kit.PlaqueTonal
 		}
 		return plaque.Layout(gtx, e.Th)
 	}

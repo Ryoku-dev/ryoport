@@ -276,7 +276,7 @@ func (d *Draft) layoutActions(gtx layout.Context, e *env.Env, errors validationE
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			d.cancel.Small = true
-			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueLine, icons.Close, "Cancel"
+			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueTonal, icons.Close, "Cancel"
 			return d.cancel.Layout(gtx, e.Th)
 		}),
 	)

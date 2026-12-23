@@ -1,153 +1,190 @@
-// Package container draws a Docker container's work pane and the Containers
-// section overview shown when nothing is selected.
+// Package container draws the page of one container and the page of a compose
+// project, which shows its services as one.
 package container
 
 import (
+	"slices"
 	"strconv"
 
 	"gioui.org/layout"
-	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/acts"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
+	"github.com/ryoku-dev/ryoport/ui/pages/fleet"
 )
-
-var containerTabs = [...]string{"Overview", "Logs", "Storage"}
 
 const (
-	tabOverview = iota
-	tabLogs
-	tabStorage
+	tabOverview    = "Overview"
+	tabServices    = "Services"
+	tabLogs        = "Logs"
+	tabEnvironment = "Environment"
+	tabStorage     = "Storage"
 )
 
-// View is the work pane of the container selected in e.Nav.Selected.
+var (
+	containerTabs = []string{tabOverview, tabLogs, tabEnvironment, tabStorage}
+	projectTabs   = []string{tabServices, tabLogs}
+)
+
+// View is the page of the container or project open in e.Nav.
 type View struct {
 	header common.Header
 	tabs   kit.Tabs
 	body   appkit.List
 	reveal reveal
+	bar    acts.Bar
 
-	acts     acts
-	overview overviewTab
-	logs     logsTab
-	storage  storageTab
+	overview    overviewTab
+	logs        logsTab
+	environment environmentTab
+	storage     storageTab
+	services    fleet.Table
 
-	// shown is the container on screen; a new one, or one recreated under
-	// the same name, starts with closed menus and a fresh log.
+	// shown is what is on screen; another one, or one recreated under the
+	// same name, starts with a fresh log.
 	shown     string
 	lastFrame uint64
 	hasFrame  bool
 }
 
-func New() *View { return &View{} }
+func New() *View {
+	return &View{services: fleet.Table{Page: store.PageContainers, Embedded: true}}
+}
 
 func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
-	if e == nil || e.Snap == nil || e.Nav == nil || e.Ops == nil {
-		return layout.Dimensions{Size: gtx.Constraints.Min}
-	}
-	// A pane that was off screen comes back without the menus it left open.
 	if v.hasFrame && e.Frame != v.lastFrame && e.Frame != v.lastFrame+1 {
-		v.acts.close()
 		v.logs.leave()
 	}
 	v.lastFrame, v.hasFrame = e.Frame, true
-	resource, ok := e.Snap.Resource(e.Nav.Selected)
-	var c *store.Container
-	if ok && resource.Kind == model.KindContainer {
-		c = e.Snap.Containers[resource.ID.Key()]
+	id := e.Nav.Selected
+	if id.Kind() == model.KindProject {
+		return v.layoutProject(gtx, e, id)
 	}
-	if c == nil {
-		v.shown = ""
-		v.acts.close()
-		v.logs.leave()
+	resource, ok := e.Snap.Resource(id)
+	c := e.Snap.Containers[id.Key()]
+	if !ok || c == nil {
+		v.show("")
 		return layout.Dimensions{Size: gtx.Constraints.Min}
 	}
-	if shown := string(resource.ID) + "@" + c.ID; v.shown != shown {
-		v.shown = shown
-		v.acts.close()
+	v.show(string(id) + "@" + c.ID)
+	note := c.Error
+	if note == "" {
+		note = c.Image
+	}
+	header := common.HeaderContent{
+		Tone:    resource.State.Tone(),
+		Mark:    common.Mark(e, resource, 32, e.Th.R.Fg),
+		Name:    resource.Name,
+		Outline: -1,
+		Proof:   []common.Span{{Text: proofSentence(c, resource.State, e.Now)}},
+		Note:    note,
+	}
+	return v.page(gtx, e, id, header, containerTabs, func(gtx layout.Context, tab string) layout.Dimensions {
+		switch tab {
+		case tabLogs:
+			return v.logs.Layout(gtx, e, v.shown, []source{{name: id.Key(), c: c}})
+		case tabEnvironment:
+			return v.scroll(gtx, e, func(gtx layout.Context) layout.Dimensions { return v.environment.Layout(gtx, e, id.Key(), c) })
+		case tabStorage:
+			return v.scroll(gtx, e, func(gtx layout.Context) layout.Dimensions { return v.storage.Layout(gtx, e, c) })
+		}
+		return v.scroll(gtx, e, func(gtx layout.Context) layout.Dimensions { return v.overview.Layout(gtx, e, resource, c) })
+	})
+}
+
+func (v *View) layoutProject(gtx layout.Context, e *env.Env, id model.ID) layout.Dimensions {
+	name := id.Key()
+	services := acts.Services(e.Snap, name)
+	if len(services) == 0 {
+		v.show("")
+		return kit.Empty{Icon: icons.Hub, Title: "No containers left", Body: "Nothing of " + name + " exists now. Start it again from its compose file."}.Layout(gtx, e.Th)
+	}
+	v.show(string(id))
+	var sources []source
+	folder := ""
+	for _, r := range services {
+		c := e.Snap.Containers[r.ID.Key()]
+		if c == nil {
+			continue
+		}
+		label := c.Compose.Service
+		if label == "" {
+			label = r.Name
+		}
+		sources = append(sources, source{name: r.ID.Key(), label: label, c: c})
+		if c.Compose.WorkingDir != "" {
+			folder = c.Compose.WorkingDir
+		}
+	}
+	count, tone := fleet.ProjectCount(services)
+	header := common.HeaderContent{
+		Tone:    tone,
+		Mark:    appkit.Icon(e.Th, icons.Hub, 32, e.Th.R.Fg),
+		Name:    name,
+		Outline: -1,
+		Proof:   []common.Span{{Text: "Compose project. " + count + "."}},
+		Note:    folder,
+	}
+	return v.page(gtx, e, id, header, projectTabs, func(gtx layout.Context, tab string) layout.Dimensions {
+		if tab == tabLogs {
+			return v.logs.Layout(gtx, e, v.shown, sources)
+		}
+		th := e.Th
+		return layout.Inset{Top: th.Sp.S4, Right: th.Sp.S4, Bottom: th.Sp.S4, Left: th.Sp.S4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return v.services.Layout(gtx, e, []fleet.Group{{Rows: services}})
+		})
+	})
+}
+
+func (v *View) show(what string) {
+	if v.shown != what {
+		v.shown = what
 		v.logs.leave()
+		v.environment = environmentTab{}
 		v.body.Position = layout.Position{}
 	}
-	v.acts.update(gtx, e, resource, c)
+}
 
-	selected := v.selectedTab(e)
-	if selected != tabLogs {
+// page is the header, the tabs and the chosen tab.
+func (v *View) page(gtx layout.Context, e *env.Env, id model.ID, header common.HeaderContent, tabs []string, body func(layout.Context, string) layout.Dimensions) layout.Dimensions {
+	header.Acts = func(gtx layout.Context) layout.Dimensions { return v.bar.Layout(gtx, e, acts.For(e, id)) }
+	selected := max(0, slices.Index(tabs, e.Nav.Tab(id.Kind())))
+	if tabs[selected] != tabLogs {
 		v.logs.leave()
 	}
-	header := func(gtx layout.Context) layout.Dimensions {
-		return v.header.Layout(gtx, e, common.HeaderContent{
-			Tone:    resource.State.Tone(),
-			Mark:    common.Mark(e, resource, unit.Dp(44), e.Th.R.Fg),
-			Name:    resource.Name,
-			Outline: -1,
-			Proof:   []common.Span{{Text: proofSentence(c, resource.State, e.Now)}},
-			Note:    c.Error,
-			Acts: func(gtx layout.Context) layout.Dimensions {
-				return stack(gtx, e.Th.Sp.S4,
-					func(gtx layout.Context) layout.Dimensions { return identityLine(gtx, e, c) },
-					func(gtx layout.Context) layout.Dimensions { return v.acts.layout(gtx, e, resource, c) },
-				)
-			},
-		})
-	}
+	th := e.Th
 	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(header),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.header.Layout(gtx, e, header) }),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: e.Th.Sp.S2, Right: e.Th.Sp.S5, Left: e.Th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				v.tabs.Labels, v.tabs.Selected = containerTabs[:], selected
-				return v.tabs.Layout(gtx, e.Th)
+			return layout.Inset{Right: th.Sp.S4, Left: th.Sp.S4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				v.tabs.Labels, v.tabs.Selected = tabs, selected
+				return v.tabs.Layout(gtx, th)
 			})
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			key := v.shown + "#" + strconv.Itoa(selected)
-			if selected == tabLogs {
-				return v.reveal.Layout(gtx, e.Th, key, func(gtx layout.Context) layout.Dimensions {
-					return v.logs.Layout(gtx, e, resource.ID.Key(), c)
-				})
-			}
-			return v.body.Layout(gtx, e.Th, 1, func(gtx layout.Context, _ int) layout.Dimensions {
-				return layout.Inset{Top: e.Th.Sp.S4, Right: e.Th.Sp.S5, Bottom: e.Th.Sp.S5, Left: e.Th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return v.reveal.Layout(gtx, e.Th, key, func(gtx layout.Context) layout.Dimensions {
-						if selected == tabStorage {
-							return v.storage.Layout(gtx, e, c)
-						}
-						return v.overview.Layout(gtx, e, resource, c)
-					})
-				})
+			return v.reveal.Layout(gtx, th, v.shown+"#"+strconv.Itoa(selected), func(gtx layout.Context) layout.Dimensions {
+				return body(gtx, tabs[selected])
 			})
 		}),
 	)
-	if tab, changed := v.tabs.Changed(); changed && tab >= 0 && tab < len(containerTabs) {
-		e.Nav.SetTab(model.KindContainer, containerTabs[tab])
+	if tab, changed := v.tabs.Changed(); changed && tab >= 0 && tab < len(tabs) {
+		e.Nav.SetTab(id.Kind(), tabs[tab])
 		v.body.Position = layout.Position{}
 	}
 	return dims
 }
 
-func (v *View) selectedTab(e *env.Env) int {
-	name := e.Nav.Tab(model.KindContainer)
-	for i, tab := range containerTabs {
-		if name == tab {
-			return i
-		}
-	}
-	return tabOverview
-}
-
-// identityLine sets the compose project as a mark beside the image, the two
-// things that say what this container is.
-func identityLine(gtx layout.Context, e *env.Env, c *store.Container) layout.Dimensions {
+func (v *View) scroll(gtx layout.Context, e *env.Env, body layout.Widget) layout.Dimensions {
 	th := e.Th
-	children := make([]layout.FlexChild, 0, 2)
-	if c.Compose.Project != "" {
-		children = append(children, layout.Rigid(kit.Marks(th, []kit.Mark{{Text: c.Compose.Project}})))
-	}
-	children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-		return kit.Label{Style: th.T.Mono, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th, c.Image)
-	}))
-	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S4)}.Layout(gtx, children...)
+	v.body.ScrollPages(gtx, e.Nav.TakeScroll())
+	return v.body.Layout(gtx, th, 1, func(gtx layout.Context, _ int) layout.Dimensions {
+		return layout.UniformInset(th.Sp.S4).Layout(gtx, body)
+	})
 }

@@ -166,7 +166,7 @@ func (p *Import) body(e *env.Env) layout.Widget {
 					// not with the help line below it.
 					top := gtx.Sp(e.Th.T.Caption.Line) + gtx.Dp(6)
 					return layout.Inset{Top: unit.Dp(gtx.Metric.PxToDp(top))}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						p.browse.Kind, p.browse.Icon, p.browse.Label = kit.PlaqueLine, icons.Album, "Choose"
+						p.browse.Kind, p.browse.Icon, p.browse.Label = kit.PlaqueTonal, icons.Album, "Choose"
 						return p.browse.Layout(gtx, e.Th)
 					})
 				}),

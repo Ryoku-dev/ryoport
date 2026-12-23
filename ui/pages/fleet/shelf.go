@@ -82,7 +82,7 @@ func (s *shelf) Layout(gtx layout.Context, e *env.Env, tab, query string) layout
 	}
 	if kept.At.IsZero() {
 		if kept.Error != "" {
-			s.refresh.Small, s.refresh.Kind, s.refresh.Icon, s.refresh.Label = true, kit.PlaqueLine, icons.Refresh, "Try again"
+			s.refresh.Small, s.refresh.Kind, s.refresh.Icon, s.refresh.Label = true, kit.PlaqueTonal, icons.Refresh, "Try again"
 			return kit.Empty{Icon: icons.HardDrive, Title: "The engine didn't say", Body: kept.Error, Actions: []*kit.Plaque{&s.refresh}}.Layout(gtx, th)
 		}
 		return kit.Skeleton{Active: true, Rows: 6}.Layout(gtx, th)
@@ -177,7 +177,7 @@ func (s *shelf) layoutUnused(gtx layout.Context, e *env.Env, tab string) layout.
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
 		layout.Flexed(1, kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, format.Bytes(bytes)+" is held by images and build cache nothing uses.")),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			s.prune.Small, s.prune.Kind, s.prune.Icon, s.prune.Label = true, kit.PlaqueLine, icons.Delete, "Free up space…"
+			s.prune.Small, s.prune.Kind, s.prune.Icon, s.prune.Label = true, kit.PlaqueTonal, icons.Delete, "Free up space…"
 			return s.prune.Layout(gtx, e.Th)
 		}),
 	)

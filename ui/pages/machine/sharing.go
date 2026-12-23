@@ -129,7 +129,7 @@ func (v *View) layoutSharing(gtx layout.Context, e *env.Env, resource model.Reso
 				if machine.Dir == "" {
 					gtx = gtx.Disabled()
 				}
-				v.sharing.folder.Kind, v.sharing.folder.Icon, v.sharing.folder.Label = kit.PlaqueLine, icons.FolderOpen, "Open"
+				v.sharing.folder.Kind, v.sharing.folder.Icon, v.sharing.folder.Label = kit.PlaqueTonal, icons.FolderOpen, "Open"
 				return v.sharing.folder.Layout(gtx, e.Th)
 			}))
 		}),
@@ -166,7 +166,7 @@ func (v *View) layoutOverviewSharing(gtx layout.Context, e *env.Env, resource mo
 		if !editable {
 			gtx = gtx.Disabled()
 		}
-		v.sharing.overviewAdd.Kind, v.sharing.overviewAdd.Icon, v.sharing.overviewAdd.Label = kit.PlaqueLine, icons.Add, "Add"
+		v.sharing.overviewAdd.Kind, v.sharing.overviewAdd.Icon, v.sharing.overviewAdd.Label = kit.PlaqueTonal, icons.Add, "Add"
 		return v.sharing.overviewAdd.Layout(gtx, e.Th)
 	}
 	children := []layout.FlexChild{
@@ -212,7 +212,7 @@ func (v *View) overviewUSBRow(gtx layout.Context, e *env.Env, name string, devic
 	if editable && control.button.Clicked(gtx) {
 		e.Ops.SetUSB(name, device.ID, !device.Assigned)
 	}
-	kind, icon, label := kit.PlaqueLine, icons.Add, "Attach"
+	kind, icon, label := kit.PlaqueTonal, icons.Add, "Attach"
 	if device.Assigned {
 		kind, icon, label = kit.PlaqueGold, icons.Check, "Attached"
 	}
@@ -253,7 +253,7 @@ func (v *View) forwardRows(e *env.Env, machine *store.Machine, editable bool) la
 				gtx = gtx.Disabled()
 			}
 			remove := &v.sharing.remove[i]
-			remove.Kind, remove.Icon, remove.Label = kit.PlaqueLine, icons.Close, "Remove"
+			remove.Kind, remove.Icon, remove.Label = kit.PlaqueTonal, icons.Close, "Remove"
 			return remove.Layout(gtx, e.Th)
 		})
 	}

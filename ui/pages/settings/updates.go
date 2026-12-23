@@ -88,7 +88,7 @@ func (v *View) layoutUpdates(gtx layout.Context, e *env.Env) layout.Dimensions {
 					return layout.Dimensions{}
 				}
 				v.relaunch.Small = true
-				v.relaunch.Kind, v.relaunch.Icon, v.relaunch.Label = kit.PlaqueLine, icons.RestartAlt, "Restart Ryoport"
+				v.relaunch.Kind, v.relaunch.Icon, v.relaunch.Label = kit.PlaqueTonal, icons.RestartAlt, "Restart Ryoport"
 				return v.relaunch.Layout(gtx, e.Th)
 			}),
 		)
