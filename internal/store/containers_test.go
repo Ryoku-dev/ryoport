@@ -95,7 +95,7 @@ func TestContainerStatesFromEngine(t *testing.T) {
 		}
 	}
 	web, _ := snap.Resource("container:web")
-	if web.Detail != "nginx:1.27 · 8080→80" || web.Group != "site" {
+	if web.Detail != "nginx:1.27, 8080→80" || web.Group != "site" {
 		t.Fatalf("web row = %q in group %q", web.Detail, web.Group)
 	}
 	if done, _ := snap.Resource("container:done"); !done.Pinned {

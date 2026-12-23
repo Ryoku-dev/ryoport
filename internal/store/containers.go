@@ -561,7 +561,7 @@ func containerPrimary(c docker.Container) model.Verb {
 }
 
 // containerDetail is the row's facts: the image, then the published ports
-// once each, as "nginx:1.27 · 8080→80".
+// once each, as "nginx:1.27, 8080→80".
 func containerDetail(c docker.Container) string {
 	var ports []string
 	for _, port := range c.Ports {
@@ -579,7 +579,7 @@ func containerDetail(c docker.Container) string {
 	if len(ports) == 0 {
 		return c.Image
 	}
-	return c.Image + " · " + strings.Join(ports, ", ")
+	return c.Image + ", " + strings.Join(ports, ", ")
 }
 
 // ContainerProof is the sentence that proves a container's state when the

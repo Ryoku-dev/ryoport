@@ -101,7 +101,7 @@ func (t *tile) layoutScreen(gtx layout.Context, e *env.Env, r model.Resource, bi
 		if big {
 			words = gtx.Dp(132)
 		}
-		appkit.Shade(gtx, th, image.Rectangle{Max: size}, words, .94)
+		appkit.Shade(gtx, th, image.Rectangle{Max: size}, words, .99)
 	}
 	if _, _, _, progress, _, becoming := common.BecomingWords(e, r); becoming {
 		// it fills up as it is made
@@ -300,7 +300,8 @@ func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, nam
 							return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)}
 						}
 						gtx.Constraints.Min.X = gtx.Constraints.Max.X
-						return kit.Label{Style: th.T.Caption, Color: quiet, MaxLines: 1}.Layout(gtx, th, shortImage(r.Detail))
+						picture, _, _ := strings.Cut(r.Detail, ",")
+						return kit.Label{Style: th.T.Caption, Color: quiet, MaxLines: 1}.Layout(gtx, th, shortImage(picture))
 					}),
 					layout.Rigid(kit.Text(th, th.T.Caption, quiet, reading)),
 				)
