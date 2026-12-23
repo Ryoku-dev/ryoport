@@ -165,10 +165,34 @@ func serverState(server *Server) model.State {
 	if !reach.Up || !reach.SSHUp {
 		return model.StateOffline
 	}
-	if probe != nil && (probe.FailedUnits > 0 || !probe.OK) {
+	if ServerClaim(server) != "" {
 		return model.StateDegraded
 	}
 	return model.StateOnline
+}
+
+// ServerClaim says in a few words what is wrong on a server that answers, or
+// nothing. It is what makes a server a problem, on every page alike.
+func ServerClaim(server *Server) string {
+	probe := server.Probe
+	switch {
+	case probe == nil:
+		return ""
+	case !probe.OK:
+		return "Sign-in failed"
+	case probe.FailedUnits == 1:
+		return "1 failed unit"
+	case probe.FailedUnits > 0:
+		return fmt.Sprintf("%d failed units", probe.FailedUnits)
+	case probe.DiskPct >= diskFull:
+		return fmt.Sprintf("Disk %d%% full", probe.DiskPct)
+	}
+	for _, app := range server.Apps {
+		if app.State == "down" {
+			return app.Name + " doesn't answer"
+		}
+	}
+	return ""
 }
 
 func serverPrimary(state model.State) model.Verb {

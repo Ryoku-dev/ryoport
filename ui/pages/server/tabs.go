@@ -1,7 +1,6 @@
 package server
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 
@@ -15,17 +14,16 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
-	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 type overviewTab struct {
-	units           map[string]*unitButtons
-	failed, watched common.Group
-	retry, edit     kit.Plaque
-	watch           kit.Plaque
-	stage           common.Stage
-	load            common.Load
+	units       map[string]*unitButtons
+	failed      common.Group
+	retry, edit kit.Plaque
+	runs        runs
+	stage       common.Stage
+	load        common.Load
 }
 
 type unitButtons struct{ log, restart kit.Plaque }
@@ -50,13 +48,12 @@ func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, s
 	if probe == nil {
 		return kit.Skeleton{Active: true, Rows: 5}.Layout(gtx, th)
 	}
-	return common.Columns(gtx, th, unit.Dp(300),
-		func(gtx layout.Context) layout.Dimensions {
-			return common.Stack(gtx, th.Sp.S4, common.LoadCard(th, func(gtx layout.Context) layout.Dimensions { return o.layoutLand(gtx, e, r.ID, probe) }))
-		},
-		func(gtx layout.Context) layout.Dimensions {
-			return common.Stack(gtx, th.Sp.S5, o.failedUnits(gtx, e, server), o.services(gtx, e, server), about, recent)
-		},
+	sorts := o.runs.sorts(gtx, e, server)
+	return common.Stack(gtx, th.Sp.S5,
+		common.LoadCard(th, func(gtx layout.Context) layout.Dimensions { return o.layoutLand(gtx, e, r.ID, probe) }),
+		o.failedUnits(gtx, e, server),
+		func(gtx layout.Context) layout.Dimensions { return o.runs.Layout(gtx, e, server, sorts) },
+		about, recent,
 	)
 }
 
@@ -76,9 +73,19 @@ func (o *overviewTab) scene(gtx layout.Context, e *env.Env, r model.Resource, se
 	if probe == nil {
 		return common.Scene{}, false
 	}
+	sorts := o.runs.sorts(gtx, e, server)
+	room := float32(gtx.Metric.PxToDp(gtx.Constraints.Max.Y + e.Under))
+	left := gtx.Constraints.Max.X - gtx.Dp(common.StageSide)
 	return common.Scene{
 		Hero: func(gtx layout.Context) layout.Dimensions { return o.layoutLand(gtx, e, r.ID, probe) },
-		Side: side(o.failedUnits(gtx, e, server), o.services(gtx, e, server), about, recent),
+		Foot: func(gtx layout.Context) layout.Dimensions {
+			return o.runs.list.Layout(gtx, th, 1, func(gtx layout.Context, _ int) layout.Dimensions {
+				return layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return o.runs.Layout(gtx, e, server, sorts) })
+			})
+		},
+		// what runs has the room it needs, up to near half of the page
+		FootHigh: unit.Dp(min(float32(o.runs.high(gtx, e, left, sorts)), room*.46)),
+		Side:     side(o.failedUnits(gtx, e, server), about, recent),
 	}, true
 }
 
@@ -204,60 +211,6 @@ func (o *overviewTab) failedUnits(gtx layout.Context, e *env.Env, server *store.
 	return common.Section(e.Th, "Failed units", func(gtx layout.Context) layout.Dimensions { return o.failed.Layout(gtx, e.Th, rows...) })
 }
 
-func (o *overviewTab) services(gtx layout.Context, e *env.Env, server *store.Server) layout.Widget {
-	th, probe := e.Th, server.Probe
-	names := make([]string, 0, len(probe.Services))
-	for name := range probe.Services {
-		// one that failed stands under Failed units already
-		if !slices.ContainsFunc(probe.FailedNames, func(unit string) bool {
-			return strings.TrimSuffix(unit, ".service") == strings.TrimSuffix(name, ".service")
-		}) {
-			names = append(names, name)
-		}
-	}
-	if o.watch.Clicked(gtx) {
-		e.Nav.AskText(env.Prompt{
-			Title: "Watch a service on " + server.Alias, Body: "Ryoport shows its state here, and says so when it fails.", Label: "Service", Placeholder: "nginx", Action: "Watch",
-			Check: func(name string) string {
-				if name = strings.TrimSpace(name); name == "" || strings.ContainsAny(name, " \t'\"/;|&$") {
-					return "Use the name systemctl knows it by, such as nginx."
-				}
-				return ""
-			},
-			Run: func(name string) {
-				input := inputOf(server)
-				if name = strings.TrimSpace(name); !slices.Contains(input.Watch, name) {
-					input.Watch = append(input.Watch, name)
-					e.Ops.SaveServer(input, server.Alias)
-				}
-			},
-		})
-	}
-	add := func(gtx layout.Context) layout.Dimensions {
-		o.watch.Small, o.watch.Kind, o.watch.Icon, o.watch.Label = true, kit.PlaqueQuiet, icons.Add, "Watch one"
-		return o.watch.Layout(gtx, th)
-	}
-	slices.Sort(names)
-	rows := make([]common.Row, len(names))
-	for i, name := range names {
-		status := probe.Services[name]
-		control := o.unitControl(gtx, e, server, name)
-		rows[i] = common.Row{Title: name, Wide: true, Control: func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
-				layout.Rigid(kit.Claim(th, appkit.Tone(serviceStatusTone(status)), displayWord(status))),
-				layout.Rigid(control),
-			)
-		}}
-	}
-	list := common.OnCard(th, common.Quiet(th, th.T.Body, "None yet. Watch the ones that matter, and Ryoport says when one fails."))
-	if len(rows) > 0 {
-		list = func(gtx layout.Context) layout.Dimensions { return o.watched.Layout(gtx, th, rows...) }
-	}
-	return func(gtx layout.Context) layout.Dimensions {
-		return common.Stack(gtx, 0, common.SectionTitle(th, "Watched services", add), list)
-	}
-}
-
 func (o *overviewTab) unitControl(gtx layout.Context, e *env.Env, server *store.Server, unit string) layout.Widget {
 	if o.units == nil {
 		o.units = make(map[string]*unitButtons)
@@ -286,7 +239,7 @@ func (o *overviewTab) unitControl(gtx layout.Context, e *env.Env, server *store.
 
 // UnitLog shows the last a service said.
 func UnitLog(e *env.Env, server *store.Server, unit string) {
-	show(e, server.Alias, "systemctl status "+quoted(unit)+" --no-pager --full -n 60")
+	show(e, server.Alias, "Log of "+unit, "systemctl status "+quoted(unit)+" --no-pager --full -n 60", "journalctl --follow --lines 60 --unit "+quoted(unit))
 }
 
 // RestartUnit asks, then restarts a service in a terminal.
@@ -323,18 +276,14 @@ func aboutFacts(server *store.Server) []kit.Fact {
 	if server.Port != 0 && server.Port != 22 {
 		address += ":" + strconv.Itoa(server.Port)
 	}
-	if server.User != "" {
-		address = server.User + "@" + address
-	}
 	add("Address", address, true)
+	add("Signs in as", server.User, true)
 	if server.Reach != nil && server.Reach.Up && server.Reach.RTTMs >= 0 {
 		add("Answers in", format.Latency(server.Reach.RTTMs), false)
 	}
 	if p := server.Probe; p != nil && p.OK {
 		add("System", p.Distro, false)
 		add("Kernel", p.Kernel, true)
-		add("Containers", running(hosted(server, false)), false)
-		add("Machines", running(hosted(server, true)), false)
 		if p.Logins > 0 {
 			add("Signed in", sessions(p.Logins), false)
 		}
@@ -362,6 +311,8 @@ func serviceStatusTone(status string) model.Tone {
 		return model.ToneAttention
 	case "paused":
 		return model.TonePaused
+	case "starting", "stopping", "restarting":
+		return model.ToneBusy
 	}
 	return model.ToneIdle
 }

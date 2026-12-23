@@ -65,6 +65,7 @@ type Store struct {
 	counters       map[model.ID]counterSample
 	jobs           map[string]*runningJob
 	events         []model.Event
+	alerted        map[string]bool
 	notices        []Notice
 	catalog        Catalog
 	catalogLoading bool
@@ -222,6 +223,8 @@ func (s *Store) publishLocked() {
 	}
 	snap.Resources = deriveResources(snap, s.machinePending, s.containerPending)
 	snap.Alerts = deriveAlerts(snap)
+	s.noteAlertsLocked(snap.Alerts)
+	snap.Events = s.events
 	s.snapshot.Store(snap)
 }
 

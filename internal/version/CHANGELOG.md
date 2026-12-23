@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.1.3
+
+- **A server's page shows what runs on it.** Its containers, machines, web apps and services stand under its load, each a block with its state. Press one to restart it, stop it or read its log.
+- **A log has a page of its own.** It opens at the end, reads again when you ask, and can be followed in a terminal.
+- **Problems are in the history.** Activity notes when a container failed or a server stopped answering, not only what you did.
+- A server with a full disk or a web app that doesn't answer counts as a problem on every page, and says which.
+- Home shows every one of up to eight things that need you, and names what holds this computer's memory.
+- Something restarted or stopped on a server says so at once.
+- Ctrl K starts at the top again, finds what the servers run by its name, and tells it from a machine of the same name here.
+- Run a command starts empty and shows only the servers you chose, with the rest one press away.
+- A paused container says so on its tile.
+
 ## v2.1.2
 
 - **See what your servers run.** A server's Apps tab lists its Docker or Podman containers and its libvirt machines, with their state. Start, stop and restart them there, and read a container's log.

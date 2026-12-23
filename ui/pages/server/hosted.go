@@ -59,15 +59,17 @@ func HostedActs(e *env.Env, alias string, guest remote.Hosted) []env.Act {
 		out = append(out, env.Act{ID: "start", Label: "Start", Icon: icons.PlayArrow, Run: act("start")})
 	}
 	if command, err := remote.HostedCommand(guest.Engine, guest.Name, "logs"); err == nil {
-		out = append(out, env.Act{ID: "logs", Label: "Log", Icon: icons.Description, Run: func() { show(e, alias, command) }})
+		follow, _ := remote.HostedCommand(guest.Engine, guest.Name, "follow")
+		out = append(out, env.Act{ID: "logs", Label: "Log", Icon: icons.Description, Run: func() { show(e, alias, "Log of "+guest.Name, command, follow) }})
 	}
 	return out
 }
 
-// show runs command on the server and opens the page that has its answer.
-func show(e *env.Env, alias, command string) {
+// show runs command on the server and opens a page with its answer alone.
+// follow is the command that keeps on reading, for a terminal.
+func show(e *env.Env, alias, title, command, follow string) {
 	e.Ops.RunOn([]string{alias}, command)
-	e.Nav.Open(env.Draft{Kind: env.DraftRun, Targets: alias})
+	e.Nav.Open(env.Draft{Kind: env.DraftRun, Targets: alias, Title: title, Seed: command, Follow: follow})
 }
 
 func (h *hostedList) Layout(gtx layout.Context, e *env.Env, alias string, guests []remote.Hosted) layout.Dimensions {

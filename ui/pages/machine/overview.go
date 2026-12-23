@@ -323,7 +323,11 @@ func aboutFacts(e *env.Env, resource model.Resource, machine *store.Machine) []k
 		add("Processor", cores)
 		add("Memory", auto(displaySize(machine.RAM)))
 		add("Disk", stoppedDisk(machine))
-		add("Last run", lastRunReading(e.Snap.Events, resource, e.Now))
+		// the history goes back only so far, so a disk that exists may have run
+		last := lastRunReading(e.Snap.Events, resource, e.Now)
+		if resource.State.Tone() != model.ToneBusy && (last != neverStarted || !machine.Installed) {
+			add("Last run", last)
+		}
 	}
 	choices, network := networkChoices(machine.Network)
 	add("Screen", screens[screenOf(machine.Display)].name)
@@ -344,6 +348,8 @@ func stoppedDisk(machine *store.Machine) string {
 	return format.Bytes(machine.DiskUsed) + " of " + size
 }
 
+const neverStarted = "Never started"
+
 func lastRunReading(events []model.Event, resource model.Resource, now time.Time) string {
 	var latest time.Time
 	started := "Started " + resource.Name
@@ -357,7 +363,7 @@ func lastRunReading(events []model.Event, resource model.Resource, now time.Time
 		}
 	}
 	if latest.IsZero() {
-		return "Never started"
+		return neverStarted
 	}
 	return format.Ago(latest, now)
 }

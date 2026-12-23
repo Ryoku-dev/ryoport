@@ -210,7 +210,9 @@ func (p *past) Layout(gtx layout.Context, e *env.Env, resource model.Resource, m
 	}
 	p.keep.Kind, p.keep.Label = kit.PlaqueTonal, "Take one"
 	detail := "No snapshot yet"
-	if act.Off() {
+	if resource.State.Tone() == model.ToneBusy {
+		detail = "Once it has settled"
+	} else if act.Off() {
 		detail = "Not now: " + act.Why
 	} else if len(kept) > 0 {
 		detail = "Changed since the last one"

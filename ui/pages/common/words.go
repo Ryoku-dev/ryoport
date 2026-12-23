@@ -1,6 +1,7 @@
 package common
 
 import (
+	"cmp"
 	"math"
 	"strconv"
 	"time"
@@ -28,21 +29,13 @@ func StateWords(e *env.Env, r model.Resource) (claim, proof string) {
 		case model.StateNeedsAuth:
 			return "Needs password", ""
 		case model.StateDegraded:
-			failed := 0
-			if server != nil && server.Probe != nil {
-				failed = server.Probe.FailedUnits
+			if server == nil {
+				return r.State.Label(), ""
 			}
-			proof := ""
-			if server != nil && server.Reach != nil {
+			if server.Reach != nil {
 				proof = format.Latency(server.Reach.RTTMs)
 			}
-			if failed == 0 {
-				return "Sign-in failed", proof
-			}
-			if failed == 1 {
-				return "1 failed unit", proof
-			}
-			return strconv.Itoa(failed) + " failed units", proof
+			return cmp.Or(store.ServerClaim(server), r.State.Label()), proof
 		case model.StateConnecting:
 			return r.State.Label(), ""
 		default:

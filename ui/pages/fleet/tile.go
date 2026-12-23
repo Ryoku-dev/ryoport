@@ -315,6 +315,9 @@ func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, nam
 		ink, reading = th.R.Fg2, "Off"
 	default:
 		kit.FillPart(gtx, th, bounds, corner, th.R.Field)
+		if r.State != model.StateRunning {
+			reading, _ = common.StateWords(e, r) // paused, or on its way
+		}
 		if land {
 			break
 		}

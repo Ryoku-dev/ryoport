@@ -644,3 +644,49 @@ func TestServerResourceUsesDistroSlug(t *testing.T) {
 		t.Fatalf("server resources = %#v", resources)
 	}
 }
+
+// What Home lists as a problem is one on the Servers page too.
+func TestEveryServerTroubleIsAProblemState(t *testing.T) {
+	up := &remote.Reach{Up: true, SSHUp: true}
+	for claim, server := range map[string]*Server{
+		"":                      {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: diskFull - 1}, Apps: []remote.AppCheck{{Name: "Wiki", State: "up"}}},
+		"Sign-in failed":        {Reach: up, Probe: &remote.Probe{Error: "refused"}},
+		"2 failed units":        {Reach: up, Probe: &remote.Probe{OK: true, FailedUnits: 2, DiskPct: 95}},
+		"Disk 93% full":         {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: 93}},
+		"Photos doesn't answer": {Reach: up, Probe: &remote.Probe{OK: true}, Apps: []remote.AppCheck{{Name: "Photos", State: "down"}}},
+	} {
+		title, _ := serverTrouble(server)
+		if got := ServerClaim(server); got != claim || (title == "") != (claim == "") || (serverState(server) == model.StateDegraded) != (claim != "") {
+			t.Errorf("claim %q, trouble %q, state %q, want %q", got, title, serverState(server), claim)
+		}
+	}
+}
+
+func TestAProblemIsInTheHistoryOnce(t *testing.T) {
+	now := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	s := New(Options{Now: func() time.Time { return now }})
+	id := model.NewID(model.KindContainer, "worker")
+	failed := model.Alert{ID: "container-failed:worker", Target: id, Severity: model.SeverityBad, Title: "worker failed", Since: now.Add(-time.Hour)}
+	note := func(alerts ...model.Alert) { s.mu.Lock(); s.noteAlertsLocked(alerts); s.mu.Unlock() }
+	note(failed)
+	note(failed)
+	if len(s.events) != 1 || !s.events[0].At.Equal(failed.Since) || s.events[0].Level != model.EventError {
+		t.Fatalf("events = %+v", s.events)
+	}
+	// the next run finds it in the history already
+	s.alerted = nil
+	note(failed)
+	if len(s.events) != 1 {
+		t.Fatalf("noted again after a restart: %+v", s.events)
+	}
+	note()
+	failed.Since = now
+	note(failed)
+	if len(s.events) != 2 {
+		t.Fatalf("a second failure is not noted: %+v", s.events)
+	}
+	note(model.Alert{ID: "job:1", Target: id, Title: "Pull failed"}, model.Alert{ID: "update-available", Title: "Ryoport is available"})
+	if len(s.events) != 2 {
+		t.Fatalf("what the history has by other means is noted twice: %+v", s.events)
+	}
+}

@@ -222,3 +222,18 @@ func TestProcessShareReadsTheProbeFormat(t *testing.T) {
 		t.Fatalf("got %q %q", name, share)
 	}
 }
+
+func TestLatestRunKeepsTheLogWhileItIsReadAgain(t *testing.T) {
+	run := func(id uint64, command string, done bool) store.Run {
+		return store.Run{ID: id, Command: command, Results: []store.RunResult{{Done: done}}}
+	}
+	if _, ok := latestRun([]store.Run{run(1, "uptime", true)}, "logs"); ok {
+		t.Fatal("found the answer to another command")
+	}
+	if got, ok := latestRun([]store.Run{run(4, "logs", false), run(3, "uptime", true), run(2, "logs", true)}, "logs"); !ok || got.ID != 2 {
+		t.Fatalf("got %d, want the one that is done", got.ID)
+	}
+	if got, ok := latestRun([]store.Run{run(4, "logs", false)}, "logs"); !ok || got.ID != 4 {
+		t.Fatalf("got %d, want the one under way", got.ID)
+	}
+}

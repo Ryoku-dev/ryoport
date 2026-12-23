@@ -21,7 +21,7 @@ import (
 
 // memory is this computer: whose its memory is, and how busy and full it is.
 type memory struct {
-	// brief is without the line of names; the blade under the pointer says its own.
+	// brief says how busy it is beside the title, in one line.
 	brief     bool
 	parts     map[string]*sharePart
 	cpu, disk appkit.Count
@@ -42,8 +42,8 @@ type holder struct {
 }
 
 // holders are the machines that use most, the containers together, and the
-// rest of what is in use.
-func holders(e *env.Env) []holder {
+// rest of what is in use. Up to most machines have a line of their own.
+func holders(e *env.Env, most int) []holder {
 	s := e.Snap
 	var out []holder
 	left := int64(s.HostStats.MemoryUsed)
@@ -59,12 +59,16 @@ func holders(e *env.Env) []holder {
 		}
 		return byNameOf(a.name, b.name)
 	})
-	if len(out) > 3 {
-		others := holder{name: counted(len(out)-2, "more machine"), page: store.PageMachines}
-		for _, h := range out[2:] {
+	if len(out) > most {
+		what := "more machine"
+		if most == 1 {
+			what = "machine"
+		}
+		others := holder{name: counted(len(out)-most+1, what), page: store.PageMachines}
+		for _, h := range out[most-1:] {
 			others.bytes += h.bytes
 		}
-		out = append(out[:2], others)
+		out = append(out[:most-1], others)
 	}
 	containers := holder{name: "Containers", page: store.PageContainers}
 	for _, c := range s.Containers {
@@ -100,7 +104,11 @@ func (s *memory) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if s.parts == nil {
 		s.parts = make(map[string]*sharePart)
 	}
-	all := holders(e)
+	most := 3
+	if s.brief {
+		most = 1
+	}
+	all := holders(e, most)
 	inks := make([]color.NRGBA, len(all))
 	for i := range all {
 		inks[i] = palette.Mix(th.R.Gold, th.R.Field, float32(i)*.24)
@@ -115,14 +123,7 @@ func (s *memory) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		}
 	}
 	free := format.Bytes(int64(host.MemoryTotal-host.MemoryUsed)) + " of " + format.Bytes(int64(host.MemoryTotal)) + " memory free"
-	if s.brief && hot != "" {
-		for _, h := range all {
-			if h.name == hot {
-				free = h.name + " " + format.Bytes(h.bytes)
-			}
-		}
-	}
-	var names layout.Widget = func(gtx layout.Context) layout.Dimensions {
+	names := func(gtx layout.Context) layout.Dimensions {
 		each := make([]layout.Widget, len(all))
 		for i, h := range all {
 			each[i] = func(gtx layout.Context) layout.Dimensions {
@@ -143,7 +144,35 @@ func (s *memory) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return common.Acts(gtx, th.Sp.S4, each...)
 	}
 	if s.brief {
-		names = nil
+		busy := ""
+		if host.CPUValid {
+			busy = percent(host.CPUFraction) + " processor"
+			if host.VMDiskTotal > 0 {
+				busy += ", "
+			}
+		}
+		return common.Stack(gtx, th.Sp.S2,
+			func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+					layout.Flexed(1, kit.Text(th, th.T.Title, th.R.Fg, "This computer")),
+					layout.Rigid(kit.Text(th, th.T.Body, th.R.Fg2, busy)),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						if host.VMDiskTotal == 0 {
+							return layout.Dimensions{}
+						}
+						ink := th.R.Fg2
+						if host.VMDiskFree < host.VMDiskTotal/10 {
+							ink = th.R.Amber
+						}
+						return kit.Text(th, th.T.Body, ink, format.Bytes(int64(host.VMDiskFree))+" disk free")(gtx)
+					}),
+				)
+			},
+			func(gtx layout.Context) layout.Dimensions {
+				return s.layoutBlades(gtx, e, all, inks, int64(host.MemoryTotal))
+			},
+			names,
+		)
 	}
 	return common.Stack(gtx, th.Sp.S3,
 		func(gtx layout.Context) layout.Dimensions {

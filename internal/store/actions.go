@@ -5,6 +5,7 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -60,7 +61,10 @@ func (s *Store) finishAction(level model.EventLevel, text string, target model.I
 }
 
 func (s *Store) recordLocked(level model.EventLevel, text string, target model.ID, detail string) {
-	event := model.Event{At: s.o.Now(), Target: target, Level: level, Text: text, Detail: detail}
+	s.appendEventLocked(model.Event{At: s.o.Now(), Target: target, Level: level, Text: text, Detail: detail})
+}
+
+func (s *Store) appendEventLocked(event model.Event) {
 	s.events = append([]model.Event{event}, s.events...)
 	if len(s.events) > 200 {
 		s.events = s.events[:200]
@@ -68,6 +72,42 @@ func (s *Store) recordLocked(level model.EventLevel, text string, target model.I
 	if s.log != nil {
 		_ = s.log.Append(event)
 	}
+}
+
+// noteAlertsLocked puts each new problem of a server or a container in the
+// history, at the time it began, so it can be read about once it is mended.
+func (s *Store) noteAlertsLocked(alerts []model.Alert) {
+	now, open := s.o.Now(), make(map[string]bool, len(alerts))
+	for _, alert := range alerts {
+		if kind := alert.Target.Kind(); kind != model.KindServer && kind != model.KindContainer || strings.HasPrefix(alert.ID, "job:") {
+			continue
+		}
+		key := alert.ID + alert.Title + alert.Since.String()
+		open[key] = true
+		if s.alerted[key] {
+			continue
+		}
+		// one still open from the last time Ryoport ran is there already
+		since := alert.Since
+		if since.IsZero() {
+			since = now.Add(-24 * time.Hour)
+		}
+		if slices.ContainsFunc(s.events, func(e model.Event) bool {
+			return e.Target == alert.Target && e.Text == alert.Title && !e.At.Before(since.Truncate(time.Second))
+		}) {
+			continue
+		}
+		level := model.EventWarn
+		if alert.Severity == model.SeverityBad {
+			level = model.EventError
+		}
+		event := model.Event{At: now, Target: alert.Target, Level: level, Text: alert.Title, Detail: alert.Body}
+		if !alert.Since.IsZero() {
+			event.At = alert.Since
+		}
+		s.appendEventLocked(event)
+	}
+	s.alerted = open
 }
 
 func (s *Store) pushNoticeLocked(level model.EventLevel, text string, target model.ID, undo string) {
@@ -549,8 +589,32 @@ func (s *Store) RunCommand(alias, command string) {
 
 var hostedDid = map[string]string{"start": "Started ", "stop": "Stopped ", "restart": "Restarted "}
 
+// hostedDoes is what it is while that is done.
+var hostedDoes = map[string]string{"start": "starting", "stop": "stopping", "restart": "restarting"}
+
+// setHosted shows at once what something on a server is about to be. The next
+// look at the server says how it went.
+func (s *Store) setHosted(alias string, what remote.Hosted, state string) {
+	s.mu.Lock()
+	if old := s.servers[alias]; old != nil && old.Probe != nil {
+		server, probe := *old, *old.Probe
+		probe.Guests = slices.Clone(probe.Guests)
+		for i, guest := range probe.Guests {
+			if guest.Engine == what.Engine && guest.Name == what.Name {
+				probe.Guests[i].State = state
+			}
+		}
+		server.Probe = &probe
+		s.servers[alias] = &server
+		s.publishLocked()
+	}
+	s.mu.Unlock()
+	s.o.Invalidate()
+}
+
 func (s *Store) HostedAction(alias string, what remote.Hosted, action string) {
 	id := model.NewID(model.KindServer, alias)
+	s.setHosted(alias, what, hostedDoes[action])
 	s.runAction(id, hostedDid[action]+what.Name+" on "+alias, action+" "+what.Name+" on "+alias, func(ctx context.Context) error {
 		return s.o.Remote.HostedAction(ctx, alias, what.Engine, what.Name, action)
 	}, func(bool) { go s.refreshProbe(alias) })

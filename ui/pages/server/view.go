@@ -1,7 +1,6 @@
 package server
 
 import (
-	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -141,12 +140,8 @@ func proofSentence(server *store.Server, peers map[string]*store.Server, state m
 		}
 		parts = append(parts, line+".")
 	}
-	if server.Probe != nil && server.Probe.FailedUnits > 0 {
-		unit := "units"
-		if server.Probe.FailedUnits == 1 {
-			unit = "unit"
-		}
-		parts = append(parts, fmt.Sprintf("%d failed %s.", server.Probe.FailedUnits, unit))
+	if claim := store.ServerClaim(server); claim != "" && server.Probe.OK {
+		parts = append(parts, claim+".")
 	}
 	if peer := sameHostPeer(server, peers); peer != "" {
 		parts = append(parts, "On the same box as "+peer+".")

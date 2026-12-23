@@ -62,6 +62,9 @@ type Draft struct {
 	// Targets are the aliases a command goes to, one a line: a Draft stays
 	// comparable that way.
 	Targets string
+	// Title names a page that shows what the command in Seed answered and
+	// nothing else, and Follow is the command that keeps reading it.
+	Title, Follow string
 }
 
 // Confirm is a destructive action waiting for an answer. When TypeToConfirm

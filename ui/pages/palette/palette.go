@@ -54,6 +54,7 @@ func (p *Palette) Open(gtx layout.Context) {
 	p.search.Focus(gtx)
 	// what was looked for last time is there to use again, or to type over
 	p.search.SetCaret(p.search.Len(), 0)
+	p.selected, p.list.Position = 0, layout.Position{}
 }
 
 func (p *Palette) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
@@ -71,6 +72,7 @@ func (p *Palette) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if query != p.query {
 		p.query = query
 		p.selected = 0
+		p.list.Position = layout.Position{}
 	}
 	if len(results) == 0 {
 		p.selected = 0
@@ -267,10 +269,15 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 	if here != "" && query == "" {
 		out = append(out, actEntries(e, here, here.Key(), "")...)
 	}
+	elsewhere := hostedNames(e)
 	add := func(id model.ID, name, detail, terms string, icon *widget.Icon) {
 		out = append(out, entry{key: "resource:" + string(id), label: name, detail: detail, terms: terms, icon: icon, run: func() { e.Nav.Select(id) }})
 		if query != "" {
-			own := actEntries(e, id, name, terms)
+			whose := name
+			if kind := id.Kind(); elsewhere[name] && (kind == model.KindMachine || kind == model.KindContainer) {
+				whose += " on this computer"
+			}
+			own := actEntries(e, id, whose, terms)
 			for i := range own {
 				own[i].here = id == here
 			}
@@ -359,12 +366,29 @@ func remoteEntries(e *env.Env) []entry {
 			if guest.Engine == remote.Libvirt {
 				kind = "machine"
 			}
+			out = append(out, entry{key: "on:" + alias + ":" + kind + ":" + guest.Name, label: guest.Name, detail: "A " + kind + " on " + alias + ", " + guest.State, terms: kind + " " + guest.Engine + " " + alias, icon: icons.Dns, run: func() {
+				e.Nav.Select(model.NewID(model.KindServer, alias))
+				e.Nav.SetTab(model.KindServer, "Overview")
+			}})
 			for _, act := range server.HostedActs(e, alias, guest) {
 				add(kind+" "+guest.Engine, guest.Name, "A "+kind+", "+guest.State, act, false)
 			}
 		}
 	}
 	return out
+}
+
+// hostedNames are the names of what the servers run.
+func hostedNames(e *env.Env) map[string]bool {
+	names := make(map[string]bool)
+	for _, s := range e.Snap.Servers {
+		if s.Probe != nil {
+			for _, guest := range s.Probe.Guests {
+				names[guest.Name] = true
+			}
+		}
+	}
+	return names
 }
 
 // synonyms are other words for what an act does.

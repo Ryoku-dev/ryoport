@@ -27,7 +27,11 @@ type Hosted struct {
 
 // Up reports whether it can be stopped.
 func (h Hosted) Up() bool {
-	return h.State == "running" || h.State == "paused" || h.State == "restarting"
+	switch h.State {
+	case "running", "paused", "restarting", "stopping":
+		return true
+	}
+	return false
 }
 
 // hostedMost is how many containers of one server are listed.
@@ -87,6 +91,8 @@ func HostedCommand(engine, name, action string) (string, error) {
 			return engine + " " + action + " " + quoted, nil
 		case "logs":
 			return engine + " logs --tail " + strconv.Itoa(hostedMost) + " " + quoted, nil
+		case "follow":
+			return engine + " logs --follow --tail " + strconv.Itoa(hostedMost) + " " + quoted, nil
 		}
 	case Libvirt:
 		verb, ok := map[string]string{"start": "start", "stop": "shutdown", "restart": "reboot"}[action]

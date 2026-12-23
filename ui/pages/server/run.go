@@ -29,12 +29,19 @@ type Run struct {
 	send    kit.Plaque
 	inside  kit.Plaque
 	close   kit.Plaque
+	follow  kit.Plaque
+	other   kit.Plaque
+	choose  kit.Plaque
 	chips   map[string]*kit.Plaque
 	copies  map[string]*kit.IconPlaque
 	again   map[uint64]*kit.Plaque
 
 	opened  env.Draft
 	targets []string
+	// open has every server to choose from, not only those chosen
+	open bool
+	// read is the answer the page has been scrolled to the end of
+	read uint64
 }
 
 func NewRun() *Run {
@@ -47,7 +54,20 @@ func (r *Run) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		r.opened = e.Nav.Draft
 		r.targets = strings.Fields(e.Nav.Draft.Targets)
 		r.pane.List.Position = layout.Position{}
-		r.command.Focus(gtx)
+		r.open, r.read = len(r.targets) == 0, 0
+		// what was typed for other servers is not for these
+		r.command.SetText("")
+		if r.opened.Title == "" {
+			r.command.Focus(gtx)
+		}
+	}
+	if r.other.Clicked(gtx) {
+		e.Nav.Open(env.Draft{Kind: env.DraftRun, Targets: r.opened.Targets})
+	}
+	if r.follow.Clicked(gtx) {
+		for _, alias := range r.targets {
+			e.Ops.RunCommand(alias, r.opened.Follow)
+		}
 	}
 	if r.close.Clicked(gtx) {
 		r.opened = env.Draft{}
@@ -63,14 +83,40 @@ func (r *Run) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			e.Ops.RunCommand(alias, command)
 		}
 	}
+	name, mark, reading := "Run a command", icons.Terminal, r.opened.Title != ""
+	if reading {
+		name, mark = r.opened.Title, icons.Description
+	}
 	header := func(gtx layout.Context) layout.Dimensions {
 		return r.header.Layout(gtx, e, common.HeaderContent{
-			Tone: model.ToneIdle, Mark: appkit.Icon(th, icons.Terminal, 28, th.R.Fg), Name: "Run a command", Outline: -1,
+			Tone: model.ToneIdle, Mark: appkit.Icon(th, mark, 28, th.R.Fg), Name: name, Outline: -1,
 			Proof: []common.Span{{Text: targetWords(r.targets)}},
 			Acts: func(gtx layout.Context) layout.Dimensions {
 				r.close.Small, r.close.Kind, r.close.Icon, r.close.Label = true, kit.PlaqueTonal, icons.Close, "Close"
-				return r.close.Layout(gtx, th)
+				if !reading {
+					return r.close.Layout(gtx, th)
+				}
+				r.follow.Small, r.follow.Kind, r.follow.Icon, r.follow.Label = true, kit.PlaqueTonal, icons.Terminal, "Follow in a terminal"
+				r.other.Small, r.other.Kind, r.other.Icon, r.other.Label = true, kit.PlaqueQuiet, icons.KeyboardReturn, "Run a command"
+				return common.Acts(gtx, th.Sp.S2,
+					func(gtx layout.Context) layout.Dimensions { return r.other.Layout(gtx, th) },
+					func(gtx layout.Context) layout.Dimensions { return r.follow.Layout(gtx, th) },
+					func(gtx layout.Context) layout.Dimensions { return r.close.Layout(gtx, th) },
+				)
 			},
+		})
+	}
+	if reading {
+		run, ok := latestRun(e.Snap.Runs, r.opened.Seed)
+		if ok && run.Results[0].Done && r.read != run.ID {
+			// the end of a log is what one came for, and Gio stops there
+			r.read, r.pane.List.Position = run.ID, layout.Position{Offset: 1 << 20}
+		}
+		return r.pane.Layout(gtx, e, header, nil, 0, func(gtx layout.Context) layout.Dimensions {
+			if !ok {
+				return layout.Dimensions{}
+			}
+			return r.results(gtx, e, run)(gtx)
 		})
 	}
 	return r.pane.Layout(gtx, e, header, nil, 0, func(gtx layout.Context) layout.Dimensions {
@@ -80,6 +126,24 @@ func (r *Run) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		}
 		return common.Stack(gtx, th.Sp.S5, parts...)
 	})
+}
+
+// latestRun is the newest answer to command, or the one under way when there
+// is none yet, so a log stays on the page while it is read again.
+func latestRun(runs []store.Run, command string) (store.Run, bool) {
+	var found store.Run
+	for _, run := range runs {
+		if run.Command != command || len(run.Results) == 0 {
+			continue
+		}
+		if run.Results[0].Done {
+			return run, true
+		}
+		if found.ID == 0 {
+			found = run
+		}
+	}
+	return found, found.ID != 0
 }
 
 func (r *Run) chip(key string) *kit.Plaque {
@@ -165,6 +229,9 @@ func (r *Run) layoutForm(gtx layout.Context, e *env.Env, command string) layout.
 			}
 			at = slices.Index(r.targets, alias)
 		}
+		if at < 0 && !r.open {
+			continue
+		}
 		chips = append(chips, func(gtx layout.Context) layout.Dimensions {
 			chip.Small, chip.Label, chip.Kind, chip.Icon = true, alias, kit.PlaqueTonal, icons.Add
 			if at >= 0 {
@@ -173,8 +240,19 @@ func (r *Run) layoutForm(gtx layout.Context, e *env.Env, command string) layout.
 			return chip.Layout(gtx, th)
 		})
 	}
+	if r.choose.Clicked(gtx) {
+		r.open = true
+	}
+	var groups layout.Widget = func(gtx layout.Context) layout.Dimensions { return common.Acts(gtx, th.Sp.S2, sets...) }
+	if !r.open {
+		groups = nil
+		chips = append(chips, func(gtx layout.Context) layout.Dimensions {
+			r.choose.Small, r.choose.Kind, r.choose.Icon, r.choose.Label = true, kit.PlaqueQuiet, icons.Dns, "Choose other servers"
+			return r.choose.Layout(gtx, th)
+		})
+	}
 	return common.Stack(gtx, th.Sp.S4,
-		func(gtx layout.Context) layout.Dimensions { return common.Acts(gtx, th.Sp.S2, sets...) },
+		groups,
 		func(gtx layout.Context) layout.Dimensions { return common.Acts(gtx, th.Sp.S2, chips...) },
 		func(gtx layout.Context) layout.Dimensions {
 			r.command.Mono, r.command.Label, r.command.Placeholder = true, "Command", "uptime"

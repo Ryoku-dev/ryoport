@@ -184,7 +184,9 @@ func (h *Home) layoutDeck(gtx layout.Context, e *env.Env, d deck) {
 	low := image.Rect(0, size.Y, size.X, size.Y)
 	if len(d.servers)+len(d.stacks) > 0 {
 		share := 58
-		if len(d.needs) > 4 {
+		if len(d.needs) > 6 {
+			share = 67
+		} else if len(d.needs) > 4 {
 			share = 63
 		}
 		low.Min.Y = size.Y*share/100 + gap
@@ -238,7 +240,7 @@ func (h *Home) layoutDeck(gtx layout.Context, e *env.Env, d deck) {
 	computer := right
 	h.share.brief = false
 	if n := len(d.needs); n > 0 {
-		tall := gtx.Dp(58) + n*gtx.Dp(needRow)
+		tall := gtx.Dp(52) + n*gtx.Dp(needRow)
 		// this computer's names give way to what needs you, and few of them stand
 		// on one line
 		least := gtx.Dp(232)
@@ -246,7 +248,7 @@ func (h *Home) layoutDeck(gtx layout.Context, e *env.Env, d deck) {
 			least = gtx.Dp(208)
 		}
 		if h.share.brief = tall > right.Dy()-least; h.share.brief {
-			least = gtx.Dp(170)
+			least = gtx.Dp(144)
 		}
 		tall = min(tall, right.Dy()-least)
 		computer.Min.Y += tall + gap

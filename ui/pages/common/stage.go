@@ -23,7 +23,8 @@ const (
 	stageWide = unit.Dp(860)
 	stageHigh = unit.Dp(540)
 	stageGap  = unit.Dp(10)
-	stageSide = unit.Dp(336)
+	// StageSide is how wide the plates at the side are.
+	StageSide = unit.Dp(336)
 	stageFoot = unit.Dp(188)
 )
 
@@ -78,7 +79,7 @@ func (s *Stage) Layout(gtx layout.Context, e *env.Env, header layout.Widget, sce
 		grown = s.grow.Value(gtx)
 	}
 
-	side := gtx.Dp(stageSide)
+	side := gtx.Dp(StageSide)
 	left := size.X - side - gap
 	if len(scene.Side) == 0 {
 		left = size.X
