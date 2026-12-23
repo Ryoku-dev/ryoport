@@ -257,13 +257,6 @@ func problemTone(r model.Resource) model.Tone {
 }
 
 func problemWords(e *env.Env, r model.Resource) string {
-	if server := e.Snap.Servers[r.ID.Key()]; server != nil && server.Probe != nil && len(server.Probe.FailedNames) > 0 {
-		words := server.Probe.FailedNames[0] + " failed"
-		if n := len(server.Probe.FailedNames); n > 1 {
-			words = strconv.Itoa(n) + " services failed"
-		}
-		return words
-	}
 	claim, _ := common.StateWords(e, r)
 	return claim
 }

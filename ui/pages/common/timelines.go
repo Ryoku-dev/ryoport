@@ -55,7 +55,9 @@ func TimeLines(e *env.Env, lines []TimeLine) layout.Widget {
 func Recent(e *env.Env, id model.ID) layout.Widget {
 	var lines []TimeLine
 	for _, event := range e.Snap.Events {
-		if event.Target == id && len(lines) < 5 {
+		// what a server runs is a part of it
+		ofServer := id.Kind() == model.KindServer && event.Target.Host() == id.Key()
+		if (event.Target == id || ofServer) && len(lines) < 5 {
 			lines = append(lines, TimeLine{Text: event.Text, At: event.At})
 		}
 	}

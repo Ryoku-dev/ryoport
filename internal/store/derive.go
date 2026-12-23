@@ -172,62 +172,6 @@ func serverState(server *Server) model.State {
 	return model.StateOnline
 }
 
-// ServerClaim says in a few words what is wrong on a server that answers, or
-// nothing. It is what makes a server a problem, on every page alike.
-func ServerClaim(server *Server) string {
-	probe := server.Probe
-	switch {
-	case probe == nil:
-		return ""
-	case !probe.OK:
-		return "Sign-in failed"
-	case probe.FailedUnits == 1:
-		return "1 failed unit"
-	case probe.FailedUnits > 0:
-		return fmt.Sprintf("%d failed units", probe.FailedUnits)
-	case probe.DiskPct >= diskFull:
-		return fmt.Sprintf("Disk %d%% full", probe.DiskPct)
-	}
-	for _, app := range server.Apps {
-		if app.State == "down" {
-			return app.Name + " doesn't answer"
-		}
-	}
-	if what := brokenOn(probe); what.title != "" {
-		return what.title
-	}
-	return ""
-}
-
-type broken struct{ title, body string }
-
-// brokenOn is what else is wrong on a server: a pool that lost a disk, a
-// container that ended by itself or fails its own check, or a full data disk.
-func brokenOn(probe *remote.Probe) broken {
-	for _, volume := range probe.Volumes {
-		if volume.Failing() {
-			return broken{"Pool " + volume.Name + " is " + strings.ToLower(volume.Health), "See it with zpool status."}
-		}
-	}
-	for _, guest := range probe.Guests {
-		if guest.State == "failed" {
-			_, since, _ := strings.Cut(guest.Detail, ", ")
-			return broken{guest.Name + " failed", sentenceStart(since)}
-		}
-	}
-	for _, guest := range probe.Guests {
-		if guest.State == "unhealthy" {
-			return broken{guest.Name + " is unhealthy", "It runs, but its own check fails."}
-		}
-	}
-	for _, volume := range probe.Volumes {
-		if volume.Pct >= diskFull {
-			return broken{fmt.Sprintf("%s is %d%% full", volume.Name, volume.Pct), "It is running out of space."}
-		}
-	}
-	return broken{}
-}
-
 func serverPrimary(state model.State) model.Verb {
 	if state == model.StateNeedsAuth {
 		return model.VerbSetPass
@@ -360,9 +304,12 @@ func deriveAlerts(snap *Snapshot) []model.Alert {
 				fix = model.FixSavePassword
 			}
 			alerts = append(alerts, model.Alert{ID: "server-auth:" + alias, Target: model.NewID(model.KindServer, alias), Severity: model.SeverityWarn, Title: alias + " needs a password", Body: "Save a password or deploy a key.", Fix: fix})
-		} else if title, body := serverTrouble(server); title != "" {
-			alerts = append(alerts, model.Alert{ID: "server:" + alias, Target: model.NewID(model.KindServer, alias), Severity: model.SeverityWarn, Title: alias + title, Body: body, Since: server.DownSince})
+		} else {
+			for _, what := range troublesOf(server) {
+				alerts = append(alerts, model.Alert{ID: "server:" + alias + ":" + what.Key, Target: what.Target, Severity: what.Severity, Title: what.Title, Body: what.Body, Since: what.Since})
+			}
 		}
+
 	}
 	// who never made a machine with its own graphics card has nothing to fix
 	if len(snap.Passthrough) > 0 && snap.Loaded[SourcePassthrough] && !snap.GPU.Ready {
@@ -383,45 +330,9 @@ func deriveAlerts(snap *Snapshot) []model.Alert {
 	}
 	// They come out of maps; a list that swaps its rows can't be clicked.
 	slices.SortStableFunc(alerts, func(a, b model.Alert) int {
-		return cmp.Or(cmp.Compare(b.Severity, a.Severity), cmp.Compare(a.ID, b.ID))
+		return cmp.Or(cmp.Compare(a.Severity, b.Severity), cmp.Compare(a.ID, b.ID))
 	})
 	return alerts
-}
-
-// diskFull is the share of a server's disk that needs someone.
-const diskFull = 90
-
-// serverTrouble is the first thing wrong with a server. One that never
-// answered is left out: it may be a computer that is simply off.
-func serverTrouble(server *Server) (title, body string) {
-	probe := server.Probe
-	also := ""
-	if probe != nil && probe.DiskPct >= diskFull {
-		also = fmt.Sprintf(". Its disk is %d%% full", probe.DiskPct)
-	}
-	switch {
-	case !server.DownSince.IsZero():
-		return " stopped answering", server.Reach.Error
-	case probe == nil || serverState(server) == model.StateOffline:
-		return "", ""
-	case !probe.OK:
-		return " answers, but its figures can't be read", sentenceStart(probe.Error)
-	case probe.FailedUnits == 1 && len(probe.FailedNames) == 1:
-		return " has a failed service", probe.FailedNames[0] + also
-	case probe.FailedUnits > 0:
-		return fmt.Sprintf(" has %d failed services", probe.FailedUnits), strings.Join(probe.FailedNames, ", ") + also
-	case probe.DiskPct >= diskFull:
-		return fmt.Sprintf(" is %d%% full", probe.DiskPct), "The disk mounted at / is running out of space."
-	}
-	for _, app := range server.Apps {
-		if app.State == "down" {
-			return ": " + app.Name + " doesn't answer", app.URL
-		}
-	}
-	if what := brokenOn(probe); what.title != "" {
-		return ": " + what.title, what.body
-	}
-	return "", ""
 }
 
 func firstLine(err error) string {

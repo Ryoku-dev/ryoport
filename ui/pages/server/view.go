@@ -140,8 +140,8 @@ func proofSentence(server *store.Server, peers map[string]*store.Server, state m
 		}
 		parts = append(parts, line+".")
 	}
-	if claim := store.ServerClaim(server); claim != "" && server.Probe.OK {
-		parts = append(parts, claim+".")
+	if claims := store.ServerClaims(server); len(claims) > 0 && server.Probe.OK {
+		parts = append(parts, strings.Join(claims, ", ")+".")
 	}
 	if peer := sameHostPeer(server, peers); peer != "" {
 		parts = append(parts, "On the same box as "+peer+".")

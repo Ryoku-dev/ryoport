@@ -609,6 +609,9 @@ func homeAttention(e *env.Env) []model.Alert {
 	named := make(map[model.ID]bool, len(out))
 	for _, alert := range out {
 		named[alert.Target] = true
+		if host := alert.Target.Host(); host != "" {
+			named[model.NewID(model.KindServer, host)] = true
+		}
 	}
 	for _, r := range e.Snap.Resources {
 		// what a server runs is that server's problem, which has its own line

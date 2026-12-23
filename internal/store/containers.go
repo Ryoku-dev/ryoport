@@ -590,10 +590,7 @@ func ContainerProof(c *Container) string {
 		if c.ExitCode == 0 || stoppedBySignal(c.Container) {
 			return ""
 		}
-		if c.OOMKilled {
-			return "Ran out of memory, exit code " + strconv.Itoa(c.ExitCode)
-		}
-		return "Exited with code " + strconv.Itoa(c.ExitCode)
+		return exitWords(c.ExitCode, c.OOMKilled)
 	case "dead":
 		return "The engine marked it dead"
 	case "running":

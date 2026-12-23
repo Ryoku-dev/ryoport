@@ -165,6 +165,7 @@ func TestServerBehindAJumpHostCountsItsProbe(t *testing.T) {
 func TestServerTroubleIsAnAlert(t *testing.T) {
 	up := &remote.Reach{Up: true, SSHUp: true}
 	snap := &Snapshot{Servers: map[string]*Server{
+		"box": {Reach: up, Probe: &remote.Probe{OK: true, Guests: []remote.Hosted{{Engine: remote.Docker, Name: "borg", State: "failed", Exit: 127, Detail: "borg:1, exited (127) 9 hours ago"}}, Volumes: []remote.Volume{{Name: "backup", Pct: 95}}}},
 		"db":    {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: 93, FailedUnits: 1, FailedNames: []string{"pgbouncer.service"}}},
 		"nas":   {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: 90}},
 		"fine":  {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: 89}, Apps: []remote.AppCheck{{Name: "Wiki", State: "up"}}},
@@ -172,14 +173,20 @@ func TestServerTroubleIsAnAlert(t *testing.T) {
 		"gone":  {Reach: &remote.Reach{Error: "gone doesn't answer on port 22"}, DownSince: time.Now()},
 		"never": {Reach: &remote.Reach{}},
 	}}
+	for alias, server := range snap.Servers {
+		server.Alias = alias
+	}
 	var got []string
 	for _, alert := range deriveAlerts(snap) {
 		got = append(got, alert.Title+": "+alert.Body)
 	}
 	want := []string{
-		"db has a failed service: pgbouncer.service. Its disk is 93% full",
+		"borg failed on box: 9 hours ago. Exited with code 127, its command was not found",
+		"box: backup is 95% full: It is running out of space.",
+		"db is 93% full: Its disk is running out of space.",
+		"db has a failed service: pgbouncer.service",
 		"gone stopped answering: gone doesn't answer on port 22",
-		"nas is 90% full: The disk mounted at / is running out of space.",
+		"nas is 90% full: Its disk is running out of space.",
 		"web: Photos doesn't answer: https://photos.example.org",
 	}
 	if !slices.Equal(got, want) {
@@ -650,19 +657,19 @@ func TestServerResourceUsesDistroSlug(t *testing.T) {
 func TestEveryServerTroubleIsAProblemState(t *testing.T) {
 	up := &remote.Reach{Up: true, SSHUp: true}
 	for claim, server := range map[string]*Server{
-		"":                      {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: diskFull - 1}, Apps: []remote.AppCheck{{Name: "Wiki", State: "up"}}},
-		"Sign-in failed":        {Reach: up, Probe: &remote.Probe{Error: "refused"}},
-		"2 failed units":        {Reach: up, Probe: &remote.Probe{OK: true, FailedUnits: 2, DiskPct: 95}},
-		"Disk 93% full":         {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: 93}},
-		"borg failed":           {Reach: up, Probe: &remote.Probe{OK: true, Guests: []remote.Hosted{{Name: "web", State: "exited"}, {Name: "borg", State: "failed", Detail: "borg:1, exited (2) 3 days ago"}}}},
-		"Pool tank is degraded": {Reach: up, Probe: &remote.Probe{OK: true, Volumes: []remote.Volume{{Name: "tank", Health: "DEGRADED"}}}},
-		"backup is 95% full":    {Reach: up, Probe: &remote.Probe{OK: true, Volumes: []remote.Volume{{Name: "tank", Pct: diskFull - 1}, {Name: "backup", Pct: 95, Health: "ONLINE"}}}},
-		"web is unhealthy":      {Reach: up, Probe: &remote.Probe{OK: true, Guests: []remote.Hosted{{Name: "web", State: "unhealthy"}}}},
-		"Photos doesn't answer": {Reach: up, Probe: &remote.Probe{OK: true}, Apps: []remote.AppCheck{{Name: "Photos", State: "down"}}},
+		"":                       {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: diskFull - 1}, Apps: []remote.AppCheck{{Name: "Wiki", State: "up"}}},
+		"Sign-in failed":         {Reach: up, Probe: &remote.Probe{Error: "refused"}},
+		"2 failed units, 1 more": {Reach: up, Probe: &remote.Probe{OK: true, FailedUnits: 2, DiskPct: 95}},
+		"Disk 93% full":          {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: 93}},
+		"borg failed":            {Reach: up, Probe: &remote.Probe{OK: true, Guests: []remote.Hosted{{Name: "web", State: "exited"}, {Name: "borg", State: "failed", Detail: "borg:1, exited (2) 3 days ago"}}}},
+		"Pool tank is degraded":  {Reach: up, Probe: &remote.Probe{OK: true, Volumes: []remote.Volume{{Name: "tank", Health: "DEGRADED"}}}},
+		"backup is 95% full":     {Reach: up, Probe: &remote.Probe{OK: true, Volumes: []remote.Volume{{Name: "tank", Pct: diskFull - 1}, {Name: "backup", Pct: 95, Health: "ONLINE"}}}},
+		"web is unhealthy":       {Reach: up, Probe: &remote.Probe{OK: true, Guests: []remote.Hosted{{Name: "web", State: "unhealthy"}}}},
+		"Photos doesn't answer":  {Reach: up, Probe: &remote.Probe{OK: true}, Apps: []remote.AppCheck{{Name: "Photos", State: "down"}}},
 	} {
-		title, _ := serverTrouble(server)
-		if got := ServerClaim(server); got != claim || (title == "") != (claim == "") || (serverState(server) == model.StateDegraded) != (claim != "") {
-			t.Errorf("claim %q, trouble %q, state %q, want %q", got, title, serverState(server), claim)
+		what := troublesOf(server)
+		if got := ServerClaim(server); got != claim || (len(what) == 0) != (claim == "") || (serverState(server) == model.StateDegraded) != (claim != "") {
+			t.Errorf("claim %q, trouble %v, state %q, want %q", got, what, serverState(server), claim)
 		}
 	}
 }

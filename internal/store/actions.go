@@ -79,10 +79,10 @@ func (s *Store) appendEventLocked(event model.Event) {
 func (s *Store) noteAlertsLocked(alerts []model.Alert) {
 	now, open := s.o.Now(), make(map[string]bool, len(alerts))
 	for _, alert := range alerts {
-		if kind := alert.Target.Kind(); kind != model.KindServer && kind != model.KindContainer || strings.HasPrefix(alert.ID, "job:") {
+		if kind := alert.Target.Kind(); kind != model.KindServer && kind != model.KindContainer && kind != model.KindHostedContainer || strings.HasPrefix(alert.ID, "job:") {
 			continue
 		}
-		key := alert.ID + alert.Title + alert.Since.String()
+		key := alert.ID + alert.Since.String()
 		open[key] = true
 		if s.alerted[key] {
 			continue

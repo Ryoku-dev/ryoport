@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The list comes from a script a server runs from its standard input, so the
@@ -19,7 +20,12 @@ func TestHostedScriptListsWhatAnswers(t *testing.T) {
 		}
 	}
 	tool("docker", "echo 'permission denied' >&2; exit 1\n")
-	tool("podman", "printf 'web|running|nginx:1.27|Up 3 hours (healthy)\\nold job|Exited|busybox|Exited (1) 2 days ago\\n'\n")
+	tool("podman", `case "$*" in
+*inspect*) printf '/old job|1|false|2026-12-20 21:14:03.1 +0000 UTC|\n/big|137|true|2026-12-22T01:02:03Z|no room\n/web|0|false||\n';;
+*-aq*) printf 'a\nb\n';;
+*) printf 'web|running|nginx:1.27|Up 3 hours (healthy)\nold job|Exited|busybox|Exited (1) 2 days ago\nbig|exited|jvm|Exited (137) 9 hours ago\n';;
+esac
+`)
 	tool("virsh", "case \"$*\" in *--state-running*) printf 'debian 13\\n\\n';; *--state-shutoff*) echo win11;; esac\n")
 	command := exec.Command("sh", "-s")
 	command.Env = []string{"PATH=" + bin + ":" + os.Getenv("PATH")}
@@ -33,10 +39,11 @@ func TestHostedScriptListsWhatAnswers(t *testing.T) {
 		t.Fatalf("a tool read the rest of the script: %q", output)
 	}
 	want := []Hosted{
-		{Libvirt, "debian 13", "running", ""},
-		{Libvirt, "win11", "off", ""},
-		{Podman, "old job", "failed", "busybox, exited (1) 2 days ago"},
-		{Podman, "web", "running", "nginx:1.27, up 3 hours (healthy)"},
+		{Engine: Libvirt, Name: "debian 13", State: "running"},
+		{Engine: Libvirt, Name: "win11", State: "off"},
+		{Engine: Podman, Name: "big", State: "failed", Detail: "jvm, exited (137) 9 hours ago", Exit: 137, OOM: true, Ended: time.Date(2026, 12, 22, 1, 2, 3, 0, time.UTC), Error: "no room"},
+		{Engine: Podman, Name: "old job", State: "failed", Detail: "busybox, exited (1) 2 days ago", Exit: 1, Ended: time.Date(2026, 12, 20, 21, 14, 3, 1e8, time.UTC)},
+		{Engine: Podman, Name: "web", State: "running", Detail: "nginx:1.27, up 3 hours (healthy)"},
 	}
 	if got := hostedOf(values); !reflect.DeepEqual(got, want) {
 		t.Fatalf("hostedOf() = %+v\nwant %+v", got, want)

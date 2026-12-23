@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Engines that run things on a server.
@@ -24,6 +25,12 @@ type Hosted struct {
 	State string
 	// Detail is a container's image and how long it has been so.
 	Detail string
+	// Exit is the code it ended with, and the rest what its engine knows of
+	// one that broke off.
+	Exit  int
+	OOM   bool
+	Ended time.Time
+	Error string
 }
 
 // Up reports whether it can be stopped.
@@ -48,6 +55,7 @@ const hostedScript = `for engine in docker podman; do
 command -v $engine >/dev/null 2>&1 || continue
 found=$(timeout 4 $engine ps -a --format "{{.Names}}|{{.State}}|{{.Image}}|{{.Status}}" </dev/null 2>/dev/null) || continue
 echo "$found" | awk -v e=$engine "NF&&NR<=200{print \"hosted.\" e \".\" NR \"=\" \$0}"
+timeout 4 $engine ps -aq --filter status=exited </dev/null 2>/dev/null | head -n 60 | timeout 4 xargs -r $engine inspect --format "{{.Name}}|{{.State.ExitCode}}|{{.State.OOMKilled}}|{{.State.FinishedAt}}|{{.State.Error}}" 2>/dev/null | awk -F"|" "\$2+0{sub(/^\//,\"\"); print \"ended.\" NR \"=\" \$0}"
 break
 done
 if command -v virsh >/dev/null 2>&1; then
@@ -58,6 +66,12 @@ fi`
 
 func hostedOf(values map[string]string) []Hosted {
 	var out []Hosted
+	ended := make(map[string][]string)
+	for key, value := range values {
+		if parts := strings.SplitN(value, "|", 5); strings.HasPrefix(key, "ended.") && len(parts) == 5 {
+			ended[parts[0]] = parts
+		}
+	}
 	for key, value := range values {
 		rest, ok := strings.CutPrefix(key, "hosted.")
 		if !ok {
@@ -72,8 +86,14 @@ func hostedOf(values map[string]string) []Hosted {
 		if guest.State == "shutoff" {
 			guest.State = "off"
 		}
-		if guest.State == "exited" && brokeOff(parts[3]) {
-			guest.State = "failed"
+		if how := ended[guest.Name]; how != nil && guest.State == "exited" {
+			guest.OOM, guest.Error = how[2] == "true", strings.TrimSpace(how[4])
+			// podman writes "2026-12-22 21:14:03.1 +0000 UTC"
+			when, _, _ := strings.Cut(strings.Replace(how[3], " ", "T", 1), " ")
+			guest.Ended, _ = time.Parse(time.RFC3339, strings.TrimSuffix(when, "Z")+"Z")
+		}
+		if guest.State == "exited" && (brokeOff(parts[3]) || guest.OOM) {
+			guest.State, guest.Exit = "failed", exitCode(parts[3])
 		}
 		if guest.State == "running" && strings.Contains(parts[3], "(unhealthy)") {
 			guest.State = "unhealthy"
@@ -91,9 +111,14 @@ func hostedOf(values map[string]string) []Hosted {
 // brokeOff reports a container that ended by itself with an error, read from
 // "Exited (1) 3 days ago". One that was stopped ends by a signal.
 func brokeOff(status string) bool {
+	return !slices.Contains([]int{0, 130, 137, 143}, exitCode(status))
+}
+
+func exitCode(status string) int {
 	_, rest, _ := strings.Cut(status, "(")
-	code, _, ok := strings.Cut(rest, ")")
-	return ok && code != "" && !slices.Contains([]string{"0", "130", "137", "143"}, code)
+	code, _, _ := strings.Cut(rest, ")")
+	n, _ := strconv.Atoi(code)
+	return n
 }
 
 // Volume is a disk or a pool on a server.
