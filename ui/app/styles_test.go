@@ -143,6 +143,31 @@ func TestPagesRest(t *testing.T) {
 	}
 }
 
+// TestReducedMotionHoldsStill opens every page with motion off: the page
+// stands at once, so nothing asks for a frame after the few that lay it out.
+func TestReducedMotionHoldsStill(t *testing.T) {
+	for _, page := range stylePages {
+		switch page.name {
+		case "machine-creating", "loading", "server-run", "toast", "toasts":
+			continue
+		}
+		t.Run(page.name, func(t *testing.T) {
+			w := newTestWindow(t, design.Lithic, palette.Dark, 1536, 864)
+			w.snapshot.Jobs = nil
+			w.frame()
+			page.open(w)
+			for range 3 {
+				w.frame()
+			}
+			w.router.WakeupTime()
+			w.frame()
+			if at, asked := w.router.WakeupTime(); asked && at.Before(w.now) {
+				t.Errorf("it still moves with motion off")
+			}
+		})
+	}
+}
+
 // stylePages are the places a reader can be, each as the steps that get there.
 var stylePages = []struct {
 	name string
