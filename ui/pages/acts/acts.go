@@ -400,19 +400,19 @@ func placeIf(button bool) env.Place {
 }
 
 func deleteWords(m *store.Machine) string {
-	body := "Its disk"
+	body, verb := "Its disk", " is"
 	if m != nil {
 		if m.DiskUsed > 0 {
 			body = "Its " + format.Bytes(m.DiskUsed) + " disk"
 		}
 		switch n := len(m.Snapshots); {
 		case n == 1:
-			body += " and its snapshot"
+			body, verb = body+" and its snapshot", " are"
 		case n > 1:
-			body += " and its " + strconv.Itoa(n) + " snapshots"
+			body, verb = body+" and its "+strconv.Itoa(n)+" snapshots", " are"
 		}
 	}
-	return body + " are deleted with it. It cannot be brought back."
+	return body + verb + " deleted with it. It cannot be brought back."
 }
 
 // SSHCommand logs in to a running machine from a terminal of one's own.

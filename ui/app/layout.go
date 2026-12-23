@@ -201,7 +201,14 @@ func (s *shell) layoutWork(gtx layout.Context, e *env.Env, area image.Rectangle)
 	defer offset.Pop()
 	page := gtx
 	page.Constraints = layout.Exact(area.Size())
-	if !e.Bar.Empty() {
+	sheet := page
+	e.Under = 0
+	switch {
+	case e.Class != env.Compact:
+		// the bar covers nothing: a page ends over it
+		e.Under = gtx.Dp(env.BarRoom)
+		page.Constraints = layout.Exact(image.Pt(area.Dx(), max(0, area.Dy()-e.Under)))
+	case !e.Bar.Empty():
 		// what scrolls goes under the bar, and its end clears it
 		page.Values = map[string]any{appkit.FootKey: area.Dy() - e.Bar.Min.Y}
 	}
@@ -220,9 +227,9 @@ func (s *shell) layoutWork(gtx layout.Context, e *env.Env, area image.Rectangle)
 			NE:   image.Pt(edge(2, e.Sheet.NE.X), edge(3, e.Sheet.NE.Y)),
 			Foot: e.Dock,
 		}
-		appkit.Plate{Bites: bites}.Layout(page, th, nil)
+		appkit.Plate{Bites: bites}.Layout(sheet, th, nil)
 		// the first line is off the plate, so only the foot cuts what is on it
-		cut := appkit.Plate{Bites: appkit.Bites{Foot: e.Dock}}.Clip(page, th).Push(gtx.Ops)
+		cut := appkit.Plate{Bites: appkit.Bites{Foot: e.Dock}}.Clip(sheet, th).Push(gtx.Ops)
 		call.Add(gtx.Ops)
 		cut.Pop()
 	} else {

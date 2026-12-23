@@ -295,5 +295,7 @@ type Alert struct {
 	Severity Severity
 	Title    string
 	Body     string
-	Fix      Fix
+	// Since is when it went wrong, where that is known.
+	Since time.Time
+	Fix   Fix
 }

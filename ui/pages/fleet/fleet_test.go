@@ -141,7 +141,7 @@ func TestSectionSentence(t *testing.T) {
 	}}
 	for page, want := range map[store.Page]string{
 		store.PageMachines: "1 of 3 running, 1 needs you",
-		store.PageServers:  "2 of 2 servers up, 1 console",
+		store.PageServers:  "2 of 2 up",
 	} {
 		how := sectionSentence(page, snapshot)
 		if got := how.text + how.alarm; got != want {

@@ -3,10 +3,13 @@ package common
 import (
 	"image"
 	"image/color"
+	"slices"
 	"time"
 
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -61,8 +64,15 @@ func (l *Load) Layout(gtx layout.Context, e *env.Env, readings []Reading, layers
 	for i, reading := range readings[:across] {
 		offset := op.Offset(image.Pt(pad+i*(width+gap), pad)).Push(gtx.Ops)
 		part := gtx
+		// a figure that is also a hill has the hill's ink beside its name
+		key := color.NRGBA{}
+		if slices.Contains(layers, reading.Series) && reading.Series != nil {
+			if key = loadInk(th); reading.Series != layers[0] {
+				key = appkit.Behind(key)
+			}
+		}
 		part.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, size.Y)}
-		high = max(high, l.figure(part, e, &l.parts[i], reading).Size.Y)
+		high = max(high, l.figure(part, e, &l.parts[i], reading, key).Size.Y)
 		offset.Pop()
 	}
 	if l.Sky != nil {
@@ -82,12 +92,44 @@ func (l *Load) Layout(gtx layout.Context, e *env.Env, readings []Reading, layers
 	defer op.Offset(image.Pt(0, top)).Push(gtx.Ops).Pop()
 	gtx.Constraints = layout.Exact(image.Pt(size.X, size.Y-top))
 	l.hills.Scrubs = true
-	ink := LandInk(th, appkit.PlateInk(th))
-	if th.Spec().Look.Engraved {
-		ink = palette.Mix(appkit.PlateInk(th), th.R.Gold, .8)
-	}
-	l.hills.Layout(gtx, th, ink, layers...)
+	l.hills.Layout(gtx, th, loadInk(th), layers...)
+	l.layoutSpan(gtx, e, layers[0])
 	return layout.Dimensions{Size: size}
+}
+
+func loadInk(th *theme.Theme) color.NRGBA {
+	if th.Spec().Look.Engraved {
+		return palette.Mix(appkit.PlateInk(th), th.R.Gold, .9)
+	}
+	return LandInk(th, appkit.PlateInk(th))
+}
+
+// layoutSpan says from when to when the land goes, on its ground.
+func (l *Load) layoutSpan(gtx layout.Context, e *env.Env, series *model.Series) {
+	th, size := e.Th, gtx.Constraints.Max
+	far := min(series.Len()-1, appkit.LandscapeSteps-1)
+	_, at, ok := series.Back(far)
+	if !ok || far < 1 || size.Y < gtx.Dp(72) {
+		return
+	}
+	gtx.Constraints = layout.Exact(size)
+	from := size.X * (appkit.LandscapeSteps - 1 - far) / (appkit.LandscapeSteps - 1)
+	inset := layout.Inset{Left: th.Sp.S4, Right: th.Sp.S4, Bottom: th.Sp.S3}
+	layout.S.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)
+			return layout.Flex{Spacing: layout.SpaceBetween}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min.X = 0
+					if from > size.X*3/4 {
+						return layout.Dimensions{}
+					}
+					return layout.Inset{Left: gtx.Metric.PxToDp(from)}.Layout(gtx, kit.Text(th, th.T.Caption, th.R.Fg2, format.Ago(at, e.Now)))
+				}),
+				layout.Rigid(kit.Text(th, th.T.Caption, th.R.Fg2, "now")),
+			)
+		})
+	})
 }
 
 // LoadCard is what land lays out on a card of its own, for a page that scrolls.
@@ -99,7 +141,7 @@ func LoadCard(th *theme.Theme, land layout.Widget) layout.Widget {
 	}
 }
 
-func (l *Load) figure(gtx layout.Context, e *env.Env, part *loadPart, r Reading) layout.Dimensions {
+func (l *Load) figure(gtx layout.Context, e *env.Env, part *loadPart, r Reading, key color.NRGBA) layout.Dimensions {
 	th := e.Th
 	value, share, what := r.Value, r.Share, r.What
 	if r.Series != nil {
@@ -119,7 +161,19 @@ func (l *Load) figure(gtx layout.Context, e *env.Env, part *loadPart, r Reading)
 	filled := part.share.To(gtx, th, float32(max(0, share)))
 	return Stack(gtx, th.Sp.S1,
 		kit.Text(th, th.T.Section, th.R.Fg, value),
-		kit.Text(th, th.T.Body, th.R.Fg2, what),
+		func(gtx layout.Context) layout.Dimensions {
+			if key.A == 0 {
+				return kit.Text(th, th.T.Body, th.R.Fg2, what)(gtx)
+			}
+			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(6)}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					mark := image.Pt(gtx.Dp(10), gtx.Dp(3))
+					paint.FillShape(gtx.Ops, key, clip.Rect{Max: mark}.Op())
+					return layout.Dimensions{Size: mark}
+				}),
+				layout.Flexed(1, kit.Text(th, th.T.Body, th.R.Fg2, what)),
+			)
+		},
 		func(gtx layout.Context) layout.Dimensions {
 			if r.Share < 0 {
 				return layout.Dimensions{}

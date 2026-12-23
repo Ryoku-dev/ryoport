@@ -26,7 +26,7 @@ func TestProofSentenceOnline(t *testing.T) {
 	if len(spans) != 1 {
 		t.Fatalf("proofSentence returned %d spans, want 1", len(spans))
 	}
-	want := "Online for 12 days. Answers in 23 ms. Ubuntu 24.04 on the same box as prowl."
+	want := "Online for 12 days. On the same box as prowl."
 	if spans[0].Text != want {
 		t.Fatalf("proofSentence() = %q, want %q", spans[0].Text, want)
 	}

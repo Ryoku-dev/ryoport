@@ -14,6 +14,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -474,7 +475,7 @@ func consumeConsoleSubmit(gtx layout.Context, fields ...*kit.TextField) bool {
 			}
 		}
 	}
-	return submitted
+	return submitted || appkit.Saved(gtx)
 }
 
 type consoleDraftErrors struct {

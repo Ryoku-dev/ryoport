@@ -134,10 +134,7 @@ func sectionSentence(page store.Page, snapshot *store.Snapshot) sentence {
 	}
 	out := sentence{text: strconv.Itoa(up) + " of " + strconv.Itoa(len(rows)-consoles) + " running"}
 	if page == store.PageServers {
-		out.text = strconv.Itoa(up) + " of " + counted(len(rows)-consoles, "server") + " up"
-		if consoles > 0 {
-			out.text += ", " + counted(consoles, "console")
-		}
+		out.text = strconv.Itoa(up) + " of " + strconv.Itoa(len(rows)-consoles) + " up"
 	}
 	out.need(problems)
 	return out

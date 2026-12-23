@@ -214,6 +214,7 @@ var stylePages = []struct {
 	{"console", func(w *testWindow) { w.shell.nav.Select("console:router") }},
 	{"containers", func(w *testWindow) { w.shell.nav.Go(store.PageContainers) }},
 	{"container", func(w *testWindow) { w.shell.nav.Select("container:shop-web-1") }},
+	{"container-failed", func(w *testWindow) { w.shell.nav.Select("container:shop-worker-1") }},
 	{"container-logs", func(w *testWindow) {
 		w.shell.nav.Select("container:shop-web-1")
 		w.shell.nav.SetTab(model.KindContainer, "Logs")
@@ -401,9 +402,10 @@ func styleSnapshot() *store.Snapshot {
 				Stats: &docker.Stats{Read: styleNow, OnlineCPUs: 16, MemoryUsed: 96 << 20, MemoryLimit: 64 << 30, NetRx: 4 << 20, NetTx: 18 << 20, PIDs: 9}, CPUPercent: 22, CPUValid: true, Env: []string{"NGINX_PORT=80", "SESSION_SECRET=example", "TZ=Europe/Oslo"},
 				Logs: []docker.LogLine{{Time: styleNow, Text: "GET / 200 14ms"}, {Time: styleNow, Text: "GET /assets/app.css 200 2ms"}, {Time: styleNow, Stderr: true, Text: "[error] 31#31: upstream timed out (110: Connection timed out)"}, {Time: styleNow, Text: "a very long line that keeps going so the log view has something to wrap or scroll, with a path /srv/www/example/releases/2026-12-10/index.html in it"}}, LogsAt: styleNow,
 			},
-			"shop-db-1":     {Container: docker.Container{ID: "77aa", Name: "shop-db-1", Image: "postgres:17", State: "running", StartedAt: ago(3 * time.Hour), Compose: docker.Compose{Project: "shop", Service: "db", WorkingDir: "/home/sam/shop"}, Ports: []docker.Port{{ContainerPort: 5432, Protocol: "tcp", HostIP: "127.0.0.1", HostPort: 5432}}}, Logs: []docker.LogLine{{Time: styleNow, Text: "database system is ready to accept connections"}}, LogsAt: styleNow, Stats: &docker.Stats{Read: styleNow, MemoryUsed: 310 << 20, MemoryLimit: 64 << 30}},
-			"shop-worker-1": {Container: docker.Container{ID: "90cd", Name: "shop-worker-1", Image: "shop/worker:2.4", State: "exited", ExitCode: 1, FinishedAt: ago(4 * time.Minute), Compose: docker.Compose{Project: "shop", Service: "worker", WorkingDir: "/home/sam/shop"}}},
-			"notes":         {Container: docker.Container{ID: "11ef", Name: "notes", Image: "ghcr.io/example/notes:latest", State: "exited", FinishedAt: ago(26 * time.Hour)}},
+			"shop-db-1": {Container: docker.Container{ID: "77aa", Name: "shop-db-1", Image: "postgres:17", State: "running", StartedAt: ago(3 * time.Hour), Compose: docker.Compose{Project: "shop", Service: "db", WorkingDir: "/home/sam/shop"}, Ports: []docker.Port{{ContainerPort: 5432, Protocol: "tcp", HostIP: "127.0.0.1", HostPort: 5432}}}, Logs: []docker.LogLine{{Time: styleNow, Text: "database system is ready to accept connections"}}, LogsAt: styleNow, Stats: &docker.Stats{Read: styleNow, MemoryUsed: 310 << 20, MemoryLimit: 64 << 30}},
+			"shop-worker-1": {Container: docker.Container{ID: "90cd", Name: "shop-worker-1", Image: "shop/worker:2.4", State: "exited", ExitCode: 1, FinishedAt: ago(4 * time.Minute), Compose: docker.Compose{Project: "shop", Service: "worker", WorkingDir: "/home/sam/shop"}}, LogsAt: styleNow, Logs: []docker.LogLine{
+				{Time: styleNow, Text: "worker 2.4 starting, 4 threads"}, {Time: styleNow, Text: "connecting to amqp://queue:5672"}, {Time: styleNow, Stderr: true, Text: "Error: connect ECONNREFUSED 172.18.0.4:5672"}, {Time: styleNow, Stderr: true, Text: "Error: no broker after 5 tries, giving up"}}},
+			"notes": {Container: docker.Container{ID: "11ef", Name: "notes", Image: "ghcr.io/example/notes:latest", State: "exited", FinishedAt: ago(26 * time.Hour)}},
 		},
 		Storage: store.ContainerStorage{At: styleNow, Storage: docker.Storage{
 			Images: []docker.Image{

@@ -100,13 +100,17 @@ func (t *Table) shape(gtx layout.Context, e *env.Env) shape {
 		return shape{slots: slots[:1]}
 	}
 	width := unit.Dp(gtx.Metric.PxToDp(gtx.Constraints.Max.X))
+	all := columnsOf(t.Page)
+	if width < 720 {
+		all = tight(all)
+	}
 	left := width - leadWidth - markSize - stateWidth - nameMinimum - slotWidth - 36
 	// a column nothing has a value for is room for those that say something
-	columns := slices.DeleteFunc(columnsOf(t.Page), func(c column) bool { return t.sort != c.title && !t.says(e, c) })
+	columns := slices.DeleteFunc(all, func(c column) bool { return t.sort != c.title && !t.says(e, c) })
 	// the figures one compares come before the buttons, which the menu has too
 	first := unit.Dp(0)
 	for _, c := range columns {
-		if c.rank <= 1 {
+		if c.rank <= 2 && c.share || c.rank <= 1 {
 			first += c.width
 		}
 	}

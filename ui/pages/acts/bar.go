@@ -15,15 +15,20 @@ import (
 type Bar struct {
 	buttons map[string]*barButton
 	more    kit.IconPlaque
+	// pressed is the frame the menu was asked for in. A header is measured
+	// again when its tabs need the room, and the last pass knows what is left.
+	pressed uint64
 }
 
 type barButton struct {
 	kit.Plaque
-	tip kit.Tooltip
+	small kit.IconPlaque
+	tip   kit.Tooltip
 }
 
-// Layout draws the acts that have a place on the page, as many as fit in one
-// row, and a button for the rest. A greyed one says why under the pointer.
+// Layout draws the acts that have a place on the page in one row, and a button
+// for the rest. Where their words don't fit, the later ones are icons that say
+// their name under the pointer; a greyed one says why.
 func (b *Bar) Layout(gtx layout.Context, e *env.Env, acts []env.Act) layout.Dimensions {
 	gap := gtx.Dp(e.Th.Sp.S2)
 	gtx.Constraints.Min = image.Point{}
@@ -33,18 +38,31 @@ func (b *Bar) Layout(gtx layout.Context, e *env.Env, acts []env.Act) layout.Dime
 		return dims, macro.Stop()
 	}
 	var menu []env.Act
-	clicked := b.more.Clicked(gtx)
+	if b.more.Clicked(gtx) {
+		b.pressed = e.Frame + 1
+	}
 	moreDims, more := measure(func(gtx layout.Context) layout.Dimensions {
 		b.more.Small, b.more.Kind, b.more.Icon, b.more.Description = true, kit.PlaqueTonal, icons.MoreHoriz, "More actions"
 		return b.more.Layout(gtx, e.Th)
 	})
+	left := 0
+	for _, act := range acts {
+		if act.Place != env.InMenu {
+			left++
+		}
+	}
 	x, full := 0, false
 	for _, act := range acts {
 		if act.Place == env.InMenu || full {
 			menu = append(menu, act)
 			continue
 		}
+		left--
+		icon := moreDims.Size.X + gap
 		dims, call := measure(b.button(e, act))
+		if x > 0 && x+dims.Size.X+gap+left*icon+moreDims.Size.X > gtx.Constraints.Max.X {
+			dims, call = measure(b.icon(e, act))
+		}
 		if x > 0 && x+dims.Size.X+gap+moreDims.Size.X > gtx.Constraints.Max.X {
 			full, menu = true, append(menu, act)
 			continue
@@ -57,7 +75,7 @@ func (b *Bar) Layout(gtx layout.Context, e *env.Env, acts []env.Act) layout.Dime
 	if len(menu) == 0 {
 		return layout.Dimensions{Size: image.Pt(max(0, x-gap), moreDims.Size.Y)}
 	}
-	if clicked {
+	if b.pressed == e.Frame+1 {
 		e.Nav.OpenMenu(menu)
 	}
 	defer op.Offset(image.Pt(x, 0)).Push(gtx.Ops).Pop()
@@ -75,7 +93,7 @@ func (b *Bar) All(e *env.Env, acts []env.Act) []layout.Widget {
 	return widgets
 }
 
-func (b *Bar) button(e *env.Env, act env.Act) layout.Widget {
+func (b *Bar) of(act env.Act) *barButton {
 	if b.buttons == nil {
 		b.buttons = make(map[string]*barButton)
 	}
@@ -84,6 +102,31 @@ func (b *Bar) button(e *env.Env, act env.Act) layout.Widget {
 		plaque = new(barButton)
 		b.buttons[act.ID] = plaque
 	}
+	return plaque
+}
+
+// icon is act as a button without its words, which it says under the pointer.
+func (b *Bar) icon(e *env.Env, act env.Act) layout.Widget {
+	plaque, says := b.of(act), act.Label
+	if act.Off() {
+		says += ": " + act.Why
+	}
+	return func(gtx layout.Context) layout.Dimensions {
+		if plaque.small.Clicked(gtx) && !act.Off() {
+			act.Run()
+		}
+		plaque.small.Small, plaque.small.Kind, plaque.small.Icon, plaque.small.Description = true, kit.PlaqueTonal, act.Icon, act.Label
+		return plaque.tip.Layout(gtx, e.Th, says, func(gtx layout.Context) layout.Dimensions {
+			if act.Off() {
+				gtx = gtx.Disabled()
+			}
+			return plaque.small.Layout(gtx, e.Th)
+		})
+	}
+}
+
+func (b *Bar) button(e *env.Env, act env.Act) layout.Widget {
+	plaque := b.of(act)
 	return func(gtx layout.Context) layout.Dimensions {
 		if plaque.Clicked(gtx) && !act.Off() {
 			act.Run()

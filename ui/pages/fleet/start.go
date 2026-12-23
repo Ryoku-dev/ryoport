@@ -104,8 +104,10 @@ func (h *Home) layoutStart(gtx layout.Context, e *env.Env) layout.Dimensions {
 			})
 		}
 	}
-	if size.X >= gtx.Dp(startWide) && size.Y >= gtx.Dp(startHigh) {
+	if size.X >= gtx.Dp(startWide) && size.Y+e.Under >= gtx.Dp(startHigh) {
 		e.Sheet.Own = true
+		size.Y += e.Under
+		gtx.Constraints = layout.Exact(size)
 		head := gtx
 		top := h.layoutTop(head, e, 0).Size.Y
 		left := size.X * 61 / 100

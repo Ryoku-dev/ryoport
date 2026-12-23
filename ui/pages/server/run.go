@@ -2,6 +2,7 @@ package server
 
 import (
 	"image"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -80,6 +81,13 @@ func (r *Run) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	})
 }
 
+func (r *Run) chip(key string) *kit.Plaque {
+	if r.chips[key] == nil {
+		r.chips[key] = new(kit.Plaque)
+	}
+	return r.chips[key]
+}
+
 func targetWords(targets []string) string {
 	switch len(targets) {
 	case 0:
@@ -92,19 +100,61 @@ func targetWords(targets []string) string {
 	return "On " + strconv.Itoa(len(targets)) + " servers at once."
 }
 
+// Set is servers one goes to together.
+type Set struct {
+	Name    string
+	Aliases []string
+}
+
+// Sets are all servers and then the reader's own groups of them. One server
+// is no set.
+func Sets(s *store.Snapshot) []Set {
+	all := Set{Name: "All servers"}
+	groups := make(map[string][]string)
+	for _, r := range s.Resources {
+		if r.Kind != model.KindServer {
+			continue
+		}
+		all.Aliases = append(all.Aliases, r.ID.Key())
+		if r.Group != "" {
+			groups[r.Group] = append(groups[r.Group], r.ID.Key())
+		}
+	}
+	sets := []Set{all}
+	for _, name := range slices.Sorted(maps.Keys(groups)) {
+		sets = append(sets, Set{Name: name, Aliases: groups[name]})
+	}
+	return slices.DeleteFunc(sets, func(set Set) bool { return len(set.Aliases) < 2 })
+}
+
 func (r *Run) layoutForm(gtx layout.Context, e *env.Env, command string) layout.Dimensions {
 	th := e.Th
-	var chips []layout.Widget
+	var chips, sets []layout.Widget
+	for _, set := range Sets(e.Snap) {
+		chip := r.chip("set " + set.Name)
+		// pressed again, a set whose servers are all chosen lets them go
+		on := !slices.ContainsFunc(set.Aliases, func(alias string) bool { return !slices.Contains(r.targets, alias) })
+		if chip.Clicked(gtx) {
+			r.targets = slices.DeleteFunc(r.targets, func(alias string) bool { return slices.Contains(set.Aliases, alias) })
+			if !on {
+				r.targets = append(r.targets, set.Aliases...)
+			}
+			on = !on
+		}
+		sets = append(sets, func(gtx layout.Context) layout.Dimensions {
+			chip.Small, chip.Label, chip.Kind, chip.Icon = true, set.Name+" "+strconv.Itoa(len(set.Aliases)), kit.PlaqueQuiet, icons.Dns
+			if on {
+				chip.Kind, chip.Icon = kit.PlaqueOn, icons.Check
+			}
+			return chip.Layout(gtx, th)
+		})
+	}
 	for _, resource := range e.Snap.Resources {
 		if resource.Kind != model.KindServer {
 			continue
 		}
 		alias := resource.ID.Key()
-		chip := r.chips[alias]
-		if chip == nil {
-			chip = new(kit.Plaque)
-			r.chips[alias] = chip
-		}
+		chip := r.chip(alias)
 		at := slices.Index(r.targets, alias)
 		if chip.Clicked(gtx) {
 			if at >= 0 {
@@ -123,6 +173,7 @@ func (r *Run) layoutForm(gtx layout.Context, e *env.Env, command string) layout.
 		})
 	}
 	return common.Stack(gtx, th.Sp.S4,
+		func(gtx layout.Context) layout.Dimensions { return common.Acts(gtx, th.Sp.S2, sets...) },
 		func(gtx layout.Context) layout.Dimensions { return common.Acts(gtx, th.Sp.S2, chips...) },
 		func(gtx layout.Context) layout.Dimensions {
 			r.command.Mono, r.command.Label, r.command.Placeholder = true, "Command", "uptime"

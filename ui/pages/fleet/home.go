@@ -129,8 +129,10 @@ func (h *Home) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	d := deckOf(e)
 	e.Nav.Rows = d.order()
-	if size.X >= gtx.Dp(deckWide) && size.Y >= gtx.Dp(deckHigh) && len(d.machines) > 0 {
+	if size.X >= gtx.Dp(deckWide) && size.Y+e.Under >= gtx.Dp(deckHigh) && len(d.machines) > 0 {
 		e.Sheet.Own = true
+		size.Y += e.Under
+		gtx.Constraints = layout.Exact(size)
 		h.layoutDeck(gtx, e, d)
 		return layout.Dimensions{Size: size}
 	}

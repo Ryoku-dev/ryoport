@@ -47,11 +47,13 @@ type column struct {
 	width unit.Dp
 	rank  int
 	mono  bool
+	// share is a part of a whole, which has a small meter where there is room.
+	share bool
 	of    func(e *env.Env, r model.Resource) cell
 }
 
 var (
-	cpuColumn = column{title: "CPU", width: 92, rank: 0, of: func(e *env.Env, r model.Resource) cell {
+	cpuColumn = column{title: "CPU", width: 92, rank: 0, share: true, of: func(e *env.Env, r model.Resource) cell {
 		return latest(e, r, model.MetricCPU)
 	}}
 	uptimeColumn = column{title: "Up for", width: 84, rank: 5, of: func(e *env.Env, r model.Resource) cell {
@@ -63,14 +65,31 @@ var (
 	}}
 )
 
+// tight is the columns for a table of half a window: shares lose their meters,
+// so memory and disk can stand beside the processor.
+func tight(columns []column) []column {
+	for i, c := range columns {
+		if !c.share {
+			continue
+		}
+		columns[i].width = 68
+		columns[i].of = func(e *env.Env, r model.Resource) cell {
+			out := c.of(e, r)
+			out.meter = -1
+			return out
+		}
+	}
+	return columns
+}
+
 func columnsOf(page store.Page) []column {
 	switch page {
 	case store.PageServers:
 		return []column{
 			{title: "Address", width: 210, rank: 4, mono: true, of: func(e *env.Env, r model.Resource) cell { return words(r.Detail) }},
 			cpuColumn,
-			{title: "Memory", width: 92, rank: 1, of: func(e *env.Env, r model.Resource) cell { return latest(e, r, model.MetricMem) }},
-			{title: "Disk", width: 92, rank: 2, of: serverDisk},
+			{title: "Memory", width: 92, rank: 1, share: true, of: func(e *env.Env, r model.Resource) cell { return latest(e, r, model.MetricMem) }},
+			{title: "Disk", width: 92, rank: 2, share: true, of: serverDisk},
 			{title: "Load", width: 64, rank: 3, of: func(e *env.Env, r model.Resource) cell {
 				if p := probe(e, r); p != nil {
 					return figure(strconv.FormatFloat(p.Load1, 'f', 2, 64), p.Load1)

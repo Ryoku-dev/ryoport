@@ -80,7 +80,7 @@ func consumeDraftSubmit(gtx layout.Context, fields ...*kit.TextField) bool {
 			}
 		}
 	}
-	return submitted
+	return submitted || appkit.Saved(gtx)
 }
 
 func draftMark(e *env.Env, osSlug, fallbackName string, fallback *widget.Icon) layout.Widget {

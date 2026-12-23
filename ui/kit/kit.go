@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -72,7 +73,7 @@ func SelectionInks(th *theme.Theme) (ink, quiet color.NRGBA) {
 		ink = th.R.Paint(spec.Paint.RowOnInk)
 		return ink, ink
 	}
-	ink, quiet = th.R.OnContainer, th.R.Fg3
+	ink, quiet = th.R.OnContainer, th.R.Fg2
 	if ink.A == 0 {
 		ink = th.R.Fg
 	}
@@ -124,4 +125,18 @@ func ToneCard(gtx layout.Context, th *theme.Theme, cut unit.Dp, tone model.Tone,
 		lithic.ToneMark(gtx, th, image.Rectangle{Max: dims.Size}, Tone(tone))
 	}
 	return dims
+}
+
+// Saved reports Ctrl S, which sends a form from any of its fields.
+func Saved(gtx layout.Context) bool {
+	saved := false
+	for {
+		got, ok := gtx.Event(key.Filter{Name: "S", Required: key.ModShortcut})
+		if !ok {
+			return saved
+		}
+		if press, ok := got.(key.Event); ok && press.State == key.Press {
+			saved = true
+		}
+	}
 }

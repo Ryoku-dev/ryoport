@@ -2,6 +2,7 @@ package common
 
 import (
 	"image"
+	"strings"
 
 	"gioui.org/io/pointer"
 	"gioui.org/io/semantic"
@@ -12,6 +13,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 )
@@ -128,6 +130,14 @@ func (r *alertRow) layout(gtx layout.Context, e *env.Env, alert model.Alert) lay
 		tone, mark = model.ToneBad, icons.Error
 	}
 	narrow := gtx.Constraints.Max.X < gtx.Dp(460)
+	if !alert.Since.IsZero() {
+		if since := format.Ago(alert.Since, e.Now); alert.Body == "" {
+			alert.Body = since
+		} else {
+			// first, as the end is what a narrow row cuts
+			alert.Body = strings.ToUpper(since[:1]) + since[1:] + ". " + alert.Body
+		}
+	}
 	words := func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		title := func(gtx layout.Context) layout.Dimensions {

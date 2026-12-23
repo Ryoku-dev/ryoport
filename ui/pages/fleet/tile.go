@@ -4,6 +4,7 @@ import (
 	"image"
 	"slices"
 	"strconv"
+	"strings"
 
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
@@ -198,11 +199,16 @@ func (t *tile) layoutLoad(gtx layout.Context, e *env.Env, r model.Resource) layo
 						return kit.Label{Style: th.T.Body, Color: stateInk(e, problemTone(r), false, th.R.Fg2), MaxLines: 2}.Layout(gtx, th, tileLine(e, r))
 					}
 					value, _, _ := cpu.Last()
-					return kit.Text(th, th.T.Section, th.R.Fg, percent(t.load.To(gtx, th, value)))(gtx)
+					return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(6)}.Layout(gtx,
+						layout.Rigid(kit.Text(th, th.T.Section, th.R.Fg, percent(t.load.To(gtx, th, value)))),
+						layout.Flexed(1, kit.Text(th, th.T.Caption, th.R.Fg2, "processor")))
 				},
 				func(gtx layout.Context) layout.Dimensions {
-					if !answers || !problem {
+					if !answers {
 						return layout.Dimensions{}
+					}
+					if !problem {
+						return kit.Label{Style: th.T.Caption, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th, restWords(e, r, mem))
 					}
 					return kit.Label{Style: th.T.Caption, Color: th.R.Amber, MaxLines: 1}.Layout(gtx, th, problemWords(e, r))
 				},
@@ -233,6 +239,20 @@ func problemWords(e *env.Env, r model.Resource) string {
 	}
 	claim, _ := common.StateWords(e, r)
 	return claim
+}
+
+// restWords is what else of a server is taken.
+func restWords(e *env.Env, r model.Resource, mem *model.Series) string {
+	var parts []string
+	if mem != nil {
+		if share, _, ok := mem.Last(); ok {
+			parts = append(parts, percent(share)+" memory")
+		}
+	}
+	if disk := serverDisk(e, r); disk.known {
+		parts = append(parts, disk.text+" disk")
+	}
+	return strings.Join(parts, ", ")
 }
 
 func percent(share float64) string { return strconv.Itoa(int(share*100+.5)) + "%" }
@@ -280,7 +300,7 @@ func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, nam
 							return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)}
 						}
 						gtx.Constraints.Min.X = gtx.Constraints.Max.X
-						return kit.Label{Style: th.T.Caption, Color: quiet, MaxLines: 1}.Layout(gtx, th, r.Detail)
+						return kit.Label{Style: th.T.Caption, Color: quiet, MaxLines: 1}.Layout(gtx, th, shortImage(r.Detail))
 					}),
 					layout.Rigid(kit.Text(th, th.T.Caption, quiet, reading)),
 				)

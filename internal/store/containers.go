@@ -652,7 +652,7 @@ func containerAlerts(snap *Snapshot) []model.Alert {
 		}
 		alerts = append(alerts, model.Alert{
 			ID: "container-failed:" + name, Target: id,
-			Severity: model.SeverityBad, Title: name + " failed", Body: ContainerProof(entry),
+			Severity: model.SeverityBad, Title: name + " failed", Body: ContainerProof(entry), Since: entry.FinishedAt,
 		})
 	}
 	return alerts

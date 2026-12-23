@@ -1,6 +1,8 @@
 package acts
 
 import (
+	"slices"
+
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
@@ -32,6 +34,16 @@ func New(e *env.Env, page store.Page) []env.Act {
 			env.Act{ID: "server", Label: "Add a server over SSH", Icon: icons.Dns, Group: groupPower, Run: open(env.DraftServer)},
 			env.Act{ID: "console", Label: "Add a serial, Telnet, RDP or VNC console", Icon: icons.SettingsEthernet, Group: groupPower, Run: open(env.DraftConsole)},
 		)
+	}
+	// what the reader is among comes first
+	if e.Nav.Page == store.PageServers {
+		slices.SortStableFunc(out, func(a, b env.Act) int { return b.Group - a.Group })
+		for i, act := range out {
+			out[i].Group = groupPower
+			if act.Group == groupPower {
+				out[i].Group = groupUse
+			}
+		}
 	}
 	return out
 }

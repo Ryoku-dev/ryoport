@@ -73,17 +73,13 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return layout.Dimensions{Size: gtx.Constraints.Min}
 	}
 	v.show(string(id) + "@" + c.ID)
-	note := c.Error
-	if note == "" {
-		note = c.Image
-	}
 	header := common.HeaderContent{
 		Tone:    resource.State.Tone(),
 		Mark:    common.Mark(e, resource, 32, e.Th.R.Fg),
 		Name:    resource.Name,
 		Outline: -1,
 		Proof:   []common.Span{{Text: proofSentence(c, resource.State, e.Now)}},
-		Note:    note,
+		Note:    c.Error,
 	}
 	if tab := e.Nav.Tab(id.Kind()); (tab == "" || tab == tabOverview) && v.overview.stage.Fits(gtx) {
 		return v.staged(gtx, e, id, header, v.overview.scene(gtx, e, resource, c))

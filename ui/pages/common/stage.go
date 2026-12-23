@@ -49,12 +49,13 @@ type Scene struct {
 
 // Fits reports whether the page has the room for a stage.
 func (s *Stage) Fits(gtx layout.Context) bool {
-	return gtx.Constraints.Max.X >= gtx.Dp(stageWide) && gtx.Constraints.Max.Y >= gtx.Dp(stageHigh)
+	return gtx.Constraints.Max.X >= gtx.Dp(stageWide) && gtx.Constraints.Max.Y >= gtx.Dp(stageHigh-env.BarRoom)
 }
 
 // Layout lays scene out under header. A thing pressed on another page grows
 // out of where it was there.
 func (s *Stage) Layout(gtx layout.Context, e *env.Env, header layout.Widget, scene Scene) layout.Dimensions {
+	gtx.Constraints.Max.Y += e.Under
 	th, size, gap := e.Th, gtx.Constraints.Max, gtx.Dp(stageGap)
 	s.reveals.Begin(gtx, e.Frame)
 	if id := e.Nav.Selected; id != s.id {

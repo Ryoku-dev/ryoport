@@ -196,6 +196,15 @@ func Shade(gtx layout.Context, th *theme.Theme, bounds image.Rectangle, high int
 	paint.PaintOp{}.Add(gtx.Ops)
 }
 
+// Glow is light in ink from the foot of size, gone at half its height.
+func Glow(gtx layout.Context, ink color.NRGBA, size image.Point, strength float32) {
+	lit, clear := ink, ink
+	lit.A, clear.A = uint8(255*strength), 0
+	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+	paint.LinearGradientOp{Stop1: f32.Pt(0, float32(size.Y)), Color1: lit, Stop2: f32.Pt(0, float32(size.Y)/2), Color2: clear}.Add(gtx.Ops)
+	paint.PaintOp{}.Add(gtx.Ops)
+}
+
 // FillPart draws a part in the style's shape on fractions of its corner, for a
 // surface that turns from one part into another.
 func FillPart(gtx layout.Context, th *theme.Theme, bounds image.Rectangle, from, to, amount float32, ink color.NRGBA) {

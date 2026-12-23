@@ -318,17 +318,27 @@ func aboutFacts(server *store.Server) []kit.Fact {
 		address = server.User + "@" + address
 	}
 	add("Address", address, true)
+	if server.Reach != nil && server.Reach.Up && server.Reach.RTTMs >= 0 {
+		add("Answers in", format.Latency(server.Reach.RTTMs), false)
+	}
 	if p := server.Probe; p != nil && p.OK {
 		add("System", p.Distro, false)
 		add("Kernel", p.Kernel, true)
 		if p.Logins > 0 {
-			add("Signed in", strconv.Itoa(p.Logins), false)
+			add("Signed in", sessions(p.Logins), false)
 		}
 	}
 	add("Through", server.ProxyJump, true)
 	add("Group", server.Group, false)
 	add("Tags", strings.Join(server.Tags, ", "), false)
 	return facts
+}
+
+func sessions(n int) string {
+	if n == 1 {
+		return "1 session"
+	}
+	return strconv.Itoa(n) + " sessions"
 }
 
 func serviceStatusTone(status string) model.Tone {

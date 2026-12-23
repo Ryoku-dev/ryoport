@@ -300,7 +300,7 @@ func deriveAlerts(snap *Snapshot) []model.Alert {
 			}
 			alerts = append(alerts, model.Alert{ID: "server-auth:" + alias, Target: model.NewID(model.KindServer, alias), Severity: model.SeverityWarn, Title: alias + " needs a password", Body: "Save a password or deploy a key.", Fix: fix})
 		} else if title, body := serverTrouble(server); title != "" {
-			alerts = append(alerts, model.Alert{ID: "server:" + alias, Target: model.NewID(model.KindServer, alias), Severity: model.SeverityWarn, Title: alias + title, Body: body})
+			alerts = append(alerts, model.Alert{ID: "server:" + alias, Target: model.NewID(model.KindServer, alias), Severity: model.SeverityWarn, Title: alias + title, Body: body, Since: server.DownSince})
 		}
 	}
 	if snap.Host.Passthrough && snap.Loaded[SourcePassthrough] && !snap.GPU.Ready {

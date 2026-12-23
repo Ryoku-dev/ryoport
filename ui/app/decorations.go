@@ -29,7 +29,8 @@ func (d *decorations) Layout(gtx layout.Context, th *theme.Theme, mode gioapp.Wi
 	macro := op.Record(gtx.Ops)
 	controlsWidth := gtx.Dp(unit.Dp(108))
 	controlsHeight := gtx.Dp(unit.Dp(32))
-	at := image.Pt(gtx.Constraints.Max.X-controlsWidth-gtx.Dp(unit.Dp(6)), 0)
+	// in the middle of a page's first line, with its tools
+	at := image.Pt(gtx.Constraints.Max.X-controlsWidth-gtx.Dp(unit.Dp(6)), gtx.Dp(unit.Dp(6)))
 	layoutAt(gtx, at, image.Pt(controlsWidth, controlsHeight), func(gtx layout.Context) layout.Dimensions {
 		d.minimize.Small = true
 		d.maximize.Small = true
@@ -44,7 +45,7 @@ func (d *decorations) Layout(gtx layout.Context, th *theme.Theme, mode gioapp.Wi
 		}
 		dims := (layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(unit.Dp(4))}).Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				d.minimize.Kind, d.minimize.Icon, d.minimize.Description = kit.PlaqueQuiet, icons.Minimize, "Minimize"
+				d.minimize.Kind, d.minimize.Icon, d.minimize.Description = kit.PlaqueQuiet, icons.Remove, "Minimize"
 				return d.minimize.Layout(gtx, th)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {

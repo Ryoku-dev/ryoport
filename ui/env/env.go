@@ -367,6 +367,11 @@ type Env struct {
 	// Frame counts the window's frames, so a view can tell it was not drawn
 	// in the previous one and drop transient state such as open menus.
 	Frame uint64
+	// Under is how much of the page's foot is left to the bar. A page that
+	// lays its own plates takes it back, and says with Sheet.Column which of
+	// them stands over the bar.
+	Under int
+
 	Files Files
 	// Post runs f on the UI goroutine before the next frame and wakes the window.
 	Post func(f func())

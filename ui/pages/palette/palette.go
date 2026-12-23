@@ -19,6 +19,7 @@ import (
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/acts"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
+	"github.com/ryoku-dev/ryoport/ui/pages/server"
 )
 
 const resultHeight = 42
@@ -293,6 +294,13 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 		server := e.Snap.Servers[alias]
 		for _, app := range server.Host.Apps {
 			out = append(out, entry{key: "app:" + app.URL, label: "Open " + app.Name, detail: app.URL + ", on " + server.Alias, terms: "web page site browser " + server.Alias, icon: icons.OpenInNew, run: func() { e.Ops.OpenURL(app.URL) }})
+		}
+	}
+	if query != "" {
+		for _, set := range server.Sets(e.Snap) {
+			out = append(out, entry{key: "run:" + set.Name, label: "Run a command: " + set.Name, detail: strings.Join(set.Aliases, ", "), terms: "command execute group every " + set.Name, icon: icons.Terminal, run: func() {
+				e.Nav.Open(env.Draft{Kind: env.DraftRun, Targets: strings.Join(set.Aliases, " ")})
+			}})
 		}
 	}
 	for _, act := range acts.New(e, "") {

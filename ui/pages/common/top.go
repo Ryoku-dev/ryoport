@@ -16,6 +16,10 @@ const (
 	topNarrow = unit.Dp(560)
 	// riseMost is wider than any row of tabs, in pixels: it is measured first.
 	riseMost = 4096
+	// Tabs and searches start at one place on every page, or on the next step
+	// after it where the title is longer.
+	riseAt   = unit.Dp(400)
+	riseStep = unit.Dp(40)
 )
 
 // Top is a page's first line. The title and the tools stand on the window
@@ -60,6 +64,9 @@ func Top(gtx layout.Context, e *env.Env, title, rise, tools layout.Widget) layou
 	set, setCall := measure(tools, room*6/10)
 	name, nameCall := measure(title, room-set.X-4*pad)
 	left := name.X + 2*pad
+	if step := gtx.Dp(riseStep); rise != nil && width >= gtx.Dp(1000) {
+		left = max(gtx.Dp(riseAt), (left+step-1)/step*step)
+	}
 	between := func() (right, free int) {
 		right = set.X + e.Controls
 		if set.X > 0 {

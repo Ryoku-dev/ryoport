@@ -87,6 +87,9 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	if tab, changed := v.pane.Tab(gtx); changed && tab >= 0 && tab < len(serverTabs) {
 		e.Nav.SetTab(model.KindServer, serverTabs[tab])
+		if tab == 2 {
+			v.tunnels.port.Focus(gtx)
+		}
 	}
 	return dims
 }
@@ -138,9 +141,6 @@ func proofSentence(server *store.Server, peers map[string]*store.Server, state m
 			line += " for " + format.Duration(time.Duration(server.Probe.UptimeS)*time.Second)
 		}
 		parts = append(parts, line+".")
-		if server.Reach.RTTMs >= 0 {
-			parts = append(parts, "Answers in "+format.Latency(server.Reach.RTTMs)+".")
-		}
 	} else {
 		line := "No answer"
 		if !server.DownSince.IsZero() {
@@ -155,17 +155,7 @@ func proofSentence(server *store.Server, peers map[string]*store.Server, state m
 		}
 		parts = append(parts, fmt.Sprintf("%d failed %s.", server.Probe.FailedUnits, unit))
 	}
-	distro := ""
-	if server.Probe != nil {
-		distro = strings.TrimSpace(server.Probe.Distro)
-	}
-	peer := sameHostPeer(server, peers)
-	switch {
-	case distro != "" && peer != "":
-		parts = append(parts, distro+" on the same box as "+peer+".")
-	case distro != "":
-		parts = append(parts, distro+".")
-	case peer != "":
+	if peer := sameHostPeer(server, peers); peer != "" {
 		parts = append(parts, "On the same box as "+peer+".")
 	}
 	return []common.Span{{Text: strings.Join(parts, " ")}}

@@ -1,6 +1,7 @@
 package container
 
 import (
+	"image"
 	"slices"
 	"strconv"
 	"time"
@@ -50,7 +51,7 @@ const lastLines = 5
 
 // lastWords is the end of a container's log and what to call it: its errors
 // where it is in trouble, or else the last it said.
-func (o *overviewTab) lastWords(e *env.Env, r model.Resource, c *store.Container) (string, []docker.LogLine) {
+func (o *overviewTab) lastWords(e *env.Env, r model.Resource, c *store.Container, most int) (string, []docker.LogLine) {
 	if o.read != r.ID || c.State == "running" && e.Now.Sub(o.readAt) > 5*time.Second {
 		o.read, o.readAt = r.ID, e.Now
 		e.Ops.RefreshContainerLogs(r.ID.Key(), logTail)
@@ -67,7 +68,7 @@ func (o *overviewTab) lastWords(e *env.Env, r model.Resource, c *store.Container
 			title, lines = "Its last errors", wrong
 		}
 	}
-	return title, lines[max(0, len(lines)-lastLines):]
+	return title, lines[max(0, len(lines)-most):]
 }
 
 func (o *overviewTab) wholeLog(e *env.Env) layout.Widget {
@@ -101,7 +102,7 @@ func (o *overviewTab) layoutWords(e *env.Env, r model.Resource, c *store.Contain
 	if !fleet.IsProblem(r) {
 		return nil
 	}
-	title, lines := o.lastWords(e, r, c)
+	title, lines := o.lastWords(e, r, c, lastLines)
 	if len(lines) == 0 {
 		return nil
 	}
@@ -125,7 +126,13 @@ func (o *overviewTab) scene(gtx layout.Context, e *env.Env, r model.Resource, c 
 		Hero: func(gtx layout.Context) layout.Dimensions { return o.layoutLand(gtx, e, r, c) },
 		Side: []layout.Widget{func(gtx layout.Context) layout.Dimensions { return o.layoutFacts(gtx, e, r, c) }},
 	}
-	if title, lines := o.lastWords(e, r, c); len(lines) > 0 {
+	title, lines := o.lastWords(e, r, c, lastLines)
+	if len(lines) > 0 && c.State != "running" {
+		// nothing to measure, so why it ended has all the room
+		scene.Hero = func(gtx layout.Context) layout.Dimensions { return o.layoutEnd(gtx, e, r, c) }
+		return scene
+	}
+	if len(lines) > 0 {
 		scene.Foot = func(gtx layout.Context) layout.Dimensions {
 			return layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min.Y = 0
@@ -137,6 +144,45 @@ func (o *overviewTab) scene(gtx layout.Context, e *env.Env, r model.Resource, c 
 		}
 	}
 	return scene
+}
+
+// layoutEnd is how a container ended: that in large words over its mark, and
+// at the foot the end of its log, with as many lines as there is room for.
+func (o *overviewTab) layoutEnd(gtx layout.Context, e *env.Env, r model.Resource, c *store.Container) layout.Dimensions {
+	th, size := e.Th, gtx.Constraints.Max
+	pad, line := gtx.Dp(th.Sp.S5), gtx.Sp(th.T.MonoSm.Line)+gtx.Dp(th.Sp.S1)
+	if fleet.IsProblem(r) {
+		appkit.Glow(gtx, th.R.Stone(palette.Failed), size, .1)
+	}
+	common.Backdrop(gtx, e, r, 0)
+	claim, proof := common.StateWords(e, r)
+	if proof != "" {
+		claim += ", " + proof
+	}
+	gtx.Constraints = layout.Constraints{Max: image.Pt(size.X-2*pad, size.Y)}
+	record := op.Record(gtx.Ops)
+	words := kit.Label{Style: th.T.Name, Color: th.R.Fg, MaxLines: 2}.Layout(gtx, th, claim).Size.Y
+	put := func(y int, call op.CallOp) {
+		defer op.Offset(image.Pt(pad, y)).Push(gtx.Ops).Pop()
+		call.Add(gtx.Ops)
+	}
+	put(pad, record.Stop())
+	most := max(lastLines, (size.Y-words-4*pad-gtx.Dp(56))/max(1, line))
+	lines := c.Logs[max(0, len(c.Logs)-most):]
+	record = op.Record(gtx.Ops)
+	inside := op.Record(gtx.Ops)
+	gtx.Constraints.Min.X = gtx.Constraints.Max.X
+	high := layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return common.Stack(gtx, th.Sp.S1, append([]layout.Widget{func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, kit.Text(th, th.T.Title, th.R.Fg, "The last it said")), layout.Rigid(o.wholeLog(e)))
+		}}, logRows(e, lines, 1)...)...)
+	}).Size.Y
+	log := inside.Stop()
+	appkit.Well(gtx, th, image.Rect(0, 0, size.X-2*pad, high))
+	log.Add(gtx.Ops)
+	put(size.Y-pad-high, record.Stop())
+	return layout.Dimensions{Size: size}
 }
 
 func (o *overviewTab) layoutLand(gtx layout.Context, e *env.Env, r model.Resource, c *store.Container) layout.Dimensions {
