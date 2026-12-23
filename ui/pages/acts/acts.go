@@ -90,6 +90,16 @@ func Key(e *env.Env, key string, targets []model.ID) bool {
 	return false
 }
 
+// Run runs one act of a resource the way its key does.
+func Run(e *env.Env, id model.ID, name string) {
+	for _, act := range For(e, id) {
+		if act.ID == name {
+			ask(e, act)
+			return
+		}
+	}
+}
+
 func ask(e *env.Env, act env.Act) {
 	switch {
 	case act.Off():
@@ -250,7 +260,7 @@ func machine(e *env.Env, r model.Resource) []env.Act {
 		add(env.Act{ID: "open", Label: "Open", Icon: icons.DesktopWindows, Key: "O", Place: env.AsMain, Group: groupUse, Run: func() { e.Ops.Primary(r.ID) }})
 		add(env.Act{ID: "terminal", Label: "Terminal", Icon: icons.Terminal, Key: "T", Place: env.AsButton, Group: groupUse, Why: needs(m != nil && m.SSHReady, "SSH isn't answering in it yet"), Run: func() { e.Ops.OpenSSH(name) }})
 		if m != nil && m.SSHReady && m.SSH != "" {
-			command := sshCommand(m)
+			command := SSHCommand(m)
 			add(env.Act{ID: "copy-ssh", Label: "Copy the SSH command", Icon: icons.ContentCopy, Group: groupUse, Run: func() { e.Nav.Copy(command, command) }})
 		}
 		add(env.Act{ID: "restart", Label: "Restart", Icon: icons.RestartAlt, Key: "R", Place: env.AsButton, Group: groupPower, Ask: "Restart " + name + "?", Run: func() { e.Ops.Restart(name) }})
@@ -352,7 +362,8 @@ func deleteWords(m *store.Machine) string {
 	return body + " are deleted with it. It cannot be brought back."
 }
 
-func sshCommand(m *store.Machine) string {
+// SSHCommand logs in to a running machine from a terminal of one's own.
+func SSHCommand(m *store.Machine) string {
 	command := "ssh -p " + m.SSH + " "
 	if m.SSHUser != "" {
 		command += m.SSHUser + "@"

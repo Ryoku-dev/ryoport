@@ -10,6 +10,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 type authView struct {
@@ -38,7 +39,7 @@ func (a *authView) Layout(gtx layout.Context, e *env.Env, server *store.Server) 
 		host = server.Alias
 	}
 	label := "Password for " + user + "@" + host
-	if a.signIn.Clicked(gtx) {
+	if entered := consumeDraftSubmit(gtx, &a.password); a.signIn.Clicked(gtx) || entered {
 		password := a.password.Text()
 		if strings.TrimSpace(password) != "" {
 			e.Ops.SetPassword(server.Alias, password)
@@ -49,7 +50,13 @@ func (a *authView) Layout(gtx layout.Context, e *env.Env, server *store.Server) 
 	if a.useKey.Clicked(gtx) {
 		e.Nav.SetTab(model.KindServer, "Access")
 	}
-	return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
+	return common.OnCard(e.Th, func(gtx layout.Context) layout.Dimensions {
+		return a.layoutForm(gtx, e, label)
+	})(gtx)
+}
+
+func (a *authView) layoutForm(gtx layout.Context, e *env.Env, label string) layout.Dimensions {
+	return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return cappedField(gtx, func(gtx layout.Context) layout.Dimensions {
 				a.password.Secret = true

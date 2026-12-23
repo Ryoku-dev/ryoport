@@ -117,6 +117,7 @@ var stylePages = []struct {
 		w.shell.nav.Select("machine:ubuntu-24.04")
 		w.shell.nav.SetTab(model.KindMachine, "Snapshots")
 	}},
+	{"machine-stopped", func(w *testWindow) { w.shell.nav.Select("machine:windows-11") }},
 	{"machine-creating", func(w *testWindow) { w.shell.nav.Select("machine:fedora-43") }},
 	{"passthrough", func(w *testWindow) { w.shell.nav.Select("passthrough:gaming") }},
 	{"servers", func(w *testWindow) { w.shell.nav.Go(store.PageServers) }},
@@ -134,6 +135,11 @@ var stylePages = []struct {
 		w.shell.nav.SetTab(model.KindServer, "Tunnels")
 	}},
 	{"server-password", func(w *testWindow) { w.shell.nav.Select("server:borealis") }},
+	{"server-units", func(w *testWindow) { w.shell.nav.Select("server:cirrus") }},
+	{"server-silent", func(w *testWindow) { w.shell.nav.Select("server:dune") }},
+	{"server-run", func(w *testWindow) {
+		w.shell.nav.Open(env.Draft{Kind: env.DraftRun, Targets: "atlas\ncirrus\ndune"})
+	}},
 	{"console", func(w *testWindow) { w.shell.nav.Select("console:router") }},
 	{"containers", func(w *testWindow) { w.shell.nav.Go(store.PageContainers) }},
 	{"container", func(w *testWindow) { w.shell.nav.Select("container:shop-web-1") }},
@@ -277,8 +283,8 @@ func styleSnapshot() *store.Snapshot {
 		Machines: map[string]*store.Machine{
 			"ubuntu-24.04": {
 				Detail: vm.Detail{
-					Machine:  vm.Machine{Name: "ubuntu-24.04", Guest: "linux", OS: "ubuntu", Display: "spice", Cores: "4", RAM: "8G", Disk: "64G", DiskUsed: 18 << 30, Running: true, Installed: true, SSH: "22220", Spice: "5930", TPM: true, SecureBoot: true, UEFI: true},
-					SSHReady: true, SSHUser: "sam", Snapshots: []vm.Snapshot{{Name: "clean-install", Date: "2026-11-02 10:20:00"}, {Name: "before-upgrade", Date: "2026-12-01 18:05:00"}},
+					Machine:  vm.Machine{Name: "ubuntu-24.04", Guest: "linux", OS: "ubuntu", Display: "spice", Cores: "4", RAM: "8G", Disk: "64G", DiskUsed: 18 << 30, Running: true, Installed: true, SSH: "22220", Spice: "5930", TPM: true, SecureBoot: true, UEFI: true, RestartToApply: true},
+					SSHReady: true, SSHUser: "sam", Snapshots: []vm.Snapshot{{Name: "before-upgrade", Date: ago(30 * time.Hour).Format(time.RFC3339)}, {Name: "clean-install", Date: ago(900 * time.Hour).Format(time.RFC3339)}},
 					Conf: "/home/sam/VMs/ubuntu-24.04.conf", Dir: "/home/sam/VMs/ubuntu-24.04",
 				},
 				Stats:    &qmp.Stats{Running: true, Status: "running", BalloonMB: ptr(6144), VCPUs: ptr(4), HostCPUPct: ptr(37.), HostRSSMB: ptr(5200), Pinned: ptr(true), UptimeS: ptr(int64(11520)), GuestIP: "10.0.2.15"},
@@ -303,9 +309,10 @@ func styleSnapshot() *store.Snapshot {
 				Tunnels: []remote.Tunnel{{ID: "t1", Alias: "atlas", Kind: "local", Spec: "8443:localhost:443", Opened: ago(time.Hour).Unix()}},
 			},
 			"borealis": {Host: remote.Host{Alias: "borealis", HostName: "192.0.2.20", User: "root", Port: 22}, Reach: &remote.Reach{Up: true, RTTMs: 68}, Probe: &remote.Probe{Alias: "borealis", NeedAuth: true}},
-			"cirrus":   {Host: remote.Host{Alias: "cirrus", HostName: "198.51.100.7", User: "deploy", Port: 2222}, Reach: &remote.Reach{Up: true, SSHUp: true, RTTMs: 23}, Probe: &remote.Probe{Alias: "cirrus", OK: true, Distro: "Ubuntu 24.04", FailedUnits: 1}},
-			"dune":     {Host: remote.Host{Alias: "dune", HostName: "203.0.113.9", User: "sam", Port: 22}},
+			"cirrus":   {Host: remote.Host{Alias: "cirrus", HostName: "198.51.100.7", User: "deploy", Port: 2222}, Reach: &remote.Reach{Up: true, SSHUp: true, RTTMs: 23}, Probe: &remote.Probe{Alias: "cirrus", OK: true, Distro: "Ubuntu 24.04", FailedUnits: 2, FailedNames: []string{"certbot.service", "backup@home.service"}, UptimeS: 90000, CPUPercent: 4, CPUs: 2, MemTotalKb: 4 << 20, MemAvailKb: 1 << 20, DiskTotalKb: 80 << 20, DiskUsedKb: 74 << 20, DiskPct: 93}},
+			"dune":     {Host: remote.Host{Alias: "dune", HostName: "203.0.113.9", User: "sam", Port: 22}, Reach: &remote.Reach{Alias: "dune", Error: "Connection refused: SSH is not running there, or a firewall turns it away."}, DownSince: ago(20 * time.Minute)},
 		},
+		Runs:     []store.Run{{ID: 3, Command: "uptime", Started: ago(time.Minute), Results: []store.RunResult{{Alias: "atlas", Done: true, Output: " 12:00:01 up 30 days,  2 users,  load average: 0.42, 0.50, 0.38\n"}, {Alias: "cirrus", Done: true, Exit: 127, Output: "sh: uptime: not found\n"}, {Alias: "dune"}}}},
 		Consoles: map[string]*store.Console{"router": {Profile: console.Profile{ID: "router", Kind: "serial", Name: "Rack router", Device: "/dev/ttyUSB0", Baud: 115200}, Reach: &console.Reach{ID: "router", Kind: "serial", Up: true}}},
 		Containers: map[string]*store.Container{
 			"shop-web-1": {

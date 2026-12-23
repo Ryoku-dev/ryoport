@@ -27,7 +27,7 @@ func (m *Manager) Snapshots(ctx context.Context, name string) ([]Snapshot, error
 	if !pathExists(disk) {
 		return []Snapshot{}, nil
 	}
-	output, err := exec.CommandContext(ctx, "qemu-img", "info", "--output=json", disk).Output()
+	output, err := exec.CommandContext(ctx, "qemu-img", "info", "-U", "--output=json", disk).Output()
 	if err != nil {
 		return []Snapshot{}, nil
 	}

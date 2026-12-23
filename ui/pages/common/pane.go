@@ -21,7 +21,7 @@ func (p *Pane) Layout(gtx layout.Context, e *env.Env, header layout.Widget, tabs
 	}
 	if len(tabs) > 0 {
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: th.Sp.S2, Right: th.Sp.S5, Left: th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Right: th.Sp.S4, Left: th.Sp.S4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
 				p.Tabs.Labels, p.Tabs.Selected = tabs, selected
 				return p.Tabs.Layout(gtx, th)
@@ -34,7 +34,7 @@ func (p *Pane) Layout(gtx layout.Context, e *env.Env, header layout.Widget, tabs
 		}
 		p.List.ScrollPages(gtx, e.Nav.TakeScroll())
 		return p.List.Layout(gtx, th, 1, func(gtx layout.Context, _ int) layout.Dimensions {
-			return layout.Inset{Top: th.Sp.S4, Right: th.Sp.S5, Bottom: th.Sp.S4, Left: th.Sp.S5}.Layout(gtx, body)
+			return layout.UniformInset(th.Sp.S4).Layout(gtx, body)
 		})
 	}))
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)

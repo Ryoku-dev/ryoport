@@ -2,159 +2,308 @@ package server
 
 import (
 	"math"
-	"sort"
+	"slices"
+	"strconv"
 	"strings"
-
-	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 
 	"gioui.org/layout"
 	"gioui.org/unit"
+
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/remote"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
+	"github.com/ryoku-dev/ryoport/ui/icons"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
-type overviewTab struct{ services common.Group }
-
-func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, id model.ID, server *store.Server) layout.Dimensions {
-	if server.Probe == nil {
-		return kit.Skeleton{Active: true, Rows: 5}.Layout(gtx, e.Th)
-	}
-	if server.Probe.NeedAuth {
-		return o.layoutKnown(gtx, e, server)
-	}
-	probe := server.Probe
-	measures := func(gtx layout.Context) layout.Dimensions { return o.layoutMeasures(gtx, e, id, probe) }
-	services := func(gtx layout.Context) layout.Dimensions { return o.layoutServices(gtx, e, id, probe) }
-	gap := gtx.Dp(e.Th.Sp.S5)
-	if gtx.Constraints.Max.X < 2*gtx.Dp(unit.Dp(280))+gap {
-		return layout.Flex{Axis: layout.Vertical, Gap: gap}.Layout(gtx, layout.Rigid(measures), layout.Rigid(services))
-	}
-	return layout.Flex{Gap: gap}.Layout(gtx, layout.Flexed(1, measures), layout.Flexed(1, services))
+type overviewTab struct {
+	units           map[string]*unitButtons
+	failed, watched common.Group
+	retry, edit     kit.Plaque
+	watch           kit.Plaque
 }
 
-func (o *overviewTab) layoutKnown(gtx layout.Context, e *env.Env, server *store.Server) layout.Dimensions {
-	lastReachable := "Not yet"
-	if server.Reach != nil && server.Reach.Up {
-		lastReachable = "Just now"
+type unitButtons struct{ log, restart kit.Plaque }
+
+func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, server *store.Server) layout.Dimensions {
+	th, probe := e.Th, server.Probe
+	recent := recentEvents(e, r.ID)
+	about := common.Section(th, "About", common.Facts(th, aboutFacts(server)))
+	silent := server.Reach != nil && !server.Reach.Up
+	if silent || probe == nil && server.Reach == nil || probe != nil && !probe.OK {
+		what := func(gtx layout.Context) layout.Dimensions { return o.layoutSilent(gtx, e, r, server) }
+		if probe != nil && probe.NeedAuth && !silent {
+			what = func(gtx layout.Context) layout.Dimensions {
+				return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, "Its load, services and failed units show here once Ryoport can sign in.")
+			}
+		}
+		return common.Columns(gtx, th, unit.Dp(300),
+			func(gtx layout.Context) layout.Dimensions { return common.Stack(gtx, th.Sp.S5, what, recent) },
+			about,
+		)
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(common.SectionTitle(e.Th, "What Ryoport knows", nil)),
-		layout.Rigid(common.Facts(e.Th, []kit.Fact{
-			{Label: "Address", Value: server.HostName, Mono: true},
-			{Label: "Port", Value: formatInt(server.Port), Mono: true},
-			{Label: "User", Value: server.User},
-			{Label: "Authentication", Value: "Password"},
-			{Label: "Last reachable", Value: lastReachable},
-		})),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: e.Th.Sp.S3}.Layout(gtx,
-				common.Quiet(e.Th, e.Th.T.Caption, "Nothing else is probed until Ryoport can sign in."))
-		}),
+	if probe == nil {
+		return kit.Skeleton{Active: true, Rows: 5}.Layout(gtx, th)
+	}
+	return common.Columns(gtx, th, unit.Dp(300),
+		func(gtx layout.Context) layout.Dimensions {
+			return common.Stack(gtx, th.Sp.S4, func(gtx layout.Context) layout.Dimensions { return o.layoutLoad(gtx, e, r.ID, probe) }, busiest(e, probe))
+		},
+		func(gtx layout.Context) layout.Dimensions {
+			return common.Stack(gtx, th.Sp.S5, o.failedUnits(gtx, e, server), o.services(gtx, e, server), about, recent)
+		},
 	)
 }
 
-func (o *overviewTab) layoutMeasures(gtx layout.Context, e *env.Env, id model.ID, probe *remote.Probe) layout.Dimensions {
+// layoutSilent says why nothing is known, with the two things to try.
+func (o *overviewTab) layoutSilent(gtx layout.Context, e *env.Env, r model.Resource, server *store.Server) layout.Dimensions {
+	th := e.Th
+	if o.retry.Clicked(gtx) {
+		e.Ops.Refresh()
+	}
+	if o.edit.Clicked(gtx) {
+		e.Nav.Open(env.Draft{Kind: env.DraftServer, Target: r.ID})
+	}
+	title, why := "Looking for it", "Ryoport is asking "+server.HostName+" for the first time."
+	switch {
+	case server.Reach != nil && !server.Reach.Up:
+		title, why = "It does not answer", server.Reach.Error
+		if why == "" {
+			why = "Nothing answers at " + server.HostName + ", port " + strconv.Itoa(server.Port) + "."
+		}
+	case server.Probe != nil && server.Probe.Error != "":
+		title, why = "It answers, but signing in failed", server.Probe.Error
+	}
+	return common.OnCard(th, func(gtx layout.Context) layout.Dimensions {
+		return common.Stack(gtx, th.Sp.S3,
+			kit.Text(th, th.T.Title, th.R.Fg, title),
+			func(gtx layout.Context) layout.Dimensions {
+				return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, why)
+			},
+			func(gtx layout.Context) layout.Dimensions {
+				o.retry.Small, o.retry.Kind, o.retry.Icon, o.retry.Label = true, kit.PlaqueTonal, icons.Refresh, "Try again"
+				o.edit.Small, o.edit.Kind, o.edit.Icon, o.edit.Label = true, kit.PlaqueTonal, icons.Edit, "Edit how it is reached"
+				return common.Acts(gtx, th.Sp.S2,
+					func(gtx layout.Context) layout.Dimensions { return o.retry.Layout(gtx, th) },
+					func(gtx layout.Context) layout.Dimensions { return o.edit.Layout(gtx, th) },
+				)
+			},
+		)
+	})(gtx)
+}
+
+func (o *overviewTab) layoutLoad(gtx layout.Context, e *env.Env, id model.ID, probe *remote.Probe) layout.Dimensions {
+	th := e.Th
 	var values []float64
 	if series := e.Snap.Series(id, model.MetricCPU); series != nil {
 		values = series.Values()
 	}
-	current := probe.CPUPercent / 100
+	cpu := probe.CPUPercent / 100
 	if len(values) > 0 {
-		current = values[len(values)-1]
+		cpu = values[len(values)-1]
 	}
-	memory := float64(0)
-	if probe.MemTotalKb > 0 {
-		memory = float64(probe.MemTotalKb-probe.MemAvailKb) / float64(probe.MemTotalKb)
+	share := func(used, total int64) float64 {
+		if total <= 0 {
+			return 0
+		}
+		return float64(used) / float64(total)
 	}
-	disk := float64(probe.DiskPct) / 100
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(common.Figure(e.Th, "Load over the last 10 minutes",
-			kit.Text(e.Th, e.Th.T.Mono, e.Th.R.Fg, percentValue(current)), func(gtx layout.Context) layout.Dimensions {
-				return kit.EngravedChart{Values: values, Min: math.NaN(), Max: math.NaN(), Height: unit.Dp(184), Ticks: []string{"10 min", "5 min", "now"}}.Layout(gtx, e.Th)
-			})),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: e.Th.Sp.S4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return metricBlade(gtx, e, "Memory",
-					format.Bytes((probe.MemTotalKb-probe.MemAvailKb)*1024)+" of "+format.Bytes(probe.MemTotalKb*1024),
-					memory)
-			})
+	of := func(used, total int64) string { return format.Bytes(used*1024) + " of " + format.Bytes(total*1024) }
+	used := probe.MemTotalKb - probe.MemAvailKb
+	load := []string{number(probe.Load1), number(probe.Load5), number(probe.Load15)}
+	average := strings.Join(load, "  ")
+	if probe.CPUs > 0 {
+		average += "  on " + strconv.Itoa(probe.CPUs) + " cores"
+	}
+	return common.Stack(gtx, th.Sp.S4,
+		common.Figure(th, "Processor", kit.Text(th, th.T.Mono, th.R.Fg, format.Percent(cpu)), func(gtx layout.Context) layout.Dimensions {
+			return kit.EngravedChart{Values: values, Min: 0, Max: math.NaN(), Height: unit.Dp(138), Ticks: []string{"10 min ago", "5 min", "now"}, Empty: "Measuring"}.Layout(gtx, th)
 		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return metricBlade(gtx, e, "Disk",
-					format.Bytes(probe.DiskUsedKb*1024)+" of "+format.Bytes(probe.DiskTotalKb*1024),
-					disk)
-			})
+		common.OnCard(th, func(gtx layout.Context) layout.Dimensions {
+			return common.Stack(gtx, th.Sp.S4,
+				common.Meter(th, "Memory", of(used, probe.MemTotalKb), share(used, probe.MemTotalKb)),
+				common.Meter(th, "Disk", of(probe.DiskUsedKb, probe.DiskTotalKb), float64(probe.DiskPct)/100),
+				common.Meter(th, "Load in 1, 5 and 15 min", average, -1),
+			)
 		}),
 	)
 }
 
-func (o *overviewTab) layoutServices(gtx layout.Context, e *env.Env, id model.ID, probe *remote.Probe) layout.Dimensions {
+func number(v float64) string { return strconv.FormatFloat(v, 'f', 2, 64) }
+
+func busiest(e *env.Env, probe *remote.Probe) layout.Widget {
+	if len(probe.TopProcs) == 0 {
+		return nil
+	}
+	facts := make([]kit.Fact, 0, len(probe.TopProcs))
+	for _, line := range probe.TopProcs {
+		name, share := line, ""
+		if i := strings.LastIndexByte(line, ' '); i > 0 {
+			name, share = line[:i], line[i+1:]
+		}
+		facts = append(facts, kit.Fact{Label: name, Value: share, Mono: true})
+	}
+	return common.Section(e.Th, "Busiest", common.Facts(e.Th, facts))
+}
+
+// failedUnits names what has failed on the server and has the two things one
+// does about it.
+func (o *overviewTab) failedUnits(gtx layout.Context, e *env.Env, server *store.Server) layout.Widget {
+	probe := server.Probe
+	if probe.FailedUnits == 0 {
+		return nil
+	}
+	rows := make([]common.Row, 0, len(probe.FailedNames)+1)
+	for _, name := range probe.FailedNames {
+		rows = append(rows, common.Row{Title: name, Detail: "Failed", Control: o.unitControl(gtx, e, server, name), Wide: true})
+	}
+	if more := probe.FailedUnits - len(probe.FailedNames); more > 0 {
+		title := strconv.Itoa(more) + " more failed"
+		if len(probe.FailedNames) == 0 {
+			title = strconv.Itoa(more) + " failed"
+		}
+		rows = append(rows, common.Row{Title: title, Detail: "See them with systemctl --failed"})
+	}
+	return common.Section(e.Th, "Failed units", func(gtx layout.Context) layout.Dimensions { return o.failed.Layout(gtx, e.Th, rows...) })
+}
+
+func (o *overviewTab) services(gtx layout.Context, e *env.Env, server *store.Server) layout.Widget {
+	th, probe := e.Th, server.Probe
 	names := make([]string, 0, len(probe.Services))
 	for name := range probe.Services {
 		names = append(names, name)
 	}
-	sort.Strings(names)
-
-	children := make([]layout.FlexChild, 0, 4)
-	children = append(children, layout.Rigid(common.SectionTitle(e.Th, "Services", nil)))
-	if len(names) == 0 {
-		children = append(children, layout.Rigid(common.Quiet(e.Th, e.Th.T.Body, "No watched services.")))
+	if o.watch.Clicked(gtx) {
+		e.Nav.AskText(env.Prompt{
+			Title: "Watch a service on " + server.Alias, Body: "Ryoport shows its state here, and says so when it fails.", Label: "Service", Placeholder: "nginx", Action: "Watch",
+			Check: func(name string) string {
+				if name = strings.TrimSpace(name); name == "" || strings.ContainsAny(name, " \t'\"/;|&$") {
+					return "Use the name systemctl knows it by, such as nginx."
+				}
+				return ""
+			},
+			Run: func(name string) {
+				input := inputOf(server)
+				if name = strings.TrimSpace(name); !slices.Contains(input.Watch, name) {
+					input.Watch = append(input.Watch, name)
+					e.Ops.SaveServer(input, server.Alias)
+				}
+			},
+		})
 	}
-	rows := make([]common.Row, 0, len(names)+1)
-	for _, name := range names {
+	add := func(gtx layout.Context) layout.Dimensions {
+		o.watch.Small, o.watch.Kind, o.watch.Icon, o.watch.Label = true, kit.PlaqueQuiet, icons.Add, "Watch one"
+		return o.watch.Layout(gtx, th)
+	}
+	slices.Sort(names)
+	rows := make([]common.Row, len(names))
+	for i, name := range names {
 		status := probe.Services[name]
-		rows = append(rows, serviceRow(e, name, status, serviceStatusTone(status), 0))
-	}
-	if probe.FailedUnits > 0 {
-		label := " failed unit"
-		if probe.FailedUnits != 1 {
-			label = " failed units"
-		}
-		rows = append(rows, serviceRow(e, "System", formatInt(probe.FailedUnits)+label, model.ToneBad, e.Th.Sp.S3))
-	}
-	children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return o.services.Layout(gtx, e.Th, rows...) }))
-
-	lines := eventLines(e.Snap.Events, id)
-	history := common.TimeLines(e, lines)
-	if len(lines) == 0 {
-		history = common.Quiet(e.Th, e.Th.T.Caption, "Nothing changed since you last looked.")
-	}
-	children = append(children,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: e.Th.Sp.S5}.Layout(gtx, common.SectionTitle(e.Th, "Since you last looked", nil))
-		}),
-		layout.Rigid(history),
-	)
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
-}
-
-func metricBlade(gtx layout.Context, e *env.Env, label, value string, frac float64) layout.Dimensions {
-	return common.OnCard(e.Th, func(gtx layout.Context) layout.Dimensions { return meter(gtx, e, label, value, frac) })(gtx)
-}
-
-func meter(gtx layout.Context, e *env.Env, label, value string, frac float64) layout.Dimensions {
-	return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Horizontal, Spacing: layout.SpaceBetween}.Layout(gtx,
-				layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, label)),
-				layout.Rigid(kit.Text(e.Th, e.Th.T.Mono, e.Th.R.Fg, value)),
+		control := o.unitControl(gtx, e, server, name)
+		rows[i] = common.Row{Title: name, Wide: true, Control: func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
+				layout.Rigid(kit.Claim(th, appkit.Tone(serviceStatusTone(status)), displayWord(status))),
+				layout.Rigid(control),
 			)
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return kit.BladeMeter{Fraction: frac, Ink: e.Th.R.Fg2}.Layout(gtx, e.Th)
-		}),
-	)
+		}}
+	}
+	list := common.OnCard(th, common.Quiet(th, th.T.Body, "None yet. Watch the ones that matter, and Ryoport says when one fails."))
+	if len(rows) > 0 {
+		list = func(gtx layout.Context) layout.Dimensions { return o.watched.Layout(gtx, th, rows...) }
+	}
+	return func(gtx layout.Context) layout.Dimensions {
+		return common.Stack(gtx, 0, common.SectionTitle(th, "Watched services", add), list)
+	}
 }
 
-// serviceRow is a service and its state. above is the room Lithic leaves over it.
-func serviceRow(e *env.Env, name, status string, tone model.Tone, above unit.Dp) common.Row {
-	return common.Row{Title: name, Control: kit.Claim(e.Th, appkit.Tone(tone), displayWord(status))}
+func (o *overviewTab) unitControl(gtx layout.Context, e *env.Env, server *store.Server, unit string) layout.Widget {
+	if o.units == nil {
+		o.units = make(map[string]*unitButtons)
+	}
+	key := server.Alias + "/" + unit
+	b := o.units[key]
+	if b == nil {
+		b = new(unitButtons)
+		o.units[key] = b
+	}
+	if b.log.Clicked(gtx) {
+		e.Ops.RunOn([]string{server.Alias}, "systemctl status "+quoted(unit)+" --no-pager --full -n 60")
+		e.Nav.Open(env.Draft{Kind: env.DraftRun, Targets: server.Alias})
+	}
+	if b.restart.Clicked(gtx) {
+		e.Nav.Ask(env.Confirm{
+			Title: "Restart " + unit + " on " + server.Alias + "?", Body: "It opens in a terminal, which may ask for your password there.", Action: "Restart " + unit,
+			Run: func() { e.Ops.RunCommand(server.Alias, restartCommand(server.User, unit)) },
+		})
+	}
+	return func(gtx layout.Context) layout.Dimensions {
+		b.log.Small, b.log.Kind, b.log.Icon, b.log.Label = true, kit.PlaqueTonal, icons.Description, "Log"
+		b.restart.Small, b.restart.Kind, b.restart.Icon, b.restart.Label = true, kit.PlaqueTonal, icons.RestartAlt, "Restart"
+		return layout.Flex{Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return b.log.Layout(gtx, e.Th) }),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return b.restart.Layout(gtx, e.Th) }),
+		)
+	}
+}
+
+// restartCommand restarts a unit and leaves its state on screen until Enter,
+// since the terminal closes when the command ends.
+func restartCommand(user, unit string) string {
+	sudo := "sudo "
+	if user == "root" {
+		sudo = ""
+	}
+	unit = quoted(unit)
+	return sudo + "systemctl restart " + unit + "; systemctl status " + unit + ` --no-pager; printf '\nPress Enter to close\n'; read _`
+}
+
+// quoted keeps a unit's name whole in the shell: systemd writes some with
+// backslashes.
+func quoted(unit string) string { return "'" + strings.ReplaceAll(unit, "'", `'\''`) + "'" }
+
+func aboutFacts(server *store.Server) []kit.Fact {
+	var facts []kit.Fact
+	add := func(label, value string, mono bool) {
+		if value != "" {
+			facts = append(facts, kit.Fact{Label: label, Value: value, Mono: mono})
+		}
+	}
+	address := server.HostName
+	if server.Port != 0 && server.Port != 22 {
+		address += ":" + strconv.Itoa(server.Port)
+	}
+	if server.User != "" {
+		address = server.User + "@" + address
+	}
+	add("Address", address, true)
+	if p := server.Probe; p != nil && p.OK {
+		add("System", p.Distro, false)
+		add("Kernel", p.Kernel, true)
+		if p.Logins > 0 {
+			add("Signed in", strconv.Itoa(p.Logins), false)
+		}
+	}
+	add("Through", server.ProxyJump, true)
+	add("Group", server.Group, false)
+	add("Tags", strings.Join(server.Tags, ", "), false)
+	return facts
+}
+
+func recentEvents(e *env.Env, id model.ID) layout.Widget {
+	var lines []common.TimeLine
+	for _, event := range e.Snap.Events {
+		if event.Target == id && len(lines) < 5 {
+			lines = append(lines, common.TimeLine{Text: event.Text, At: event.At})
+		}
+	}
+	if len(lines) == 0 {
+		return nil
+	}
+	return common.Section(e.Th, "Recent", common.TimeLines(e, lines))
 }
 
 func serviceStatusTone(status string) model.Tone {
@@ -169,34 +318,6 @@ func serviceStatusTone(status string) model.Tone {
 		return model.TonePaused
 	}
 	return model.ToneIdle
-}
-
-func eventLines(events []model.Event, id model.ID) []common.TimeLine {
-	lines := make([]common.TimeLine, 0, 5)
-	for _, event := range events {
-		if len(lines) == 5 {
-			break
-		}
-		if event.Target != id {
-			continue
-		}
-		lines = append(lines, common.TimeLine{Text: event.Text, At: event.At})
-	}
-	return lines
-}
-
-func formatInt(value int) string {
-	if value == 0 {
-		return "0"
-	}
-	var digits [20]byte
-	i := len(digits)
-	for value > 0 {
-		i--
-		digits[i] = byte('0' + value%10)
-		value /= 10
-	}
-	return string(digits[i:])
 }
 
 func cappedField(gtx layout.Context, widget layout.Widget) layout.Dimensions {

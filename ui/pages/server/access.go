@@ -4,159 +4,132 @@ import (
 	"strings"
 
 	"gioui.org/layout"
+
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
+	"github.com/ryoku-dev/ryoport/ui/pages/acts"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
+// accessTab is how one gets into the server: the password kept for it, the
+// keys it can be given, and what it is known by.
 type accessTab struct {
-	password kit.TextField
-	set      kit.Plaque
-	clear    kit.Plaque
-	deploy   []kit.Plaque
-	keyName  kit.TextField
-	makeKey  kit.Plaque
-	keys     common.Group
+	password            kit.TextField
+	save, forget, reset kit.Plaque
+	deploy              map[string]*kit.Plaque
+	keyName             kit.TextField
+	makeKey             kit.Plaque
+	ways, keys          common.Group
 }
 
 func (a *accessTab) Layout(gtx layout.Context, e *env.Env, server *store.Server) layout.Dimensions {
-	auth := "SSH key or agent"
-	if server.Auth == "password" {
-		auth = "Password"
-	}
-	lastReachable := "Not yet"
-	if server.Reach != nil && server.Reach.Up {
-		lastReachable = "Just now"
-	}
-	facts := []kit.Fact{
-		{Label: "Address", Value: server.HostName, Mono: true},
-		{Label: "Port", Value: formatInt(server.Port), Mono: true},
-		{Label: "User", Value: server.User},
-		{Label: "Identity file", Value: server.IdentityFile, Mono: true},
-		{Label: "Proxy jump", Value: server.ProxyJump, Mono: true},
-		{Label: "Authentication", Value: auth},
-		{Label: "Last reachable", Value: lastReachable},
-	}
-	if e.Snap.Host.Keyring {
-		if a.set.Clicked(gtx) {
-			password := a.password.Text()
-			if strings.TrimSpace(password) != "" {
-				e.Ops.SetPassword(server.Alias, password)
-				a.password.SetText("")
-			}
-		}
-		if a.clear.Clicked(gtx) {
-			e.Ops.ClearPassword(server.Alias)
-			a.password.SetText("")
-		}
-	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(common.SectionTitle(e.Th, "What Ryoport knows", nil)),
-		layout.Rigid(common.Facts(e.Th, facts)),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			if server.Probe != nil && !server.Probe.NeedAuth {
-				return layout.Dimensions{}
-			}
-			return layout.Inset{Top: e.Th.Sp.S3}.Layout(gtx,
-				common.Quiet(e.Th, e.Th.T.Caption, "Nothing else is probed until Ryoport can sign in."))
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: e.Th.Sp.S5}.Layout(gtx, common.SectionTitle(e.Th, "Password", nil))
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			if !e.Snap.Host.Keyring {
-				return kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, "Saving a password needs secret-tool from libsecret.")(gtx)
-			}
-			return cappedField(gtx, func(gtx layout.Context) layout.Dimensions {
-				a.password.Secret = true
-				a.password.Label, a.password.Placeholder, a.password.Help, a.password.Error = "Password", "New password", "Saved in your keyring, never on a command line.", ""
-				return a.password.Layout(gtx, e.Th)
-			})
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			if !e.Snap.Host.Keyring {
-				return layout.Dimensions{}
-			}
-			return layout.Inset{Top: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						setGTX := gtx
-						if strings.TrimSpace(a.password.Text()) == "" {
-							setGTX = gtx.Disabled()
-						}
-						a.set.Kind, a.set.Icon, a.set.Label = kit.PlaqueGold, icons.Save, "Set password"
-						return a.set.Layout(setGTX, e.Th)
-					}),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						a.clear.Kind, a.clear.Icon, a.clear.Label = kit.PlaqueTonal, icons.Close, "Clear password"
-						return a.clear.Layout(gtx, e.Th)
-					}),
-				)
-			})
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: e.Th.Sp.S5}.Layout(gtx, common.SectionTitle(e.Th, "SSH keys", nil))
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return a.layoutKeys(gtx, e, server.Alias)
-		}),
+	th := e.Th
+	return common.Stack(gtx, th.Sp.S5,
+		common.Section(th, "Signing in", func(gtx layout.Context) layout.Dimensions { return a.layoutWays(gtx, e, server) }),
+		common.Section(th, "Your keys", func(gtx layout.Context) layout.Dimensions { return a.layoutKeys(gtx, e, server.Alias) }),
 	)
 }
 
-func (a *accessTab) layoutKeys(gtx layout.Context, e *env.Env, alias string) layout.Dimensions {
-	if len(a.deploy) < len(e.Snap.Keys.Files) {
-		a.deploy = append(a.deploy, make([]kit.Plaque, len(e.Snap.Keys.Files)-len(a.deploy))...)
+func (a *accessTab) layoutWays(gtx layout.Context, e *env.Env, server *store.Server) layout.Dimensions {
+	th, alias := e.Th, server.Alias
+	kept := server.Auth == "password"
+	if submit := consumeDraftSubmit(gtx, &a.password); (a.save.Clicked(gtx) || submit) && strings.TrimSpace(a.password.Text()) != "" {
+		e.Ops.SetPassword(alias, a.password.Text())
+		a.password.SetText("")
 	}
-	rows := make([]common.Row, 0, len(e.Snap.Keys.Agent)+len(e.Snap.Keys.Files))
+	if a.forget.Clicked(gtx) {
+		e.Ops.ClearPassword(alias)
+	}
+	if a.reset.Clicked(gtx) {
+		acts.Run(e, model.NewID(model.KindServer, alias), "hostkey")
+	}
+	button := func(b *kit.Plaque, label string) layout.Widget {
+		return func(gtx layout.Context) layout.Dimensions {
+			b.Small, b.Kind, b.Label = true, kit.PlaqueTonal, label
+			return b.Layout(gtx, th)
+		}
+	}
+	key := "SSH picks one, or your agent has it"
+	if server.IdentityFile != "" {
+		key = server.IdentityFile
+	}
+	rows := []common.Row{{Title: "Key", Detail: key}}
+	password := common.Row{Title: "Password", Detail: "None kept. A key is safer.", Wide: true}
+	switch {
+	case !e.Snap.Host.Keyring:
+		password.Detail = "Keeping one needs secret-tool, from libsecret."
+	case kept:
+		password.Detail = "Kept in your keyring, never on a command line."
+		password.Control = button(&a.forget, "Forget it")
+	default:
+		password.Control = func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(200))
+					a.password.Secret, a.password.Placeholder = true, "Password"
+					return a.password.Layout(gtx, th)
+				}),
+				layout.Rigid(button(&a.save, "Keep")),
+			)
+		}
+	}
+	rows = append(rows, password, common.Row{
+		Title: "Host key", Detail: "Known from the first connection. Forget it only when the server was reinstalled.", Control: button(&a.reset, "Forget…"),
+	})
+	return a.ways.Layout(gtx, th, rows...)
+}
+
+func (a *accessTab) layoutKeys(gtx layout.Context, e *env.Env, alias string) layout.Dimensions {
+	th := e.Th
+	if a.deploy == nil {
+		a.deploy = make(map[string]*kit.Plaque)
+	}
+	submit := consumeDraftSubmit(gtx, &a.keyName)
+	if a.makeKey.Clicked(gtx) || submit {
+		name := strings.TrimSpace(a.keyName.Text())
+		if name == "" {
+			name = "ryoport"
+		}
+		e.Ops.Keygen(name, "ed25519")
+		a.keyName.SetText("")
+	}
+	var rows []common.Row
+	for _, key := range e.Snap.Keys.Files {
+		b := a.deploy[key.Path]
+		if b == nil {
+			b = new(kit.Plaque)
+			a.deploy[key.Path] = b
+		}
+		if b.Clicked(gtx) {
+			e.Ops.DeployKey(alias, key.Path)
+		}
+		rows = append(rows, common.Row{Title: key.Path, Detail: key.Fingerprint, Wide: true, Control: func(gtx layout.Context) layout.Dimensions {
+			b.Small, b.Kind, b.Icon, b.Label = true, kit.PlaqueTonal, icons.Upload, "Put on "+alias
+			return b.Layout(gtx, th)
+		}})
+	}
 	for _, key := range e.Snap.Keys.Agent {
 		label := key.Comment
 		if label == "" {
-			label = key.Type + " agent key"
+			label = key.Type + " key"
 		}
-		rows = append(rows, keyRow(e, label, key.Fingerprint, nil))
+		rows = append(rows, common.Row{Title: label, Detail: "In your agent, " + key.Fingerprint})
 	}
-	for i, key := range e.Snap.Keys.Files {
-		if a.deploy[i].Clicked(gtx) {
-			e.Ops.DeployKey(alias, key.Path)
-		}
-		rows = append(rows, keyRow(e, key.Path, key.Fingerprint, func(gtx layout.Context) layout.Dimensions {
-			a.deploy[i].Kind, a.deploy[i].Icon, a.deploy[i].Label = kit.PlaqueTonal, icons.Upload, "Deploy"
-			return a.deploy[i].Layout(gtx, e.Th)
-		}))
-	}
-	children := make([]layout.FlexChild, 0, 3)
-	children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.keys.Layout(gtx, e.Th, rows...) }))
-	if len(e.Snap.Keys.Agent) == 0 && len(e.Snap.Keys.Files) == 0 {
-		children = append(children, layout.Rigid(common.Quiet(e.Th, e.Th.T.Body, "No SSH keys found.")))
-	}
-	children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Top: e.Th.Sp.S4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			if a.makeKey.Clicked(gtx) {
-				name := strings.TrimSpace(a.keyName.Text())
-				if name == "" {
-					name = "ryoport"
-				}
-				e.Ops.Keygen(name, "ed25519")
-			}
-			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.End, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
-				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return cappedField(gtx, func(gtx layout.Context) layout.Dimensions {
-						a.keyName.Label, a.keyName.Placeholder, a.keyName.Help, a.keyName.Error = "New key name", "ryoport", "Makes an Ed25519 key in your SSH folder.", ""
-						return a.keyName.Layout(gtx, e.Th)
-					})
-				}),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					a.makeKey.Kind, a.makeKey.Icon, a.makeKey.Label = kit.PlaqueGold, icons.Key, "Make a key"
-					return a.makeKey.Layout(gtx, e.Th)
-				}),
-			)
-		})
-	}))
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
-}
-
-func keyRow(e *env.Env, label, fingerprint string, action layout.Widget) common.Row {
-	return common.Row{Title: label, Detail: fingerprint, Control: action}
+	rows = append(rows, common.Row{Title: "Make a new key", Detail: "An Ed25519 key in ~/.ssh.", Wide: true, Control: func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(200))
+				a.keyName.Placeholder = "ryoport"
+				return a.keyName.Layout(gtx, th)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				a.makeKey.Small, a.makeKey.Kind, a.makeKey.Label = true, kit.PlaqueTonal, "Make"
+				return a.makeKey.Layout(gtx, th)
+			}),
+		)
+	}})
+	return a.keys.Layout(gtx, th, rows...)
 }

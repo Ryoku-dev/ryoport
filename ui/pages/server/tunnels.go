@@ -1,11 +1,15 @@
 package server
 
 import (
+	"strconv"
 	"strings"
 	"time"
 
 	"gioui.org/layout"
+	"gioui.org/unit"
+
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/remote"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
@@ -14,87 +18,213 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
+// The ways a tunnel leads.
+const (
+	tunnelHere = iota
+	tunnelThere
+	tunnelProxy
+)
+
 type tunnelsTab struct {
-	close []kit.Plaque
-	spec  kit.TextField
-	open  kit.Plaque
+	close map[string]*tunnelButtons
 	rows  common.Group
+
+	way              kit.Filters
+	kind             int
+	port, host, dest kit.TextField
+	open             kit.Plaque
+	err              string
+	// asked is the tunnel being opened, and since when. The fields keep their
+	// text until it is open, so a mistake can be put right.
+	asked   string
+	askedAt time.Time
+}
+
+type tunnelButtons struct {
+	close kit.Plaque
+	copy  kit.IconPlaque
+}
+
+func (t *tunnelsTab) reset() {
+	t.err, t.asked, t.close = "", "", nil
+	for _, field := range []*kit.TextField{&t.port, &t.host, &t.dest} {
+		field.SetText("")
+	}
 }
 
 func (t *tunnelsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server) layout.Dimensions {
-	if len(t.close) < len(server.Tunnels) {
-		t.close = append(t.close, make([]kit.Plaque, len(server.Tunnels)-len(t.close))...)
+	th := e.Th
+	t.settle(e, server)
+	if t.close == nil {
+		t.close = make(map[string]*tunnelButtons)
 	}
 	rows := make([]common.Row, len(server.Tunnels))
 	for i, tunnel := range server.Tunnels {
-		if t.close[i].Clicked(gtx) {
+		b := t.close[tunnel.ID]
+		if b == nil {
+			b = new(tunnelButtons)
+			t.close[tunnel.ID] = b
+		}
+		if b.close.Clicked(gtx) {
 			e.Ops.CloseTunnel(tunnel.ID)
 		}
-		opened := "Open"
-		if tunnel.Opened > 0 {
-			opened = "Opened " + format.Ago(time.Unix(tunnel.Opened, 0), e.Now)
+		title, detail, address := tunnelWords(tunnel, server.Alias)
+		if b.copy.Clicked(gtx) {
+			e.Nav.Copy(address, address)
 		}
-		rows[i] = tunnelRow(e, displayWord(tunnel.Kind), tunnel.Spec, opened, func(gtx layout.Context) layout.Dimensions {
-			t.close[i].Kind, t.close[i].Icon, t.close[i].Label = kit.PlaqueTonal, icons.Close, "Close"
-			return t.close[i].Layout(gtx, e.Th)
-		})
+		if tunnel.Opened > 0 {
+			detail += ". Opened " + format.Ago(time.Unix(tunnel.Opened, 0), e.Now)
+		}
+		rows[i] = common.Row{Title: title, Detail: detail, Control: func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S1)}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					b.copy.Small, b.copy.Kind, b.copy.Icon, b.copy.Description = true, kit.PlaqueQuiet, icons.ContentCopy, "Copy "+address
+					return b.copy.Layout(gtx, th)
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					b.close.Small, b.close.Kind, b.close.Icon, b.close.Label = true, kit.PlaqueTonal, icons.Close, "Close"
+					return b.close.Layout(gtx, th)
+				}),
+			)
+		}}
 	}
-	children := make([]layout.FlexChild, 0, 6)
-	children = append(children, layout.Rigid(common.SectionTitle(e.Th, "Open tunnels", nil)))
-	if len(server.Tunnels) == 0 {
-		children = append(children, layout.Rigid(common.Quiet(e.Th, e.Th.T.Body, "No tunnels are open.")))
+	list := common.OnCard(th, common.Quiet(th, th.T.Body, "None. They stay open until you close them or this computer sleeps."))
+	if len(rows) > 0 {
+		list = func(gtx layout.Context) layout.Dimensions { return t.rows.Layout(gtx, th, rows...) }
 	}
-	children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return t.rows.Layout(gtx, e.Th, rows...) }))
-
-	value := strings.TrimSpace(t.spec.Text())
-	errText := ""
-	if value != "" {
-		errText = validateTunnelSpec(value)
-	}
-	if value != "" && errText == "" && t.open.Clicked(gtx) {
-		e.Ops.OpenTunnel(server.Alias, value)
-		t.spec.SetText("")
-		value = ""
-	}
-	children = append(children,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: e.Th.Sp.S5}.Layout(gtx, common.SectionTitle(e.Th, "Open a tunnel", nil))
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			t.spec.Mono = true
-			return cappedField(gtx, func(gtx layout.Context) layout.Dimensions {
-				t.spec.Label, t.spec.Placeholder, t.spec.Help, t.spec.Error = "Tunnel", "L:8080:127.0.0.1:80", "Local L:port:host:port, remote R:port:host:port, or dynamic D:port.", errText
-				return t.spec.Layout(gtx, e.Th)
-			})
-		}),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						if value == "" || errText != "" {
-							gtx = gtx.Disabled()
-						}
-						t.open.Kind, t.open.Icon, t.open.Label = kit.PlaqueGold, icons.Link, "Open"
-						return t.open.Layout(gtx, e.Th)
-					}),
-				)
-			})
-		}),
+	return common.Stack(gtx, th.Sp.S5,
+		common.Section(th, "Open now", list),
+		common.Section(th, "Open a tunnel", common.OnCard(th, func(gtx layout.Context) layout.Dimensions { return t.layoutForm(gtx, e, server) })),
 	)
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
-func tunnelRow(e *env.Env, kind, spec, opened string, action layout.Widget) common.Row {
-	return common.Row{Title: spec, Detail: kind + ", " + strings.ToLower(opened[:1]) + opened[1:], Control: action}
+func (t *tunnelsTab) layoutForm(gtx layout.Context, e *env.Env, server *store.Server) layout.Dimensions {
+	th := e.Th
+	submit := consumeDraftSubmit(gtx, &t.port, &t.host, &t.dest)
+	if (t.open.Clicked(gtx) || submit) && t.asked == "" {
+		spec, problem := tunnelSpec(t.kind, t.port.Text(), t.host.Text(), t.dest.Text())
+		if t.err = problem; problem == "" {
+			t.asked, t.askedAt = spec, e.Now
+			e.Ops.OpenTunnel(server.Alias, spec)
+		}
+	}
+	says := [...]string{
+		"A port of this computer leads to something " + server.Alias + " can reach, such as a database or a web page only it sees.",
+		"A port on " + server.Alias + " leads back to something this computer can reach.",
+		"Programs that use this port as their SOCKS proxy go out through " + server.Alias + ".",
+	}
+	first, second := "Port here", "Port there"
+	if t.kind == tunnelThere {
+		first, second = "Port on "+server.Alias, "Port here"
+	}
+	field := func(f *kit.TextField, label, example string, width unit.Dp) layout.Widget {
+		return func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(width))
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			f.Mono, f.Label, f.Placeholder = true, label, example
+			return f.Layout(gtx, th)
+		}
+	}
+	fields := []layout.Widget{field(&t.port, first, "8080", 128)}
+	if t.kind != tunnelProxy {
+		fields = append(fields, field(&t.host, "Host", "localhost", 200), field(&t.dest, second, "80", 128))
+	}
+	return common.Stack(gtx, th.Sp.S3,
+		func(gtx layout.Context) layout.Dimensions {
+			t.way.Labels, t.way.Selected = []string{"Reach in", "Share out", "SOCKS proxy"}, t.kind
+			dims := t.way.Layout(gtx, th)
+			if kind, ok := t.way.Changed(); ok {
+				t.kind, t.err = kind, ""
+			}
+			return dims
+		},
+		common.Quiet(th, th.T.Caption, says[t.kind]),
+		func(gtx layout.Context) layout.Dimensions { return common.Acts(gtx, th.Sp.S3, fields...) },
+		func(gtx layout.Context) layout.Dimensions {
+			if t.err == "" {
+				return layout.Dimensions{}
+			}
+			return kit.Label{Style: th.T.Body, Color: th.R.Jasper}.Layout(gtx, th, t.err)
+		},
+		func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = 0
+			t.open.Kind, t.open.Icon, t.open.Label, t.open.Busy = kit.PlaqueTonal, icons.SwapHoriz, "Open tunnel", t.asked != ""
+			return t.open.Layout(gtx, th)
+		},
+	)
 }
 
-func validateTunnelSpec(value string) string {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return "Enter a tunnel."
+// settle clears the fields when the tunnel asked for is open, and shows why
+// when it could not be opened.
+func (t *tunnelsTab) settle(e *env.Env, server *store.Server) {
+	if t.asked == "" {
+		return
 	}
-	if _, _, err := remote.ParseTunnelSpec(value); err != nil {
-		return "Use L:port:host:port, R:port:host:port, or D:port."
+	for _, tunnel := range server.Tunnels {
+		if strings.HasSuffix(t.asked, ":"+tunnel.Spec) || t.asked == tunnel.Spec {
+			t.asked, t.err = "", ""
+			t.port.SetText("")
+			t.dest.SetText("")
+			return
+		}
 	}
-	return ""
+	for _, event := range e.Snap.Events {
+		if event.At.Before(t.askedAt) {
+			break
+		}
+		if event.Target == model.NewID(model.KindServer, server.Alias) && event.Level == model.EventError && strings.HasPrefix(event.Text, "Couldn't open tunnel") {
+			t.asked, t.err = "", event.Detail
+			return
+		}
+	}
+	if e.Now.Sub(t.askedAt) > 30*time.Second {
+		t.asked, t.err = "", "It did not open. Activity may say why."
+	}
+}
+
+// tunnelSpec writes the fields as the tunnel's short form.
+func tunnelSpec(kind int, port, host, dest string) (spec, problem string) {
+	port, host, dest = strings.TrimSpace(port), strings.TrimSpace(host), strings.TrimSpace(dest)
+	valid := func(text string) bool { n, err := strconv.Atoi(text); return err == nil && n > 0 && n < 65536 }
+	if host == "" {
+		host = "localhost"
+	}
+	if dest == "" {
+		dest = port
+	}
+	if !valid(port) || kind != tunnelProxy && !valid(dest) {
+		return "", "Use port numbers from 1 to 65535, such as 8080 and 80."
+	}
+	switch kind {
+	case tunnelThere:
+		spec = "R:" + port + ":" + host + ":" + dest
+	case tunnelProxy:
+		spec = "D:" + port
+	default:
+		spec = "L:" + port + ":" + host + ":" + dest
+	}
+	if _, _, err := remote.ParseTunnelSpec(spec); err != nil {
+		return "", "The host may hold letters, numbers, dots and dashes."
+	}
+	return spec, ""
+}
+
+// tunnelWords says where an open tunnel leads, and the address to use it by.
+func tunnelWords(tunnel remote.Tunnel, alias string) (title, detail, address string) {
+	parts := strings.Split(tunnel.Spec, ":")
+	if len(parts) == 4 {
+		parts = parts[1:]
+	}
+	switch {
+	case tunnel.Kind == "dynamic":
+		address = "localhost:" + parts[len(parts)-1]
+		return address, "SOCKS proxy through " + alias, address
+	case len(parts) != 3:
+		return tunnel.Spec, displayWord(tunnel.Kind), tunnel.Spec
+	case tunnel.Kind == "remote":
+		address = alias + ":" + parts[0]
+		return address, "Leads back to " + parts[1] + ":" + parts[2] + " here", address
+	}
+	address = "localhost:" + parts[0]
+	return address, "Leads to " + parts[1] + ":" + parts[2] + " on " + alias, address
 }

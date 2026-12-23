@@ -1,0 +1,238 @@
+package server
+
+import (
+	"image"
+	"slices"
+	"strconv"
+	"strings"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoport/internal/model"
+	"github.com/ryoku-dev/ryoport/internal/store"
+	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/ui/format"
+	"github.com/ryoku-dev/ryoport/ui/icons"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
+)
+
+// Run sends one command to the servers chosen and shows what each answered.
+type Run struct {
+	pane    common.Pane
+	header  common.Header
+	command kit.TextField
+	send    kit.Plaque
+	inside  kit.Plaque
+	close   kit.Plaque
+	chips   map[string]*kit.Plaque
+	copies  map[string]*kit.IconPlaque
+	again   map[uint64]*kit.Plaque
+
+	opened  env.Draft
+	targets []string
+}
+
+func NewRun() *Run {
+	return &Run{chips: map[string]*kit.Plaque{}, copies: map[string]*kit.IconPlaque{}, again: map[uint64]*kit.Plaque{}}
+}
+
+func (r *Run) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
+	th := e.Th
+	if r.opened != e.Nav.Draft {
+		r.opened = e.Nav.Draft
+		r.targets = strings.Fields(e.Nav.Draft.Targets)
+		r.pane.List.Position = layout.Position{}
+		r.command.Focus(gtx)
+	}
+	if r.close.Clicked(gtx) {
+		r.opened = env.Draft{}
+		e.Nav.CloseDraft()
+	}
+	command := strings.TrimSpace(r.command.Text())
+	if submit := consumeDraftSubmit(gtx, &r.command); (r.send.Clicked(gtx) || submit) && command != "" && len(r.targets) > 0 {
+		e.Ops.RunOn(slices.Clone(r.targets), command)
+		r.command.SetCaret(r.command.Len(), 0)
+	}
+	if r.inside.Clicked(gtx) && command != "" {
+		for _, alias := range r.targets {
+			e.Ops.RunCommand(alias, command)
+		}
+	}
+	header := func(gtx layout.Context) layout.Dimensions {
+		return r.header.Layout(gtx, e, common.HeaderContent{
+			Tone: model.ToneIdle, Mark: appkit.Icon(th, icons.Terminal, 28, th.R.Fg), Name: "Run a command", Outline: -1,
+			Proof: []common.Span{{Text: targetWords(r.targets)}},
+			Acts: func(gtx layout.Context) layout.Dimensions {
+				r.close.Small, r.close.Kind, r.close.Icon, r.close.Label = true, kit.PlaqueTonal, icons.Close, "Close"
+				return r.close.Layout(gtx, th)
+			},
+		})
+	}
+	return r.pane.Layout(gtx, e, header, nil, 0, func(gtx layout.Context) layout.Dimensions {
+		parts := []layout.Widget{common.OnCard(th, func(gtx layout.Context) layout.Dimensions { return r.layoutForm(gtx, e, command) })}
+		for _, run := range e.Snap.Runs {
+			parts = append(parts, r.results(gtx, e, run))
+		}
+		return common.Stack(gtx, th.Sp.S5, parts...)
+	})
+}
+
+func targetWords(targets []string) string {
+	switch len(targets) {
+	case 0:
+		return "Choose the servers it runs on."
+	case 1:
+		return "On " + targets[0] + "."
+	case 2, 3, 4:
+		return "On " + strings.Join(targets[:len(targets)-1], ", ") + " and " + targets[len(targets)-1] + "."
+	}
+	return "On " + strconv.Itoa(len(targets)) + " servers at once."
+}
+
+func (r *Run) layoutForm(gtx layout.Context, e *env.Env, command string) layout.Dimensions {
+	th := e.Th
+	var chips []layout.Widget
+	for _, resource := range e.Snap.Resources {
+		if resource.Kind != model.KindServer {
+			continue
+		}
+		alias := resource.ID.Key()
+		chip := r.chips[alias]
+		if chip == nil {
+			chip = new(kit.Plaque)
+			r.chips[alias] = chip
+		}
+		at := slices.Index(r.targets, alias)
+		if chip.Clicked(gtx) {
+			if at >= 0 {
+				r.targets = slices.Delete(r.targets, at, at+1)
+			} else {
+				r.targets = append(r.targets, alias)
+			}
+			at = slices.Index(r.targets, alias)
+		}
+		chips = append(chips, func(gtx layout.Context) layout.Dimensions {
+			chip.Small, chip.Label, chip.Kind, chip.Icon = true, alias, kit.PlaqueTonal, icons.Add
+			if at >= 0 {
+				chip.Kind, chip.Icon = kit.PlaqueOn, icons.Check
+			}
+			return chip.Layout(gtx, th)
+		})
+	}
+	return common.Stack(gtx, th.Sp.S4,
+		func(gtx layout.Context) layout.Dimensions { return common.Acts(gtx, th.Sp.S2, chips...) },
+		func(gtx layout.Context) layout.Dimensions {
+			r.command.Mono, r.command.Label, r.command.Placeholder = true, "Command", "uptime"
+			r.command.Help = "Enter runs it. It may not ask anything back, so run those in a terminal."
+			return r.command.Layout(gtx, th)
+		},
+		func(gtx layout.Context) layout.Dimensions {
+			if command == "" || len(r.targets) == 0 {
+				gtx = gtx.Disabled()
+			}
+			r.send.Kind, r.send.Icon, r.send.Label = kit.PlaqueGold, icons.PlayArrow, "Run"
+			r.inside.Kind, r.inside.Icon, r.inside.Label = kit.PlaqueTonal, icons.Terminal, "Run in a terminal"
+			return common.Acts(gtx, th.Sp.S2,
+				func(gtx layout.Context) layout.Dimensions { return r.send.Layout(gtx, th) },
+				func(gtx layout.Context) layout.Dimensions { return r.inside.Layout(gtx, th) },
+			)
+		},
+	)
+}
+
+func (r *Run) results(gtx layout.Context, e *env.Env, run store.Run) layout.Widget {
+	th := e.Th
+	again := r.again[run.ID]
+	if again == nil {
+		again = new(kit.Plaque)
+		r.again[run.ID] = again
+	}
+	if again.Clicked(gtx) {
+		aliases := make([]string, len(run.Results))
+		for i, result := range run.Results {
+			aliases[i] = result.Alias
+		}
+		e.Ops.RunOn(aliases, run.Command)
+	}
+	parts := []layout.Widget{common.SectionTitle(th, run.Command, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
+			layout.Rigid(kit.Text(th, th.T.Caption, th.R.Fg3, format.Ago(run.Started, e.Now))),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				again.Small, again.Kind, again.Icon, again.Label = true, kit.PlaqueQuiet, icons.Refresh, "Run again"
+				return again.Layout(gtx, th)
+			}),
+		)
+	})}
+	for i, result := range run.Results {
+		parts = append(parts, r.answer(gtx, e, strconv.FormatUint(run.ID, 10)+"/"+strconv.Itoa(i), result))
+	}
+	return func(gtx layout.Context) layout.Dimensions { return common.Stack(gtx, th.Sp.S3, parts...) }
+}
+
+// answer is one server's reply: how it ended, and what it wrote.
+func (r *Run) answer(gtx layout.Context, e *env.Env, key string, result store.RunResult) layout.Widget {
+	th := e.Th
+	button := r.copies[key]
+	if button == nil {
+		button = new(kit.IconPlaque)
+		r.copies[key] = button
+	}
+	output := strings.TrimRight(result.Output, "\n")
+	if button.Clicked(gtx) {
+		e.Nav.Copy("what "+result.Alias+" answered", output)
+	}
+	tone, says := answerWords(result)
+	text := output
+	if result.Error != "" {
+		text = strings.TrimLeft(output+"\n"+result.Error, "\n")
+	}
+	return func(gtx layout.Context) layout.Dimensions {
+		record := op.Record(gtx.Ops)
+		gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)
+		dims := layout.UniformInset(th.Sp.S3).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return common.Stack(gtx, th.Sp.S2,
+				func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
+						layout.Rigid(kit.Text(th, th.T.Row, th.R.Fg, result.Alias)),
+						layout.Flexed(1, kit.Claim(th, appkit.Tone(tone), says)),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if output == "" {
+								return layout.Dimensions{}
+							}
+							button.Small, button.Kind, button.Icon, button.Description = true, kit.PlaqueQuiet, icons.ContentCopy, "Copy what it answered"
+							return button.Layout(gtx, th)
+						}),
+					)
+				},
+				func(gtx layout.Context) layout.Dimensions {
+					if text == "" {
+						return layout.Dimensions{}
+					}
+					return kit.Label{Style: th.T.MonoSm, Color: th.R.Fg2}.Layout(gtx, th, text)
+				},
+			)
+		})
+		call := record.Stop()
+		dims.Size.X = gtx.Constraints.Max.X
+		appkit.Well(gtx, th, image.Rectangle{Max: dims.Size})
+		call.Add(gtx.Ops)
+		return dims
+	}
+}
+
+func answerWords(result store.RunResult) (model.Tone, string) {
+	switch {
+	case !result.Done:
+		return model.ToneBusy, "Running"
+	case result.Error != "":
+		return model.ToneBad, "Did not finish"
+	case result.Exit != 0:
+		return model.ToneBad, "Failed, exit " + strconv.Itoa(result.Exit)
+	case strings.TrimSpace(result.Output) == "":
+		return model.ToneAlive, "Done, no output"
+	}
+	return model.ToneAlive, "Done"
+}

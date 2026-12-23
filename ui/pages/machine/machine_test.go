@@ -1,7 +1,6 @@
 package machine
 
 import (
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -26,11 +25,8 @@ func TestProofForRunningMachine(t *testing.T) {
 		State: model.StateRunning,
 	}
 	spans := proofFor(machine, resource, nil, time.Time{})
-	if got, want := spanText(spans), "Running for 3 h 12 min. 4 cores, 8 GB. Guest 10.0.2.15."; got != want {
+	if got, want := spanText(spans), "Running for 3 h 12 min. 4 cores, 8 GB."; got != want {
 		t.Fatalf("proof = %q, want %q", got, want)
-	}
-	if len(spans) != 3 || !spans[2].Mono || spans[2].Text != "10.0.2.15." {
-		t.Fatalf("guest address is not the mono proof span: %#v", spans)
 	}
 }
 
@@ -42,9 +38,6 @@ func TestProofForRunningMachineUsesStartEvent(t *testing.T) {
 	events := []model.Event{{At: now.Add(-2 * time.Hour), Target: id, Text: "Started debian"}}
 	if got, want := spanText(proofFor(machine, resource, events, now)), "Running for 2 h. 2 cores, 4 GB."; got != want {
 		t.Fatalf("proof = %q, want %q", got, want)
-	}
-	if got, want := startedNote(resource, events, now), "Started 2 h ago from Ryoport."; got != want {
-		t.Fatalf("started note = %q, want %q", got, want)
 	}
 }
 
@@ -102,31 +95,36 @@ func TestStepStatesFollowJobPhase(t *testing.T) {
 	}
 }
 
-func TestAvailableActsByMachineState(t *testing.T) {
-	tests := []struct {
-		name       string
-		state      model.State
-		making     bool
-		cancelable bool
-		want       []actID
+func TestForwardFromTwoPorts(t *testing.T) {
+	have := []vm.PortForward{{Host: "2222", Guest: "22"}}
+	for _, test := range []struct {
+		host, guest, spec string
+		fails             bool
 	}{
-		{name: "stopped", state: model.StateStopped, want: []actID{actStart, actSnapshots, actHardware, actOverflow}},
-		{name: "running", state: model.StateRunning, want: []actID{actOpen, actTerminal, actPause, actStop, actOverflow}},
-		{name: "paused", state: model.StatePaused, want: []actID{actOpen, actTerminal, actResume, actStop, actOverflow}},
-		{name: "starting", state: model.StateStarting, want: []actID{actStop, actOverflow}},
-		{name: "stopping", state: model.StateStopping, want: []actID{actStop, actOverflow}},
-		{name: "absent", state: model.StateAbsent, want: []actID{actStart, actHardware, actOverflow}},
-		{name: "error", state: model.StateError, want: []actID{actOverflow}},
-		{name: "unknown", state: model.StateUnknown, want: []actID{actOverflow}},
-		{name: "creating", state: model.StateCreating, making: true, cancelable: true, want: []actID{actCancel}},
-		{name: "uncancelable create", state: model.StateCreating, making: true, want: nil},
+		{"8080", "80", "8080:80", false},
+		{"8080", "", "8080:8080", false},
+		{"", "3000", "3000:3000", false},
+		{"08080", "80", "8080:80", false},
+		{"", "", "", true},
+		{"80", "80", "", true},
+		{"70000", "80", "", true},
+		{"2222", "80", "", true},
+	} {
+		spec, problem := forwardFrom(test.host, test.guest, have)
+		if spec != test.spec || (problem != "") != test.fails {
+			t.Errorf("forwardFrom(%q, %q) = %q, %q", test.host, test.guest, spec, problem)
+		}
 	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			if got := availableActs(test.state, test.making, test.cancelable); !reflect.DeepEqual(got, test.want) {
-				t.Fatalf("acts = %#v, want %#v", got, test.want)
-			}
-		})
+}
+
+// A bridge written into the file by hand must stay the shown and kept choice.
+func TestNetworkChoicesKeepABridge(t *testing.T) {
+	choices, i := networkChoices("br0")
+	if choices[i].value != "br0" || len(networks) != 3 {
+		t.Fatalf("bridge = %#v at %d, networks %d", choices, i, len(networks))
+	}
+	if _, i := networkChoices("restrict"); i != 1 {
+		t.Fatalf("restrict is choice %d", i)
 	}
 }
 

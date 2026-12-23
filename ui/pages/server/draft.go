@@ -1,6 +1,7 @@
 package server
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/remote"
+	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
@@ -55,16 +57,12 @@ type Draft struct {
 	cancel kit.Plaque
 }
 
-type validationInput struct {
-	Alias, Host, Port, Tunnel string
-}
+type validationInput struct{ Alias, Host, Port string }
 
-type validationErrors struct {
-	Alias, Host, Port, Tunnel string
-}
+type validationErrors struct{ Alias, Host, Port string }
 
 func (v validationErrors) Any() bool {
-	return v.Alias != "" || v.Host != "" || v.Port != "" || v.Tunnel != ""
+	return v.Alias != "" || v.Host != "" || v.Port != ""
 }
 
 type fieldValidation struct {
@@ -162,7 +160,7 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	header := func(gtx layout.Context) layout.Dimensions {
 		return d.header.Layout(gtx, e, common.HeaderContent{
 			Tone:    model.ToneIdle,
-			Mark:    common.Mark(e, resource, unit.Dp(44), e.Th.R.Fg),
+			Mark:    common.Mark(e, resource, unit.Dp(32), e.Th.R.Fg),
 			Name:    name,
 			Outline: -1,
 			Proof:   []common.Span{{Text: proof}},
@@ -206,13 +204,7 @@ func (d *Draft) initialize(e *env.Env) {
 	d.authSelected = 0
 	if target != "" {
 		if server := e.Snap.Servers[target.Key()]; server != nil {
-			d.original = remote.HostInput{
-				Alias: server.Alias, HostName: server.HostName, User: server.User, Port: server.Port,
-				IdentityFile: server.IdentityFile, ProxyJump: server.ProxyJump, Group: server.Group,
-				Tags: append([]string(nil), server.Tags...), Notes: server.Notes, Pinned: server.Pinned,
-				Watch: append([]string(nil), server.Watch...), Apps: append([]remote.App(nil), server.Host.Apps...),
-				Pve: server.Host.Pve, Auth: server.Auth,
-			}
+			d.original = inputOf(server)
 			if server.Auth == "password" {
 				d.authSelected = 1
 			}
@@ -258,6 +250,10 @@ func (d *Draft) layoutActions(gtx layout.Context, e *env.Env, errors validationE
 		}
 		e.Ops.SaveServer(input, previous)
 		e.Nav.CloseDraft()
+		e.Nav.Select(model.NewID(model.KindServer, input.Alias))
+		if input.Auth == "password" && previous == "" {
+			e.Nav.AskPassword(model.NewID(model.KindServer, input.Alias))
+		}
 		d.initialized = false
 	}
 	if d.cancel.Clicked(gtx) {
@@ -334,7 +330,7 @@ func (d *Draft) layoutForm(gtx layout.Context, e *env.Env, errors validationErro
 			)
 		}),
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S5}.Layout),
-		layout.Rigid(common.SectionTitle(e.Th, "Authentication", nil)),
+		layout.Rigid(common.SectionTitle(e.Th, "Signing in", nil)),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			d.auth.Labels, d.auth.Counts, d.auth.Selected = []string{"Key", "Password"}, nil, d.authSelected
 			dims := d.auth.Layout(gtx, e.Th)
@@ -342,6 +338,20 @@ func (d *Draft) layoutForm(gtx layout.Context, e *env.Env, errors validationErro
 				d.authSelected = selected
 			}
 			return dims
+		}),
+		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S5}.Layout),
+		layout.Rigid(common.SectionTitle(e.Th, "In the list", nil)),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return draftFieldPair(gtx, e,
+				func(gtx layout.Context) layout.Dimensions {
+					d.group.Label, d.group.Placeholder, d.group.Help, d.group.Error = "Group", "Home lab", "Groups keep related servers together.", ""
+					return d.group.Layout(gtx, e.Th)
+				},
+				func(gtx layout.Context) layout.Dimensions {
+					d.tags.Label, d.tags.Placeholder, d.tags.Help, d.tags.Error = "Tags", "gpu, build", "Separate tags with commas.", ""
+					return d.tags.Layout(gtx, e.Th)
+				},
+			)
 		}),
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S5}.Layout),
 		layout.Rigid(common.SectionTitle(e.Th, "Advanced", advancedAction)),
@@ -367,19 +377,6 @@ func (d *Draft) layoutAdvanced(gtx layout.Context, e *env.Env) layout.Dimensions
 					d.proxy.Mono = true
 					d.proxy.Label, d.proxy.Placeholder, d.proxy.Help, d.proxy.Error = "Proxy jump", "bastion", "An SSH alias used to reach this server.", ""
 					return d.proxy.Layout(gtx, e.Th)
-				},
-			)
-		}),
-		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return draftFieldPair(gtx, e,
-				func(gtx layout.Context) layout.Dimensions {
-					d.group.Label, d.group.Placeholder, d.group.Help, d.group.Error = "Group", "Home lab", "Groups keep related servers together.", ""
-					return d.group.Layout(gtx, e.Th)
-				},
-				func(gtx layout.Context) layout.Dimensions {
-					d.tags.Label, d.tags.Placeholder, d.tags.Help, d.tags.Error = "Tags", "gpu, build", "Separate tags with commas.", ""
-					return d.tags.Layout(gtx, e.Th)
 				},
 			)
 		}),
@@ -452,6 +449,17 @@ func (d *Draft) hostInput() remote.HostInput {
 	return input
 }
 
+// inputOf is a server as it would be saved again.
+func inputOf(server *store.Server) remote.HostInput {
+	return remote.HostInput{
+		Alias: server.Alias, HostName: server.HostName, User: server.User, Port: server.Port,
+		IdentityFile: server.IdentityFile, ProxyJump: server.ProxyJump, Group: server.Group,
+		Tags: slices.Clone(server.Tags), Notes: server.Notes, Pinned: server.Pinned,
+		Watch: slices.Clone(server.Watch), Apps: slices.Clone(server.Host.Apps),
+		Pve: server.Host.Pve, Auth: server.Auth,
+	}
+}
+
 func serverDraftPreview(input remote.HostInput) string {
 	return strings.Join(remote.HostStanzaLines(input), "\n")
 }
@@ -475,9 +483,6 @@ func validateDraft(input validationInput) validationErrors {
 	port, err := strconv.Atoi(strings.TrimSpace(input.Port))
 	if err != nil || port < 1 || port > 65535 {
 		errors.Port = "Port must be from 1 to 65535."
-	}
-	if strings.TrimSpace(input.Tunnel) != "" {
-		errors.Tunnel = validateTunnelSpec(input.Tunnel)
 	}
 	return errors
 }

@@ -69,15 +69,15 @@ func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, c
 	}
 	th := e.Th
 	load := func(gtx layout.Context) layout.Dimensions {
-		return stack(gtx, th.Sp.S5,
+		return common.Stack(gtx, th.Sp.S5,
 			func(gtx layout.Context) layout.Dimensions { return o.layoutCPU(gtx, e, c) },
 			func(gtx layout.Context) layout.Dimensions { return o.layoutMemory(gtx, e, c) },
-			section(th, "Traffic", common.Facts(th, trafficFacts(e, r.ID, c))),
+			common.Section(th, "Traffic", common.Facts(th, trafficFacts(e, r.ID, c))),
 		)
 	}
 	if c.State != "running" && len(o.cpu) < 2 && len(o.mem) < 2 {
 		// Nothing was measured, so two empty charts would only take room.
-		load = section(th, "Load", func(gtx layout.Context) layout.Dimensions {
+		load = common.Section(th, "Load", func(gtx layout.Context) layout.Dimensions {
 			return appkit.Card(gtx, th, th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
 				return layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, "Not running. CPU, memory and traffic show here while it runs.")
@@ -86,15 +86,15 @@ func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, c
 		})
 	}
 	facts := func(gtx layout.Context) layout.Dimensions {
-		return stack(gtx, th.Sp.S5,
-			section(th, "Ports", func(gtx layout.Context) layout.Dimensions { return o.layoutPorts(gtx, e, c) }),
+		return common.Stack(gtx, th.Sp.S5,
+			common.Section(th, "Ports", func(gtx layout.Context) layout.Dimensions { return o.layoutPorts(gtx, e, c) }),
 			o.composeProject(gtx, e, c),
-			section(th, "About", common.Facts(th, aboutFacts(c, e))),
-			section(th, "Networks", func(gtx layout.Context) layout.Dimensions { return layoutNetworks(gtx, e, c) }),
+			common.Section(th, "About", common.Facts(th, aboutFacts(c, e))),
+			common.Section(th, "Networks", func(gtx layout.Context) layout.Dimensions { return layoutNetworks(gtx, e, c) }),
 			o.events(e, r.ID),
 		)
 	}
-	return columns(gtx, th, unit.Dp(300), load, facts)
+	return common.Columns(gtx, th, unit.Dp(300), load, facts)
 }
 
 func (o *overviewTab) layoutCPU(gtx layout.Context, e *env.Env, c *store.Container) layout.Dimensions {
@@ -243,7 +243,7 @@ func (o *overviewTab) events(e *env.Env, id model.ID) layout.Widget {
 	if len(lines) == 0 {
 		return nil
 	}
-	return section(e.Th, "Recent", common.TimeLines(e, lines))
+	return common.Section(e.Th, "Recent", common.TimeLines(e, lines))
 }
 
 // composeProject is the project a container is a service of, and the way to its
@@ -278,5 +278,5 @@ func (o *overviewTab) composeProject(gtx layout.Context, e *env.Env, c *store.Co
 	if c.Compose.WorkingDir != "" {
 		rows = append(rows, common.Row{Title: "Folder", Detail: c.Compose.WorkingDir, Control: icon(&o.folder, icons.FolderOpen, "Open the folder")})
 	}
-	return section(th, "Project", func(gtx layout.Context) layout.Dimensions { return o.project.Layout(gtx, th, rows...) })
+	return common.Section(th, "Project", func(gtx layout.Context) layout.Dimensions { return o.project.Layout(gtx, th, rows...) })
 }

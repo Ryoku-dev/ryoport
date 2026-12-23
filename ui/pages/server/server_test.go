@@ -8,6 +8,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/remote"
 	"github.com/ryoku-dev/ryoport/internal/store"
+	"github.com/ryoku-dev/ryoport/ui/env"
 )
 
 func TestProofSentenceOnline(t *testing.T) {
@@ -98,7 +99,7 @@ func TestValidateDraft(t *testing.T) {
 	}{
 		{
 			name:  "valid",
-			input: validationInput{Alias: "build_01", Host: "build.example.com", Port: "2222", Tunnel: "L:8080:127.0.0.1:80"},
+			input: validationInput{Alias: "build_01", Host: "build.example.com", Port: "2222"},
 		},
 		{
 			name:  "missing required fields",
@@ -123,11 +124,6 @@ func TestValidateDraft(t *testing.T) {
 			name:  "port above range",
 			input: validationInput{Alias: "host", Host: "host", Port: "65536"},
 			want:  validationErrors{Port: "Port must be from 1 to 65535."},
-		},
-		{
-			name:  "bad tunnel",
-			input: validationInput{Alias: "host", Host: "host", Port: "22", Tunnel: "L:8080"},
-			want:  validationErrors{Tunnel: "Use L:port:host:port, R:port:host:port, or D:port."},
 		},
 	}
 	for _, test := range tests {
@@ -160,19 +156,63 @@ func TestDraftFieldErrorWaitsForEditedBlur(t *testing.T) {
 	}
 }
 
-func TestValidateTunnelSpec(t *testing.T) {
-	for _, spec := range []string{
-		"L:8080:127.0.0.1:80",
-		"R:127.0.0.1:9000:localhost:9000",
-		"D:1080",
+func TestTunnelSpec(t *testing.T) {
+	for _, test := range []struct {
+		kind             int
+		port, host, dest string
+		want             string
+	}{
+		{tunnelHere, "8080", "127.0.0.1", "80", "L:8080:127.0.0.1:80"},
+		{tunnelHere, "5432", "", "", "L:5432:localhost:5432"},
+		{tunnelThere, "9000", "localhost", "3000", "R:9000:localhost:3000"},
+		{tunnelProxy, "1080", "", "", "D:1080"},
+		{tunnelProxy, "70000", "", "", ""},
+		{tunnelHere, "80", "bad host", "80", ""},
+		{tunnelHere, "", "db", "5432", ""},
 	} {
-		if errText := validateTunnelSpec(spec); errText != "" {
-			t.Errorf("validateTunnelSpec(%q) = %q", spec, errText)
+		spec, problem := tunnelSpec(test.kind, test.port, test.host, test.dest)
+		if spec != test.want || (problem == "") != (test.want != "") {
+			t.Errorf("tunnelSpec(%d, %q, %q, %q) = %q, %q", test.kind, test.port, test.host, test.dest, spec, problem)
 		}
 	}
-	for _, spec := range []string{"", "8080:host:80", "D:70000", "L:80:bad host:80"} {
-		if errText := validateTunnelSpec(spec); errText == "" {
-			t.Errorf("validateTunnelSpec(%q) accepted an invalid spec", spec)
+}
+
+// A tunnel that could not be opened keeps what was typed and says why.
+func TestTunnelFailureKeepsTheFields(t *testing.T) {
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	server := &store.Server{Host: remote.Host{Alias: "atlas"}}
+	tab := tunnelsTab{asked: "L:8080:localhost:80", askedAt: now}
+	tab.port.SetText("8080")
+	snap := &store.Snapshot{Events: []model.Event{{At: now.Add(time.Second), Target: "server:atlas", Level: model.EventError, Text: "Couldn't open tunnel to atlas: port 8080 is taken", Detail: "port 8080 is taken"}}}
+	tab.settle(&env.Env{Snap: snap, Now: now.Add(2 * time.Second)}, server)
+	if tab.asked != "" || tab.err != "port 8080 is taken" || tab.port.Text() != "8080" {
+		t.Fatalf("after a failure: asked %q, err %q, port %q", tab.asked, tab.err, tab.port.Text())
+	}
+	tab.asked = "L:8080:localhost:80"
+	server.Tunnels = []remote.Tunnel{{ID: "t", Kind: "local", Spec: "8080:localhost:80"}}
+	tab.settle(&env.Env{Snap: snap, Now: now}, server)
+	if tab.asked != "" || tab.err != "" || tab.port.Text() != "" {
+		t.Fatalf("after it opened: asked %q, err %q, port %q", tab.asked, tab.err, tab.port.Text())
+	}
+}
+
+func TestAppFrom(t *testing.T) {
+	have := []remote.App{{Name: "Photos", URL: "https://p.example"}}
+	if app, problem := appFrom("", "grafana.lan:3000", have); problem != "" || app.Name != "grafana.lan" || app.URL != "https://grafana.lan:3000" {
+		t.Errorf("a bare address gave %#v, %q", app, problem)
+	}
+	for _, bad := range [][2]string{{"Photos", "https://x.example"}, {"x", ""}, {"x", "ftp://x"}, {"x", "javascript:alert(1)"}} {
+		if _, problem := appFrom(bad[0], bad[1], have); problem == "" {
+			t.Errorf("appFrom(%q, %q) was accepted", bad[0], bad[1])
 		}
+	}
+}
+
+func TestRestartCommandQuotesAndSkipsSudoForRoot(t *testing.T) {
+	if got := restartCommand("root", `dev-x\x2d.mount`); !strings.HasPrefix(got, `systemctl restart 'dev-x\x2d.mount'; `) {
+		t.Errorf("root: %s", got)
+	}
+	if got := restartCommand("sam", "nginx"); !strings.HasPrefix(got, "sudo systemctl restart 'nginx'; ") {
+		t.Errorf("sam: %s", got)
 	}
 }

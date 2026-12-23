@@ -1,199 +1,244 @@
 package machine
 
 import (
+	"cmp"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"gioui.org/layout"
+
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/ui/format"
+	"github.com/ryoku-dev/ryoport/ui/icons"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
-var displayOptions = [...]string{"Window", "SPICE", "Headless"}
+// choice is a value of the machine's configuration, its name and what it
+// means.
+type choice struct{ value, name, says string }
 
-type hardwareState struct {
-	cores, ram, disk        kit.Stepper
-	display                 kit.Picker
-	tpm, secureBoot         kit.Toggle
-	displayIndex            int
-	lastCores, lastRAM      int
-	lastDisk                int
-	lastDisplay             string
-	lastTPM, lastSecureBoot bool
-	initialized             bool
-	rows                    common.Group
+var screens = []choice{
+	{"gtk", "Window", "Opens in a window when it starts."},
+	{"spice", "SPICE", "Opens in a SPICE viewer, which shares the clipboard."},
+	{"none", "No screen", "Runs in the background. Reach it by SSH."},
 }
 
-func (h *hardwareState) reset() { h.initialized = false }
+var networks = []choice{
+	{"", "Shared", "Uses this computer's connection. Others can't reach it."},
+	{"restrict", "Cut off", "Reaches nothing. Only forwarded ports lead in."},
+	{"none", "None", "Has no network card at all."},
+}
 
-func (h *hardwareState) sync(machine *store.Machine) {
-	if machine == nil {
-		return
+func hostCores(e *env.Env) int { return max(e.Snap.HostStats.Cores, runtime.NumCPU()) }
+
+func names(choices []choice) []string {
+	out := make([]string, len(choices))
+	for i, c := range choices {
+		out[i] = c.name
 	}
-	cores := leadingInt(machine.Cores)
-	ram := sizeGB(machine.RAM)
-	disk := sizeGB(machine.Disk)
-	display := displayConfig(machine.Display)
-	if !h.initialized || cores != h.lastCores {
-		h.cores.Value = max(1, cores)
-		h.lastCores = cores
+	return out
+}
+
+func screenOf(display string) int {
+	switch strings.ToLower(strings.TrimSpace(display)) {
+	case "spice":
+		return 1
+	case "none", "headless":
+		return 2
 	}
-	if !h.initialized || ram != h.lastRAM {
-		h.ram.Value = max(1, ram)
-		h.lastRAM = ram
+	return 0
+}
+
+// networkChoices are the networks to pick from: a bridge set by hand in the
+// file is one more.
+func networkChoices(now string) ([]choice, int) {
+	if i := slices.IndexFunc(networks, func(c choice) bool { return c.value == now || c.value == "" && (now == "nat" || now == "user") }); i >= 0 {
+		return networks, i
 	}
-	if !h.initialized || disk != h.lastDisk {
-		h.disk.Value = max(1, disk)
-		h.lastDisk = disk
+	return append(slices.Clone(networks), choice{now, now, "Joins your network through the bridge " + now + "."}), len(networks)
+}
+
+// settle is how long a stepper rests before its value is written, so a few
+// clicks in a row are one change.
+const settle = 700 * time.Millisecond
+
+type hardwareState struct {
+	cores, ram           kit.Stepper
+	screen, network      kit.Picker
+	tpm, secureBoot      kit.Toggle
+	grow                 kit.Plaque
+	coresLater, ramLater *time.Timer
+	seen                 [4]string
+	compute, screenRows  common.Group
+	security             common.Group
+}
+
+func (h *hardwareState) reset() { h.seen = [4]string{} }
+
+// sync takes over what the machine's file says, where that changed.
+func (h *hardwareState) sync(e *env.Env, machine *store.Machine) {
+	h.cores.Min, h.cores.Max, h.cores.Unit = 1, max(hostCores(e), leadingInt(machine.Cores)), "cores"
+	h.ram.Min, h.ram.Max, h.ram.Unit, h.ram.Editable = 1, max(int(e.Snap.HostStats.MemoryTotal>>30), sizeGB(machine.RAM), 1), "GB", true
+	if e.Snap.HostStats.MemoryTotal == 0 {
+		h.ram.Max = 1024
 	}
-	if !h.initialized || display != h.lastDisplay {
-		h.displayIndex = displayOptionIndex(display)
-		h.lastDisplay = display
+	now := [4]string{"c" + machine.Cores, "r" + machine.RAM, "t" + strconv.FormatBool(machine.TPM), "s" + strconv.FormatBool(machine.SecureBoot)}
+	defaults := e.Snap.Settings.Defaults
+	if now[0] != h.seen[0] {
+		h.cores.Value = max(1, cmp.Or(leadingInt(machine.Cores), defaults.Cores))
 	}
-	if !h.initialized || machine.TPM != h.lastTPM {
+	if now[1] != h.seen[1] {
+		h.ram.Value = max(1, cmp.Or(sizeGB(machine.RAM), defaults.RAMGB))
+	}
+	if now[2] != h.seen[2] {
 		h.tpm.Value = machine.TPM
-		h.lastTPM = machine.TPM
 	}
-	if !h.initialized || machine.SecureBoot != h.lastSecureBoot {
+	if now[3] != h.seen[3] {
 		h.secureBoot.Value = machine.SecureBoot
-		h.lastSecureBoot = machine.SecureBoot
 	}
-	h.cores.Min, h.cores.Max, h.cores.Step = 1, 64, 1
-	h.ram.Min, h.ram.Max, h.ram.Step = 1, 256, 1
-	h.disk.Min, h.disk.Max, h.disk.Step = 8, 4096, 8
-	h.initialized = true
+	h.seen = now
+}
+
+// later writes a setting once its control has rested. It is a timer, so a
+// change made just before leaving the page is still written.
+func later(timer **time.Timer, e *env.Env, name, key, value string) {
+	if *timer != nil {
+		(*timer).Stop()
+	}
+	ops := e.Ops
+	*timer = time.AfterFunc(settle, func() { ops.SetConfig(name, key, value) })
 }
 
 func (v *View) layoutHardware(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Dimensions {
+	th, h, name := e.Th, &v.hardware, resource.Name
 	if machine == nil {
-		return kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, "Hardware details are not available.")(gtx)
+		return kit.Text(th, th.T.Body, th.R.Fg2, "Hardware details are not available.")(gtx)
 	}
-	v.hardware.sync(machine)
-	editable := resource.State == model.StateStopped || resource.State == model.StateAbsent
-	beforeTPM, beforeSecure := v.hardware.tpm.Value, v.hardware.secureBoot.Value
-	controlGTX := func(gtx layout.Context) layout.Context {
-		if !editable {
-			return gtx.Disabled()
-		}
-		return gtx
+	h.sync(e, machine)
+	off := resource.State == model.StateStopped || resource.State == model.StateAbsent
+	tpm, secureBoot := h.tpm.Value, h.secureBoot.Value
+	if h.grow.Clicked(gtx) {
+		askSize(e, name, machine)
 	}
+	choices, network := networkChoices(machine.Network)
 
-	children := []layout.FlexChild{
-		layout.Rigid(common.SectionTitle(e.Th, "Hardware", nil)),
+	automatic := func(value, plain string) string {
+		if value == "" || value == "auto" {
+			return plain + " Chosen for you until you set it."
+		}
+		return plain
 	}
-	if !editable {
-		children = append(children,
-			layout.Rigid(common.Note(e.Th, e.Th.T.Caption, "Stop the machine to change its hardware.")),
-			layout.Rigid(layout.Spacer{Height: 13}.Layout),
-		)
+	compute := []common.Row{
+		{Title: "Processor", Detail: automatic(machine.Cores, "This computer has "+strconv.Itoa(hostCores(e))+" cores."), Control: func(gtx layout.Context) layout.Dimensions {
+			return h.cores.Layout(gtx, th)
+		}},
+		{Title: "Memory", Detail: automatic(machine.RAM, ramWords(e)), Control: func(gtx layout.Context) layout.Dimensions {
+			return h.ram.Layout(gtx, th)
+		}},
+		{Title: "Disk", Detail: diskWords(machine, off), Control: func(gtx layout.Context) layout.Dimensions {
+			if !off {
+				gtx = gtx.Disabled()
+			}
+			h.grow.Small, h.grow.Kind, h.grow.Icon, h.grow.Label = true, kit.PlaqueTonal, icons.Add, "Grow…"
+			if !machine.Installed {
+				h.grow.Label = "Change…"
+			}
+			return h.grow.Layout(gtx, th)
+		}},
 	}
-	rows := []common.Row{
-		hardwareRow(e, "Processor", "Virtual CPU cores", func(gtx layout.Context) layout.Dimensions {
-			v.hardware.cores.Unit = "cores"
-			return v.hardware.cores.Layout(controlGTX(gtx), e.Th)
-		}),
-		hardwareRow(e, "Memory", "Memory reserved for the guest", func(gtx layout.Context) layout.Dimensions {
-			v.hardware.ram.Unit = "GB"
-			return v.hardware.ram.Layout(controlGTX(gtx), e.Th)
-		}),
-		hardwareRow(e, "Disk size", "The configured virtual disk capacity", func(gtx layout.Context) layout.Dimensions {
-			v.hardware.disk.Unit = "GB"
-			return v.hardware.disk.Layout(controlGTX(gtx), e.Th)
-		}),
-		hardwareRow(e, "Display", "How the machine opens", func(gtx layout.Context) layout.Dimensions {
-			pickerGTX := controlGTX(gtx)
-			pickerGTX.Constraints.Max.X = min(pickerGTX.Constraints.Max.X, pickerGTX.Dp(240))
-			return v.hardware.display.Layout(pickerGTX, e.Th, "", displayOptions[:], v.hardware.displayIndex)
-		}),
-		hardwareRow(e, "TPM", "A virtual trusted platform module", func(gtx layout.Context) layout.Dimensions {
-			v.hardware.tpm.Label = ""
-			return v.hardware.tpm.Layout(controlGTX(gtx), e.Th)
-		}),
-		hardwareRow(e, "Secure boot", "Verify the guest boot chain", func(gtx layout.Context) layout.Dimensions {
-			v.hardware.secureBoot.Label = ""
-			return v.hardware.secureBoot.Layout(controlGTX(gtx), e.Th)
-		}),
+	pick := func(p *kit.Picker, choices []choice, now int) layout.Widget {
+		return func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(160))
+			return p.Layout(gtx, th, "", names(choices), now)
+		}
 	}
-	facts := []kit.Fact{
-		{Label: "Guest address", Value: guestIP(machine), Mono: true},
-		{Label: "Guest OS", Value: guestOS(e, machine)},
-		{Label: "Uptime", Value: uptimeValue(machine), Mono: true},
-		{Label: "Display", Value: displayName(machine.Display)},
-		{Label: "Snapshots", Value: strconv.Itoa(len(userSnapshots(machine.Snapshots))), Mono: true},
+	screenRows := []common.Row{
+		{Title: "Screen", Detail: screens[screenOf(machine.Display)].says, Control: pick(&h.screen, screens, screenOf(machine.Display))},
+		{Title: "Network", Detail: choices[network].says, Control: pick(&h.network, choices, network)},
 	}
-	children = append(children,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.hardware.rows.Layout(gtx, e.Th, rows...) }),
-		layout.Rigid(layout.Spacer{Height: 21}.Layout),
-		layout.Rigid(common.SectionTitle(e.Th, "Machine facts", nil)),
-		layout.Rigid(common.Facts(e.Th, facts)),
+	security := []common.Row{
+		{Title: "Secure Boot", Detail: "It starts only systems signed by a known maker.", Control: func(gtx layout.Context) layout.Dimensions { return h.secureBoot.Layout(gtx, th) }},
+		{Title: "TPM", Detail: "A security chip, which Windows 11 asks for.", Control: func(gtx layout.Context) layout.Dimensions { return h.tpm.Layout(gtx, th) }},
+	}
+	group := func(g *common.Group, rows []common.Row) layout.Widget {
+		return func(gtx layout.Context) layout.Dimensions { return g.Layout(gtx, th, rows...) }
+	}
+	dims := common.Stack(gtx, th.Sp.S5,
+		common.Section(th, "Resources", group(&h.compute, compute)),
+		common.Section(th, "Screen and network", group(&h.screenRows, screenRows)),
+		common.Section(th, "Security", group(&h.security, security)),
 	)
-	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
-	if editable {
-		v.hardware.apply(gtx, e, resource.Name, beforeTPM, beforeSecure)
+
+	if h.cores.Changed() {
+		later(&h.coresLater, e, name, "cpu_cores", strconv.Itoa(h.cores.Value))
+	}
+	if h.ram.Changed() {
+		later(&h.ramLater, e, name, "ram", strconv.Itoa(h.ram.Value)+"G")
+	}
+	if i, ok := h.screen.Changed(gtx); ok {
+		e.Ops.SetConfig(name, "display", screens[i].value)
+	}
+	if i, ok := h.network.Changed(gtx); ok {
+		e.Ops.SetConfig(name, "network", choices[i].value)
+	}
+	if h.tpm.Value != tpm {
+		e.Ops.SetConfig(name, "tpm", onOff(h.tpm.Value))
+	}
+	if h.secureBoot.Value != secureBoot {
+		e.Ops.SetConfig(name, "secureboot", onOff(h.secureBoot.Value))
 	}
 	return dims
 }
 
-func (h *hardwareState) apply(gtx layout.Context, e *env.Env, name string, beforeTPM, beforeSecure bool) {
-	if h.cores.Changed() {
-		e.Ops.SetConfig(name, "cpu_cores", strconv.Itoa(h.cores.Value))
+func ramWords(e *env.Env) string {
+	if total := e.Snap.HostStats.MemoryTotal; total > 0 {
+		return "This computer has " + format.Bytes(int64(total)) + "."
 	}
-	if h.ram.Changed() {
-		e.Ops.SetConfig(name, "ram", strconv.Itoa(h.ram.Value)+"G")
-	}
-	if h.disk.Changed() {
-		e.Ops.SetConfig(name, "disk_size", strconv.Itoa(h.disk.Value)+"G")
-	}
-	if index, ok := h.display.Changed(gtx); ok && index >= 0 && index < len(displayOptions) {
-		h.displayIndex = index
-		e.Ops.SetConfig(name, "display", displayConfigValue(index))
-	}
-	if h.tpm.Value != beforeTPM {
-		e.Ops.SetConfig(name, "tpm", onOff(h.tpm.Value))
-	}
-	if h.secureBoot.Value != beforeSecure {
-		e.Ops.SetConfig(name, "secureboot", onOff(h.secureBoot.Value))
-	}
+	return "Taken from this computer while it runs."
 }
 
-func hardwareRow(e *env.Env, label, detail string, control layout.Widget) common.Row {
-	return common.Row{Title: label, Detail: detail, Control: control}
+func diskWords(machine *store.Machine, off bool) string {
+	words := stoppedDisk(machine)
+	if machine.Installed {
+		words += " used. A disk can grow, not shrink."
+		if !off {
+			words = stoppedDisk(machine) + " used. Shut it down to grow the disk."
+		}
+	}
+	return words
 }
 
-func displayConfig(value string) string {
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "spice":
-		return "spice"
-	case "none", "headless":
-		return "headless"
-	default:
-		return "window"
+// askSize asks for the disk's new size. The guest still has to grow its own
+// partition into it, which is said before and not after.
+func askSize(e *env.Env, name string, machine *store.Machine) {
+	have := sizeGB(machine.Disk)
+	prompt := env.Prompt{
+		Title: "Grow the disk of " + name, Body: "The system inside sees the extra room as free space. Grow its partition into it from there.",
+		Label: "New size in GB", Value: strconv.Itoa(max(have, 8) * 2), Action: "Grow",
+		Check: func(text string) string {
+			size, err := strconv.Atoi(strings.TrimSpace(text))
+			switch {
+			case err != nil || size < 1 || size > 16384:
+				return "Use a whole number of GB, such as 64."
+			case machine.Installed && size <= have:
+				return "It is " + strconv.Itoa(have) + " GB now. A disk can only grow."
+			}
+			return ""
+		},
+		Run: func(text string) { e.Ops.Resize(name, strings.TrimSpace(text)+"G") },
 	}
-}
-
-func displayOptionIndex(value string) int {
-	switch displayConfig(value) {
-	case "spice":
-		return 1
-	case "headless":
-		return 2
-	default:
-		return 0
+	if !machine.Installed {
+		prompt.Title, prompt.Body, prompt.Action = "Disk size of "+name, "The disk is made on the first start.", "Save"
+		prompt.Value = strconv.Itoa(cmp.Or(have, e.Snap.Settings.Defaults.DiskGB, 64))
+		prompt.Run = func(text string) { e.Ops.SetConfig(name, "disk_size", strings.TrimSpace(text)+"G") }
 	}
-}
-
-func displayConfigValue(index int) string {
-	switch index {
-	case 1:
-		return "spice"
-	case 2:
-		return "none"
-	default:
-		return "gtk"
-	}
+	e.Nav.AskText(prompt)
 }
 
 func onOff(on bool) string {

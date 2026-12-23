@@ -2,28 +2,42 @@ package machine
 
 import (
 	"gioui.org/layout"
+	"gioui.org/unit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/acts"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
-var machineTabs = [...]string{"Overview", "Hardware", "Snapshots", "Sharing"}
+const (
+	tabSnapshots = "Snapshots"
+	columnMin    = unit.Dp(300)
+)
+
+var machineTabs = [...]string{"Overview", "Hardware", tabSnapshots, "Sharing"}
 
 type View struct {
 	header common.Header
 	pane   common.Pane
 
-	acts              actState
-	hardware          hardwareState
-	snapshots         snapshotState
-	sharing           sharingState
-	net               networkState
-	install           kit.Plaque
-	overviewSnapshots kit.Plaque
-	machineKey        string
+	bar        acts.Bar
+	restart    kit.Plaque
+	hardware   hardwareState
+	snapshots  snapshotState
+	sharing    sharingState
+	net        networkState
+	install    kit.Plaque
+	machineKey string
+
+	// The overview's own controls.
+	copies           []kit.IconPlaque
+	takeNow, showAll kit.Plaque
+	connectRows      common.Group
+	newestRows       common.Group
 }
 
 func New() *View { return &View{} }
@@ -42,14 +56,10 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	job, making := e.Snap.JobFor(id)
 	if v.machineKey != id.Key() {
 		v.machineKey = id.Key()
-		v.acts.reset()
 		v.hardware.reset()
-		v.snapshots.reset()
 		v.sharing.reset()
 		v.net.reset()
 	}
-	v.acts.handleClicks(gtx, e, resource, machine, job, making)
-
 	outline := -1.0
 	tone := resource.State.Tone()
 	proof := proofFor(machine, resource, e.Snap.Events, e.Now)
@@ -59,17 +69,15 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		proof = jobProof(job)
 	}
 
-	mark := common.Mark(e, resource, 44, e.Th.R.Fg)
 	header := func(gtx layout.Context) layout.Dimensions {
 		return v.header.Layout(gtx, e, common.HeaderContent{
 			Tone:    tone,
-			Mark:    mark,
+			Mark:    common.Mark(e, resource, 32, e.Th.R.Fg),
 			Name:    resource.Name,
 			Outline: outline,
 			Proof:   proof,
-			Note:    startedNote(resource, e.Snap.Events, e.Now),
-			Acts:    v.actsWidget(e, resource, machine, job, making),
-			Below:   v.acts.belowWidget(e, resource.Name),
+			Acts:    func(gtx layout.Context) layout.Dimensions { return v.bar.Layout(gtx, e, acts.For(e, id)) },
+			Below:   v.restartNote(gtx, e, resource, machine),
 		})
 	}
 
@@ -105,6 +113,34 @@ func (v *View) tabBody(e *env.Env, resource model.Resource, machine *store.Machi
 		return func(gtx layout.Context) layout.Dimensions {
 			return v.layoutOverview(gtx, e, resource, machine)
 		}
+	}
+}
+
+// restartNote says that what was changed waits for a restart, with the button
+// for it.
+func (v *View) restartNote(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Widget {
+	if machine == nil || !machine.RestartToApply || resource.State != model.StateRunning {
+		return nil
+	}
+	if v.restart.Clicked(gtx) {
+		e.Ops.Restart(resource.Name)
+	}
+	th := e.Th
+	return func(gtx layout.Context) layout.Dimensions {
+		return appkit.ToneCard(gtx, th, 0, model.ToneBusy, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: th.Sp.S2, Bottom: th.Sp.S2, Left: th.Sp.S4, Right: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
+					layout.Rigid(appkit.Icon(th, icons.RestartAlt, 20, th.R.Fg2)),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return kit.Label{Style: th.T.Body, Color: th.R.Fg}.Layout(gtx, th, "Your changes are saved. They take effect when it restarts.")
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						v.restart.Small, v.restart.Kind, v.restart.Label = true, kit.PlaqueTonal, "Restart now"
+						return v.restart.Layout(gtx, th)
+					}),
+				)
+			})
+		})
 	}
 }
 

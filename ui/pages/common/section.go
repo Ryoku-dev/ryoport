@@ -47,3 +47,21 @@ func headLine(gtx layout.Context, th *theme.Theme, label, trailing layout.Widget
 		layout.Rigid(trailing),
 	)
 }
+
+// Meter is a reading on one line, over a bar where it is a share of something.
+func Meter(th *theme.Theme, name, reading string, share float64) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		line := func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
+				layout.Flexed(1, kit.Text(th, th.T.Body, th.R.Fg2, name)),
+				layout.Rigid(kit.Text(th, th.T.Mono, th.R.Fg, reading)),
+			)
+		}
+		if share < 0 {
+			return line(gtx)
+		}
+		return Stack(gtx, th.Sp.S2, line, func(gtx layout.Context) layout.Dimensions {
+			return kit.BladeMeter{Fraction: share, Ink: th.R.Fg2}.Layout(gtx, th)
+		})
+	}
+}

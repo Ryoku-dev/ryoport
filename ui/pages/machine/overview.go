@@ -2,20 +2,18 @@ package machine
 
 import (
 	"fmt"
-	"image"
 	"strconv"
 	"strings"
 	"time"
 
 	"gioui.org/layout"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
+	"github.com/ryoku-dev/ryoport/ui/pages/acts"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -34,14 +32,7 @@ func proofFor(machine *store.Machine, resource model.Resource, events []model.Ev
 		if facts != "" {
 			opening += " " + facts + "."
 		}
-		spans := []common.Span{{Text: opening}}
-		if machine.Stats != nil && machine.Stats.GuestIP != "" {
-			spans = append(spans,
-				common.Span{Text: " Guest "},
-				common.Span{Text: machine.Stats.GuestIP + ".", Mono: true},
-			)
-		}
-		return spans
+		return []common.Span{{Text: opening}}
 	case model.StateStarting, model.StateStopping, model.StateCreating:
 		opening := resource.State.Label() + "."
 		if facts != "" {
@@ -131,15 +122,6 @@ func transitionAt(events []model.Event, id model.ID, text string) (time.Time, bo
 	}
 	return time.Time{}, false
 }
-func startedNote(resource model.Resource, events []model.Event, now time.Time) string {
-	if resource.State != model.StateRunning && resource.State != model.StatePaused && resource.State != model.StateStarting {
-		return ""
-	}
-	if at, ok := transitionAt(events, resource.ID, "Started "+resource.Name); ok {
-		return "Started " + format.Ago(at, now) + " from Ryoport."
-	}
-	return ""
-}
 
 func hardwarePhrase(machine *store.Machine) string {
 	if machine == nil {
@@ -193,129 +175,192 @@ func pluralString(value, one, many string) string {
 }
 
 func (v *View) layoutOverview(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Dimensions {
+	th := e.Th
 	if machine == nil {
-		return kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, "Machine details are still arriving.")(gtx)
+		return kit.Text(th, th.T.Body, th.R.Fg2, "Machine details are still arriving.")(gtx)
 	}
+	recent := v.recent(e, resource)
+	about := common.Section(th, "About", common.Facts(th, aboutFacts(e, resource, machine)))
+	snapshots := common.Section(th, "Snapshots", func(gtx layout.Context) layout.Dimensions {
+		return v.layoutNewest(gtx, e, resource, machine)
+	})
 	if resource.State != model.StateRunning && resource.State != model.StatePaused {
-		return v.layoutStoppedOverview(gtx, e, resource, machine)
+		return common.Columns(gtx, th, columnMin,
+			func(gtx layout.Context) layout.Dimensions { return common.Stack(gtx, th.Sp.S5, about) },
+			func(gtx layout.Context) layout.Dimensions { return common.Stack(gtx, th.Sp.S5, snapshots, recent) },
+		)
 	}
-
 	v.net.update(machine, e.Snap.At)
-	return layoutOverviewColumns(gtx,
+	return common.Columns(gtx, th, columnMin,
 		func(gtx layout.Context) layout.Dimensions {
-			return v.layoutReadings(gtx, e, resource, machine)
+			return common.Stack(gtx, th.Sp.S5,
+				func(gtx layout.Context) layout.Dimensions { return v.layoutLoad(gtx, e, resource, machine) },
+				v.connect(gtx, e, resource, machine),
+			)
 		},
 		func(gtx layout.Context) layout.Dimensions {
-			return v.layoutOverviewSharing(gtx, e, resource, machine)
+			return common.Stack(gtx, th.Sp.S5, snapshots, about, recent)
 		},
 	)
 }
 
-func (v *View) layoutReadings(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Dimensions {
+// layoutLoad is what the machine takes now: its processor over time, and the
+// rest as one line each.
+func (v *View) layoutLoad(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Dimensions {
+	th := e.Th
 	cpu := seriesValues(e.Snap.Series(resource.ID, model.MetricCPU))
 	memory := lastValue(e.Snap.Series(resource.ID, model.MetricMem))
-	memoryTotal := format.ParseSize(machine.RAM)
-	memoryUsed := int64(float64(memoryTotal) * memory)
-	diskTotal := format.ParseSize(machine.Disk)
-	diskFrac := 0.0
+	memoryTotal, diskTotal := format.ParseSize(machine.RAM), format.ParseSize(machine.Disk)
+	of := func(used, total int64) string {
+		if total <= 0 {
+			return format.Bytes(used)
+		}
+		return format.Bytes(used) + " of " + format.Bytes(total)
+	}
+	diskShare := 0.0
 	if diskTotal > 0 {
-		diskFrac = float64(machine.DiskUsed) / float64(diskTotal)
+		diskShare = float64(machine.DiskUsed) / float64(diskTotal)
 	}
-	network := format.Rate(v.net.inbound) + " in, " + format.Rate(v.net.outbound) + " out"
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(section(e, "CPU over the last 10 minutes", percentReading(cpu), true, func(gtx layout.Context) layout.Dimensions {
-			return chartWithGrid(gtx, e, cpu)
-		})),
-		layout.Rigid(section(e, "Memory", format.Bytes(memoryUsed)+" of "+displaySize(machine.RAM), false, func(gtx layout.Context) layout.Dimensions {
-			return kit.BladeMeter{Fraction: memory, Ink: e.Th.R.Fg2}.Layout(gtx, e.Th)
-		})),
-		layout.Rigid(section(e, "Disk", format.Bytes(machine.DiskUsed)+" of "+displaySize(machine.Disk), false, func(gtx layout.Context) layout.Dimensions {
-			return kit.BladeMeter{Fraction: diskFrac, Ink: e.Th.R.Fg2}.Layout(gtx, e.Th)
-		})),
-		layout.Rigid(section(e, "Network", network, false, func(gtx layout.Context) layout.Dimensions {
-			return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, gtx.Dp(1))}
-		})),
-	)
-}
-
-func (v *View) layoutStoppedOverview(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Dimensions {
-	v.overviewSnapshots.Small = true
-	if v.overviewSnapshots.Clicked(gtx) {
-		e.Nav.SetTab(model.KindMachine, "Snapshots")
-	}
-	startDisplay := displayName(string(store.StartDisplay(e.Snap)))
-	configuredDisplay := displayName(e.Snap.Settings.Defaults.Display)
-	intro := "Start opens this machine in a window."
-	switch startDisplay {
-	case "SPICE":
-		intro = "Start opens this machine with SPICE."
-	case "Headless":
-		intro = "Start runs this machine without a display."
-	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(common.Quiet(e.Th, e.Th.T.Body, intro)),
-		layout.Rigid(layout.Spacer{Height: 21}.Layout),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layoutOverviewColumns(gtx,
-				func(gtx layout.Context) layout.Dimensions {
-					return v.layoutStoppedReadings(gtx, e, resource, machine, configuredDisplay, startDisplay)
-				},
-				func(gtx layout.Context) layout.Dimensions {
-					return v.layoutOverviewSharing(gtx, e, resource, machine)
-				},
+	return common.Stack(gtx, th.Sp.S4,
+		common.Figure(th, "Processor", kit.Text(th, th.T.Mono, th.R.Fg, percentReading(cpu)), func(gtx layout.Context) layout.Dimensions {
+			return kit.EngravedChart{Values: cpu, Min: 0, Max: 1, Height: 138, Ticks: []string{"10 min ago", "5 min", "now"}, Empty: "Measuring"}.Layout(gtx, th)
+		}),
+		common.OnCard(th, func(gtx layout.Context) layout.Dimensions {
+			return common.Stack(gtx, th.Sp.S4,
+				common.Meter(th, "Memory", of(int64(float64(memoryTotal)*memory), memoryTotal), memory),
+				common.Meter(th, "Disk", of(machine.DiskUsed, diskTotal), diskShare),
+				common.Meter(th, "Network", format.Rate(v.net.inbound)+" in, "+format.Rate(v.net.outbound)+" out", -1),
 			)
 		}),
 	)
 }
 
-func layoutOverviewColumns(gtx layout.Context, left, right layout.Widget) layout.Dimensions {
-	if gtx.Constraints.Max.X < gtx.Dp(660) {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(left),
-			layout.Rigid(layout.Spacer{Height: 21}.Layout),
-			layout.Rigid(right),
-		)
+// connect is every way into the running machine, ready to copy.
+func (v *View) connect(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Widget {
+	type way struct{ title, value string }
+	var ways []way
+	if machine.SSH != "" {
+		ways = append(ways, way{"From a terminal", acts.SSHCommand(machine)})
 	}
-	return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(34)}.Layout(gtx,
-		layout.Flexed(1.1, left),
-		layout.Flexed(.9, right),
-	)
+	for _, forward := range machine.Forwards {
+		ways = append(ways, way{"Its port " + forward.Guest, "localhost:" + forward.Host})
+	}
+	if ip := guestIP(machine); ip != "" {
+		ways = append(ways, way{"Its own address", ip})
+	}
+	if len(ways) == 0 {
+		return nil
+	}
+	if len(v.copies) < len(ways) {
+		v.copies = make([]kit.IconPlaque, len(ways))
+	}
+	rows := make([]common.Row, len(ways))
+	for i, way := range ways {
+		button := &v.copies[i]
+		if button.Clicked(gtx) {
+			e.Nav.Copy(way.value, way.value)
+		}
+		rows[i] = common.Row{Title: way.value, Detail: way.title, Control: func(gtx layout.Context) layout.Dimensions {
+			button.Small, button.Kind, button.Icon, button.Description = true, kit.PlaqueQuiet, icons.ContentCopy, "Copy "+way.value
+			return button.Layout(gtx, e.Th)
+		}}
+	}
+	return common.Section(e.Th, "Connect", func(gtx layout.Context) layout.Dimensions { return v.connectRows.Layout(gtx, e.Th, rows...) })
 }
 
-func (v *View) layoutStoppedReadings(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine, display, startDisplay string) layout.Dimensions {
-	diskReading, diskDetail := stoppedDiskFact(machine)
-	snapshots := userSnapshots(machine.Snapshots)
-	snapshotReading := fmt.Sprintf("%d %s", len(snapshots), plural(len(snapshots), "snapshot", "snapshots"))
-	snapshotDetail := "No snapshots yet."
-	if len(snapshots) > 0 {
-		snapshotDetail = "Newest: " + snapshots[0].Name
-		if at, err := time.Parse(time.RFC3339, snapshots[0].Date); err == nil {
-			snapshotDetail += ", " + format.Ago(at, e.Now)
+// layoutNewest is the snapshot one would go back to, and the button for the
+// next one.
+func (v *View) layoutNewest(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Dimensions {
+	th := e.Th
+	if v.takeNow.Clicked(gtx) {
+		acts.Run(e, resource.ID, "snapshot")
+	}
+	if v.showAll.Clicked(gtx) {
+		e.Nav.SetTab(model.KindMachine, tabSnapshots)
+	}
+	kept := userSnapshots(machine.Snapshots)
+	title, detail := "None yet", "Take one before a risky change, and go back to it if it goes wrong."
+	if len(kept) > 0 {
+		title, detail = kept[0].Name, "The newest, taken "+snapshotAge(kept[0], e.Now)
+		if len(kept) > 1 {
+			detail += fmt.Sprintf(". %d in all", len(kept))
 		}
-		snapshotDetail += "."
 	}
-	bootDetail := "Boots from its virtual disk."
-	if !machine.Installed {
-		bootDetail = "Uses its configured install media before the virtual disk is created."
-	}
-	if display != startDisplay {
-		bootDetail = display + " is configured, but this host will use a window. " + bootDetail
-	}
-	snapshotBody := func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(8)}.Layout(gtx,
-			layout.Rigid(common.Quiet(e.Th, e.Th.T.Caption, snapshotDetail)),
+	act, _ := acts.Find(acts.For(e, resource.ID), "snapshot")
+	return v.newestRows.Layout(gtx, th, common.Row{Title: title, Detail: detail, Wide: true, Control: func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				v.overviewSnapshots.Kind, v.overviewSnapshots.Icon, v.overviewSnapshots.Label = kit.PlaqueQuiet, icons.Backup, "Open snapshots"
-				return v.overviewSnapshots.Layout(gtx, e.Th)
+				if len(kept) == 0 {
+					return layout.Dimensions{}
+				}
+				v.showAll.Small, v.showAll.Kind, v.showAll.Label = true, kit.PlaqueQuiet, "Show all"
+				return v.showAll.Layout(gtx, th)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if act.Off() {
+					gtx = gtx.Disabled()
+				}
+				v.takeNow.Small, v.takeNow.Kind, v.takeNow.Icon, v.takeNow.Label = true, kit.PlaqueTonal, icons.Backup, "Take one"
+				return v.takeNow.Layout(gtx, th)
 			}),
 		)
+	}})
+}
+
+func aboutFacts(e *env.Env, resource model.Resource, machine *store.Machine) []kit.Fact {
+	auto := func(value string) string {
+		if value == "" || value == "auto" {
+			return "Automatic"
+		}
+		return value
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(section(e, "Last run", lastRunReading(e.Snap.Events, resource, e.Now), false, common.Quiet(e.Th, e.Th.T.Caption, "It is not using memory or processor time now."))),
-		layout.Rigid(section(e, "Disk", diskReading, false, common.Quiet(e.Th, e.Th.T.Caption, diskDetail))),
-		layout.Rigid(section(e, "Snapshots", snapshotReading, false, snapshotBody)),
-		layout.Rigid(section(e, "Starts with", display, false, common.Quiet(e.Th, e.Th.T.Caption, bootDetail))),
-	)
+	var facts []kit.Fact
+	add := func(label, value string) {
+		if value != "" {
+			facts = append(facts, kit.Fact{Label: label, Value: value})
+		}
+	}
+	add("System", guestOS(e, machine))
+	if resource.State != model.StateRunning && resource.State != model.StatePaused {
+		cores := auto(machine.Cores)
+		if cores != "Automatic" {
+			cores += " " + pluralString(cores, "core", "cores")
+		}
+		add("Processor", cores)
+		add("Memory", auto(displaySize(machine.RAM)))
+		add("Disk", stoppedDisk(machine))
+		add("Last run", lastRunReading(e.Snap.Events, resource, e.Now))
+	}
+	choices, network := networkChoices(machine.Network)
+	add("Screen", screens[screenOf(machine.Display)].name)
+	add("Network", choices[network].name)
+	return facts
+}
+
+func stoppedDisk(machine *store.Machine) string {
+	size := displaySize(machine.Disk)
+	switch {
+	case !machine.Installed && size == "":
+		return "Made on the first start"
+	case !machine.Installed:
+		return size + ", made on the first start"
+	case size == "":
+		return format.Bytes(machine.DiskUsed)
+	}
+	return format.Bytes(machine.DiskUsed) + " of " + size
+}
+
+func (v *View) recent(e *env.Env, resource model.Resource) layout.Widget {
+	var lines []common.TimeLine
+	for _, event := range e.Snap.Events {
+		if event.Target == resource.ID && len(lines) < 5 {
+			lines = append(lines, common.TimeLine{Text: event.Text, At: event.At})
+		}
+	}
+	if len(lines) == 0 {
+		return nil
+	}
+	return common.Section(e.Th, "Recent", common.TimeLines(e, lines))
 }
 
 func lastRunReading(events []model.Event, resource model.Resource, now time.Time) string {
@@ -334,36 +379,6 @@ func lastRunReading(events []model.Event, resource model.Resource, now time.Time
 		return "Never started"
 	}
 	return format.Ago(latest, now)
-}
-
-func stoppedDiskFact(machine *store.Machine) (string, string) {
-	capacity := displaySize(machine.Disk)
-	if !machine.Installed {
-		if capacity == "" {
-			return "Not created", "No disk image exists on this computer."
-		}
-		return "Not created", capacity + " is configured for the virtual disk."
-	}
-	used := format.Bytes(max(int64(0), machine.DiskUsed))
-	if capacity == "" {
-		return used, "Space used by this machine on the computer."
-	}
-	return used + " of " + capacity, "Machine folder space used on the host against virtual disk capacity."
-}
-
-func section(e *env.Env, title, reading string, prominent bool, body layout.Widget) layout.Widget {
-	return func(gtx layout.Context) layout.Dimensions {
-		trailing := layout.Widget(nil)
-		if reading != "" {
-			style := e.Th.T.Mono
-			if prominent {
-				style = e.Th.T.Sentence
-				style.Face = e.Th.T.Mono.Face
-			}
-			trailing = kit.Text(e.Th, style, e.Th.R.Fg, reading)
-		}
-		return layout.Inset{Bottom: 13}.Layout(gtx, common.Figure(e.Th, title, trailing, body))
-	}
 }
 
 type networkState struct {
@@ -396,25 +411,6 @@ func (n *networkState) update(machine *store.Machine, at time.Time) {
 	n.inbound = float64(rx-n.rx) / seconds
 	n.outbound = float64(tx-n.tx) / seconds
 	n.at, n.rx, n.tx = at, rx, tx
-}
-
-func chartWithGrid(gtx layout.Context, e *env.Env, values []float64) layout.Dimensions {
-	chart := func(gtx layout.Context) layout.Dimensions {
-		return kit.EngravedChart{Values: values, Min: 0, Max: 1, Height: 138, Ticks: []string{"10 min ago", "5 min", "now"}}.Layout(gtx, e.Th)
-	}
-	grid := func(gtx layout.Context) layout.Dimensions {
-		size := gtx.Constraints.Min
-		plotHeight := min(size.Y, gtx.Dp(138))
-		dot := max(1, gtx.Dp(1))
-		for row := 1; row <= 3; row++ {
-			y := row * plotHeight / 4
-			for x := 0; x < size.X; x += gtx.Dp(8) {
-				paint.FillShape(gtx.Ops, e.Th.R.Vein, clip.Rect(image.Rect(x, y, min(size.X, x+gtx.Dp(2)), y+dot)).Op())
-			}
-		}
-		return layout.Dimensions{Size: size}
-	}
-	return layout.Stack{}.Layout(gtx, layout.Expanded(grid), layout.Stacked(chart))
 }
 
 func seriesValues(series *model.Series) []float64 {
@@ -477,20 +473,9 @@ func guestOS(e *env.Env, machine *store.Machine) string {
 	return slug
 }
 
-func uptimeValue(machine *store.Machine) string {
-	if machine != nil && machine.Stats != nil && machine.Stats.UptimeS != nil {
-		return format.Duration(time.Duration(*machine.Stats.UptimeS) * time.Second)
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
 	}
-	return ""
-}
-
-func displayName(display string) string {
-	switch strings.ToLower(display) {
-	case "spice":
-		return "SPICE"
-	case "none", "headless":
-		return "Headless"
-	default:
-		return "Window"
-	}
+	return many
 }
