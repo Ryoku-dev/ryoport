@@ -45,6 +45,21 @@ func (p *Pane) Layout(gtx layout.Context, e *env.Env, header layout.Widget, tabs
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
+// Headed is header with the tabs where its plate rises, for a page that lays
+// out the rest itself.
+func (p *Pane) Headed(e *env.Env, header layout.Widget, tabs []string, selected int) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		if e.Sheet == nil {
+			e.Sheet = new(env.Sheet)
+		}
+		e.Sheet.Rise = func(gtx layout.Context) layout.Dimensions {
+			p.Tabs.Labels, p.Tabs.Selected = tabs, selected
+			return p.Tabs.Layout(gtx, e.Th)
+		}
+		return header(gtx)
+	}
+}
+
 func (p *Pane) Tab(gtx layout.Context) (int, bool) {
 	return p.Tabs.Changed()
 }

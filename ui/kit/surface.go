@@ -31,9 +31,16 @@ func Lift(th *theme.Theme) {
 	th.R.Stone1, th.R.Stone2, th.R.Field = pane, pane, palette.Mix(th.R.Field, th.R.Vein, .3)
 }
 
+// BareKey in gtx.Values lays slabs straight on the plate they are on, where
+// that plate is no wider than one card.
+const BareKey = "ryoport.bare"
+
 // Slab is the library's slab: body inside a card and its inset. In Lithic the
 // library draws a card by its line alone, so its plane is laid here.
 func Slab(gtx layout.Context, th *theme.Theme, body layout.Widget) layout.Dimensions {
+	if gtx.Values[BareKey] != nil {
+		return body(gtx)
+	}
 	if th.Spec().Look.Layer {
 		return lithic.SlabContent(gtx, th, body)
 	}

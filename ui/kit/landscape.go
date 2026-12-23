@@ -6,11 +6,14 @@ import (
 	"time"
 
 	"gioui.org/f32"
+	"gioui.org/io/event"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
+	lithic "github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/model"
@@ -20,8 +23,20 @@ import (
 // first series. It grows out of the ground once, and moves on by one step with
 // each new reading.
 type Landscape struct {
+	// Scrubs lets the pointer walk back over the land.
+	Scrubs bool
+
 	grow, step anim.Tween
 	last       time.Time
+	pointed    bool
+	at         float32
+	line       Glide
+	shown      Tint
+}
+
+// Back is how many readings before the newest the pointer is at.
+func (l *Landscape) Back() (int, bool) {
+	return landscapeSteps - 1 - int(l.at*float32(landscapeSteps-1)+.5), l.pointed
 }
 
 // landscapeSteps is how many readings are in sight.
@@ -48,6 +63,9 @@ func (l *Landscape) Layout(gtx layout.Context, th *theme.Theme, ink color.NRGBA,
 	}
 	height, behind := l.grow.Value(gtx), l.step.Value(gtx)
 	area := clip.Rect{Max: size}.Push(gtx.Ops)
+	if l.Scrubs {
+		l.follow(gtx, layers[0], size)
+	}
 	for i := len(layers) - 1; i >= 0; i-- {
 		if layers[i] == nil {
 			continue
@@ -57,11 +75,71 @@ func (l *Landscape) Layout(gtx layout.Context, th *theme.Theme, ink color.NRGBA,
 			hill = palette.WithAlpha(ink, .32)
 		}
 		points := hillPoints(layers[i].Values(), size, height, behind)
-		paint.FillShape(gtx.Ops, hill, clip.Outline{Path: hillPath(gtx, points, size, th.Spec().Round)}.Op())
+		l.hill(gtx, hill, points, size, th.Spec().Round)
+	}
+	if l.Scrubs {
+		l.mark(gtx, th, layers[0], size)
 	}
 	area.Pop()
 	return layout.Dimensions{Size: size}
 }
+
+// hill is lit along its ridge and falls off into the ground.
+func (l *Landscape) hill(gtx layout.Context, ink color.NRGBA, points []f32.Point, size image.Point, round bool) {
+	top := float32(size.Y)
+	for _, p := range points {
+		top = min(top, p.Y)
+	}
+	low := ink
+	low.A = uint8(float32(ink.A) * .14)
+	defer clip.Outline{Path: hillPath(gtx, points, size, round)}.Op().Push(gtx.Ops).Pop()
+	paint.LinearGradientOp{Stop1: f32.Pt(0, top), Color1: ink, Stop2: f32.Pt(0, float32(size.Y)), Color2: low}.Add(gtx.Ops)
+	paint.PaintOp{}.Add(gtx.Ops)
+}
+
+// follow keeps where the pointer is over the land.
+func (l *Landscape) follow(gtx layout.Context, series *model.Series, size image.Point) {
+	event.Op(gtx.Ops, l)
+	for {
+		got, ok := gtx.Event(pointer.Filter{Target: l, Kinds: pointer.Enter | pointer.Move | pointer.Leave | pointer.Cancel})
+		if !ok {
+			break
+		}
+		if move, ok := got.(pointer.Event); ok {
+			l.pointed = move.Kind == pointer.Enter || move.Kind == pointer.Move
+			if l.pointed {
+				l.at = min(1, max(0, move.Position.X/float32(size.X)))
+			}
+		}
+	}
+	// there is nothing before the first reading
+	l.at = max(l.at, 1-float32(series.Len()-1)/float32(landscapeSteps-1))
+}
+
+// mark is a line at the reading the pointer is nearest to, with a point where
+// it meets the land. It steps from one reading to the next.
+func (l *Landscape) mark(gtx layout.Context, th *theme.Theme, series *model.Series, size image.Point) {
+	shown := l.shown.On(gtx, th, l.pointed)
+	back, _ := l.Back()
+	place := float32(landscapeSteps-1-back) / float32(landscapeSteps-1) * float32(size.X)
+	if shown == 0 {
+		l.line.Tween = anim.Tween{}
+	}
+	x := l.line.To(gtx, th, place)
+	if shown == 0 {
+		return
+	}
+	value, _, _ := series.Back(back)
+	y := float32(size.Y) * (1 - groundShare(value))
+	width, radius := gtx.Dp(2), gtx.Dp(5)
+	ink := palette.WithAlpha(th.R.Fg, shown)
+	paint.FillShape(gtx.Ops, palette.WithAlpha(th.R.Fg, .4*shown), clip.Rect(image.Rect(int(x)-width/2, 0, int(x)-width/2+width, size.Y)).Op())
+	lithic.FillPart(gtx, th, image.Rect(int(x)-radius, int(y)-radius, int(x)+radius, int(y)+radius), 5, ink)
+}
+
+// groundShare is how high the land is at value: a quiet machine still has
+// ground to stand on.
+func groundShare(value float64) float32 { return .04 + .92*float32(min(1, max(0, value))) }
 
 // hillPoints spreads the newest readings, each from 0 to 1, over size with one
 // more than fits, so the hill can move in from the right by behind of a step.
@@ -74,9 +152,7 @@ func hillPoints(values []float64, size image.Point, height, behind float32) []f3
 		if len(values) > 0 {
 			value = values[max(0, len(values)-n+i)]
 		}
-		// a quiet machine still has ground to stand on
-		share := .04 + .92*float32(min(1, max(0, value)))
-		points[i] = f32.Pt((float32(i-1)+behind)*step, float32(size.Y)*(1-share*height))
+		points[i] = f32.Pt((float32(i-1)+behind)*step, float32(size.Y)*(1-groundShare(value)*height))
 	}
 	return points
 }

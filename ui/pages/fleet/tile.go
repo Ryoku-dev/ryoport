@@ -2,7 +2,6 @@ package fleet
 
 import (
 	"image"
-	"image/color"
 	"slices"
 	"strconv"
 
@@ -150,7 +149,7 @@ func (t *tile) layoutLoad(gtx layout.Context, e *env.Env, r model.Resource) layo
 	cpu, mem := e.Snap.Series(r.ID, model.MetricCPU), e.Snap.Series(r.ID, model.MetricMem)
 	answers := cpu != nil && r.State != model.StateOffline && r.State != model.StateNeedsAuth
 	if answers {
-		ink := hillInk(th)
+		ink := common.LandInk(th, th.R.Field)
 		if problem {
 			ink = palette.Mix(th.R.Field, th.R.Amber, .7)
 		}
@@ -198,14 +197,6 @@ func (t *tile) layoutLoad(gtx layout.Context, e *env.Env, r model.Resource) layo
 			)
 		})
 	})
-}
-
-// hillInk is the colour of land that is as it should be.
-func hillInk(th *theme.Theme) color.NRGBA {
-	if th.Spec().Look.Engraved {
-		return palette.Mix(th.R.Field, th.R.Fg, .62)
-	}
-	return palette.Mix(th.R.Field, th.R.Paint(th.Spec().Paint.Progress), .75)
 }
 
 func cornerPx(gtx layout.Context, th *theme.Theme, corner float32) int {
@@ -263,7 +254,7 @@ func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, nam
 	default:
 		kit.FillPart(gtx, th, bounds, corner, th.R.Field)
 		done := clip.Rect(image.Rect(0, 0, int(float32(size.X)*t.fill.To(gtx, th, busy)), size.Y)).Push(gtx.Ops)
-		kit.FillPart(gtx, th, bounds, corner, palette.Mix(th.R.Field, hillInk(th), .5))
+		kit.FillPart(gtx, th, bounds, corner, palette.Mix(th.R.Field, common.LandInk(th, th.R.Field), .5))
 		done.Pop()
 	}
 	return t.button(gtx, e, r, corner, func(gtx layout.Context) layout.Dimensions {

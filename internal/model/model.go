@@ -196,6 +196,15 @@ func (s *Series) Values() []float64 {
 	return out
 }
 
+// Back is the sample taken back samples before the newest.
+func (s *Series) Back(back int) (float64, time.Time, bool) {
+	if back < 0 || back >= s.n {
+		return 0, time.Time{}, false
+	}
+	i := (s.head - 1 - back + 2*len(s.vals)) % len(s.vals)
+	return s.vals[i], s.at[i], true
+}
+
 func (s *Series) Last() (float64, time.Time, bool) {
 	if s.n == 0 {
 		return 0, time.Time{}, false

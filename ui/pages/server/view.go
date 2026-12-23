@@ -79,7 +79,12 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		}
 		return v.overview.Layout(gtx, e, resource, server)
 	}
-	dims := v.pane.Layout(gtx, e, header, serverTabs[:], selected, body)
+	var dims layout.Dimensions
+	if scene, ok := v.overview.scene(gtx, e, resource, server); ok && selected == 0 && !needsAuth && v.overview.stage.Fits(gtx) {
+		dims = v.overview.stage.Layout(gtx, e, v.pane.Headed(e, header, serverTabs[:], selected), scene)
+	} else {
+		dims = v.pane.Layout(gtx, e, header, serverTabs[:], selected, body)
+	}
 	if tab, changed := v.pane.Tab(gtx); changed && tab >= 0 && tab < len(serverTabs) {
 		e.Nav.SetTab(model.KindServer, serverTabs[tab])
 	}

@@ -2,6 +2,7 @@ package machine
 
 import (
 	"fmt"
+	"image"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/acts"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
@@ -180,6 +182,20 @@ func (v *View) layoutOverview(gtx layout.Context, e *env.Env, resource model.Res
 		return kit.Text(th, th.T.Body, th.R.Fg2, "Machine details are still arriving.")(gtx)
 	}
 	recent := common.Recent(e, resource.ID)
+	if e.Snap.Screens[resource.ID.Key()] != nil && resource.State.Tone() != model.ToneIdle {
+		width := gtx.Constraints.Max.X
+		screen := func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Exact(image.Pt(width, min(width*9/16, gtx.Dp(420))))
+			return appkit.Plate{}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions { return v.layoutScreen(gtx, e, resource, machine) })
+		}
+		rest := func(gtx layout.Context) layout.Dimensions { return v.layoutParts(gtx, e, resource, machine, recent) }
+		return common.Stack(gtx, th.Sp.S5, screen, rest)
+	}
+	return v.layoutParts(gtx, e, resource, machine, recent)
+}
+
+func (v *View) layoutParts(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine, recent layout.Widget) layout.Dimensions {
+	th := e.Th
 	about := common.Section(th, "About", common.Facts(th, aboutFacts(e, resource, machine)))
 	snapshots := common.Section(th, "Snapshots", func(gtx layout.Context) layout.Dimensions {
 		return v.layoutNewest(gtx, e, resource, machine)
@@ -235,19 +251,26 @@ func (v *View) layoutLoad(gtx layout.Context, e *env.Env, resource model.Resourc
 	)
 }
 
-// connect is every way into the running machine, ready to copy.
-func (v *View) connect(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Widget {
-	type way struct{ title, value string }
-	var ways []way
+// wayIn is an address of the machine and what it is for.
+type wayIn struct{ title, value string }
+
+func waysInto(machine *store.Machine) []wayIn {
+	var ways []wayIn
 	if machine.SSH != "" {
-		ways = append(ways, way{"From a terminal", acts.SSHCommand(machine)})
+		ways = append(ways, wayIn{"From a terminal", acts.SSHCommand(machine)})
 	}
 	for _, forward := range machine.Forwards {
-		ways = append(ways, way{"Its port " + forward.Guest, "localhost:" + forward.Host})
+		ways = append(ways, wayIn{"Its port " + forward.Guest, "localhost:" + forward.Host})
 	}
 	if ip := guestIP(machine); ip != "" {
-		ways = append(ways, way{"Its own address", ip})
+		ways = append(ways, wayIn{"Its own address", ip})
 	}
+	return ways
+}
+
+// connect is every way into the running machine, ready to copy.
+func (v *View) connect(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Widget {
+	ways := waysInto(machine)
 	if len(ways) == 0 {
 		return nil
 	}

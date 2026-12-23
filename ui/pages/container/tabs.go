@@ -39,6 +39,9 @@ type overviewTab struct {
 	id       model.ID
 	cpu, mem []float64
 
+	stage common.Stage
+	load  common.Load
+
 	log    kit.Plaque
 	read   model.ID
 	readAt time.Time
@@ -52,56 +55,124 @@ type portButtons struct {
 // lastLines is how much of its log a container in trouble shows at once.
 const lastLines = 5
 
-// layoutWords is the end of the log of a container in trouble: its errors, or
-// else the last it said. It is what the reader came for.
-func (o *overviewTab) layoutWords(e *env.Env, r model.Resource, c *store.Container) layout.Widget {
-	if !fleet.IsProblem(r) {
-		return nil
-	}
+// lastWords is the end of a container's log and what to call it: its errors
+// where it is in trouble, or else the last it said.
+func (o *overviewTab) lastWords(e *env.Env, r model.Resource, c *store.Container) (string, []docker.LogLine) {
 	if o.read != r.ID || c.State == "running" && e.Now.Sub(o.readAt) > 5*time.Second {
 		o.read, o.readAt = r.ID, e.Now
 		e.Ops.RefreshContainerLogs(r.ID.Key(), logTail)
 	}
-	if len(c.Logs) == 0 {
-		return nil
-	}
-	th, title := e.Th, "Its last errors"
-	var lines []docker.LogLine
-	for _, line := range c.Logs {
-		if levelOf(line.Text) == levelError {
-			lines = append(lines, line)
+	title, lines := "The last it said", c.Logs
+	if fleet.IsProblem(r) {
+		var wrong []docker.LogLine
+		for _, line := range c.Logs {
+			if levelOf(line.Text) == levelError {
+				wrong = append(wrong, line)
+			}
+		}
+		if len(wrong) > 0 {
+			title, lines = "Its last errors", wrong
 		}
 	}
-	if len(lines) == 0 {
-		title, lines = "The last it said", c.Logs
-	}
-	lines = lines[max(0, len(lines)-lastLines):]
-	more := func(gtx layout.Context) layout.Dimensions {
+	return title, lines[max(0, len(lines)-lastLines):]
+}
+
+func (o *overviewTab) wholeLog(e *env.Env) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
 		if o.log.Clicked(gtx) {
 			e.Nav.SetTab(model.KindContainer, tabLogs)
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		o.log.Small, o.log.Kind, o.log.Icon, o.log.Label = true, kit.PlaqueQuiet, icons.Description, "The whole log"
-		return o.log.Layout(gtx, th)
+		return o.log.Layout(gtx, e.Th)
+	}
+}
+
+func logRows(e *env.Env, lines []docker.LogLine, most int) []layout.Widget {
+	th, rows := e.Th, make([]layout.Widget, len(lines))
+	for i, line := range lines {
+		ink := th.R.Fg
+		if levelOf(line.Text) == levelError {
+			ink = th.R.Stone(palette.Failed)
+		}
+		rows[i] = func(gtx layout.Context) layout.Dimensions {
+			return kit.Label{Style: th.T.MonoSm, Color: ink, MaxLines: most}.Layout(gtx, th, line.Text)
+		}
+	}
+	return rows
+}
+
+// layoutWords is the end of the log of a container in trouble, which is what
+// the reader came for.
+func (o *overviewTab) layoutWords(e *env.Env, r model.Resource, c *store.Container) layout.Widget {
+	if !fleet.IsProblem(r) {
+		return nil
+	}
+	title, lines := o.lastWords(e, r, c)
+	if len(lines) == 0 {
+		return nil
 	}
 	return func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(common.SectionTitle(th, title, more)),
-			layout.Rigid(common.OnCard(th, func(gtx layout.Context) layout.Dimensions {
-				rows := make([]layout.Widget, len(lines))
-				for i, line := range lines {
-					ink := th.R.Fg
-					if levelOf(line.Text) == levelError {
-						ink = th.R.Stone(palette.Failed)
-					}
-					rows[i] = func(gtx layout.Context) layout.Dimensions {
-						return kit.Label{Style: th.T.MonoSm, Color: ink, MaxLines: 3}.Layout(gtx, th, line.Text)
-					}
-				}
-				return common.Stack(gtx, th.Sp.S1, rows...)
+			layout.Rigid(common.SectionTitle(e.Th, title, o.wholeLog(e))),
+			layout.Rigid(common.OnCard(e.Th, func(gtx layout.Context) layout.Dimensions {
+				return common.Stack(gtx, e.Th.Sp.S1, logRows(e, lines, 3)...)
 			})),
 		)
 	}
+}
+
+// scene is the overview where the page has room for a stage: what the
+// container takes in front, its last words under that, and its way in and
+// where it comes from at the side.
+func (o *overviewTab) scene(gtx layout.Context, e *env.Env, r model.Resource, c *store.Container) common.Scene {
+	th := e.Th
+	o.ready(gtx, e, r, c)
+	scene := common.Scene{
+		Hero: func(gtx layout.Context) layout.Dimensions { return o.layoutLand(gtx, e, r, c) },
+		Side: []layout.Widget{func(gtx layout.Context) layout.Dimensions { return o.layoutFacts(gtx, e, r, c) }},
+	}
+	if title, lines := o.lastWords(e, r, c); len(lines) > 0 {
+		scene.Foot = func(gtx layout.Context) layout.Dimensions {
+			return layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.Y = 0
+				return common.Stack(gtx, th.Sp.S1, append([]layout.Widget{func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Flexed(1, kit.Text(th, th.T.Title, th.R.Fg, title)), layout.Rigid(o.wholeLog(e)))
+				}}, logRows(e, lines, 1)...)...)
+			})
+		}
+	}
+	return scene
+}
+
+func (o *overviewTab) layoutLand(gtx layout.Context, e *env.Env, r model.Resource, c *store.Container) layout.Dimensions {
+	cpu, mem := e.Snap.Series(r.ID, model.MetricCPU), e.Snap.Series(r.ID, model.MetricMem)
+	if c.State != "running" || c.Stats == nil {
+		claim, proof := common.StateWords(e, r)
+		if proof != "" {
+			claim += ", " + proof
+		}
+		return common.Still(gtx, e, r, claim)
+	}
+	stats := c.Stats
+	readings := []common.Reading{{What: "of " + countWord(max(stats.OnlineCPUs, 1), "core", "cores"), Series: cpu, Words: format.Percent}}
+	if cpu == nil {
+		readings[0].Value = "Measuring"
+	}
+	memory := common.Reading{What: "memory", Value: format.Bytes(int64(stats.MemoryUsed)), Share: -1}
+	if limit := float64(stats.MemoryLimit); limit > 0 {
+		memory.What, memory.Share = "of "+format.Bytes(int64(limit))+" memory", float64(stats.MemoryUsed)/limit
+		if mem != nil {
+			memory.Series, memory.Words = mem, func(share float64) string { return format.Bytes(int64(share * limit)) }
+		}
+	}
+	rate := func(metric model.Metric, what string) common.Reading {
+		now, _ := lastRate(e, r.ID, metric)
+		return common.Reading{What: what, Value: format.Rate(now), Share: -1}
+	}
+	readings = append(readings, memory, rate(model.MetricNet, "network"), rate(model.MetricDisk, "disk"))
+	return o.load.Layout(gtx, e, readings, cpu, mem)
 }
 
 func (o *overviewTab) series(e *env.Env, id model.ID) {
@@ -117,8 +188,8 @@ func (o *overviewTab) series(e *env.Env, id model.ID) {
 	}
 }
 
-func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, c *store.Container) layout.Dimensions {
-	o.series(e, r.ID)
+// ready answers the presses of the overview.
+func (o *overviewTab) ready(gtx layout.Context, e *env.Env, r model.Resource, c *store.Container) {
 	if len(o.ports) < len(c.Ports) {
 		o.ports = make([]portButtons, len(c.Ports))
 	}
@@ -130,7 +201,12 @@ func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, c
 			e.Nav.Copy("the address", "localhost:"+strconv.Itoa(port.HostPort))
 		}
 	}
+}
+
+func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, c *store.Container) layout.Dimensions {
 	th := e.Th
+	o.series(e, r.ID)
+	o.ready(gtx, e, r, c)
 	load := func(gtx layout.Context) layout.Dimensions {
 		return common.Stack(gtx, th.Sp.S5,
 			func(gtx layout.Context) layout.Dimensions { return o.layoutCPU(gtx, e, c) },
@@ -148,17 +224,20 @@ func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, c
 			})
 		})
 	}
-	facts := func(gtx layout.Context) layout.Dimensions {
-		return common.Stack(gtx, th.Sp.S5,
-			common.Section(th, "Ports", func(gtx layout.Context) layout.Dimensions { return o.layoutPorts(gtx, e, c) }),
-			o.composeProject(gtx, e, c),
-			common.Section(th, "About", common.Facts(th, aboutFacts(c, e))),
-			common.Section(th, "Networks", func(gtx layout.Context) layout.Dimensions { return layoutNetworks(gtx, e, c) }),
-			o.events(e, r.ID),
-		)
-	}
+	facts := func(gtx layout.Context) layout.Dimensions { return o.layoutFacts(gtx, e, r, c) }
 	return common.Stack(gtx, th.Sp.S5, o.layoutWords(e, r, c),
 		func(gtx layout.Context) layout.Dimensions { return common.Columns(gtx, th, unit.Dp(300), load, facts) })
+}
+
+func (o *overviewTab) layoutFacts(gtx layout.Context, e *env.Env, r model.Resource, c *store.Container) layout.Dimensions {
+	th := e.Th
+	return common.Stack(gtx, th.Sp.S5,
+		common.Section(th, "Ports", func(gtx layout.Context) layout.Dimensions { return o.layoutPorts(gtx, e, c) }),
+		o.composeProject(gtx, e, c),
+		common.Section(th, "About", common.Facts(th, aboutFacts(c, e))),
+		common.Section(th, "Networks", func(gtx layout.Context) layout.Dimensions { return layoutNetworks(gtx, e, c) }),
+		o.events(e, r.ID),
+	)
 }
 
 func (o *overviewTab) layoutCPU(gtx layout.Context, e *env.Env, c *store.Container) layout.Dimensions {

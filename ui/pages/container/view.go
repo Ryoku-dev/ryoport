@@ -85,6 +85,9 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		Proof:   []common.Span{{Text: proofSentence(c, resource.State, e.Now)}},
 		Note:    note,
 	}
+	if tab := e.Nav.Tab(id.Kind()); (tab == "" || tab == tabOverview) && v.overview.stage.Fits(gtx) {
+		return v.staged(gtx, e, id, header, v.overview.scene(gtx, e, resource, c))
+	}
 	return v.page(gtx, e, id, header, containerTabs, func(gtx layout.Context, tab string) layout.Dimensions {
 		switch tab {
 		case tabLogs:
@@ -159,12 +162,7 @@ func (v *View) page(gtx layout.Context, e *env.Env, id model.ID, header common.H
 		v.logs.leave()
 	}
 	th := e.Th
-	if e.Sheet != nil {
-		e.Sheet.Rise = func(gtx layout.Context) layout.Dimensions {
-			v.tabs.Labels, v.tabs.Selected = tabs, selected
-			return v.tabs.Layout(gtx, th)
-		}
-	}
+	v.rise(e, tabs, selected)
 	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.header.Layout(gtx, e, header) }),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -173,11 +171,39 @@ func (v *View) page(gtx layout.Context, e *env.Env, id model.ID, header common.H
 			})
 		}),
 	)
+	v.turn(e, id, tabs)
+	return dims
+}
+
+// staged is a container's overview on a stage.
+func (v *View) staged(gtx layout.Context, e *env.Env, id model.ID, header common.HeaderContent, scene common.Scene) layout.Dimensions {
+	v.logs.leave()
+	header.Acts = func(gtx layout.Context) layout.Dimensions { return v.bar.Layout(gtx, e, acts.For(e, id)) }
+	dims := v.overview.stage.Layout(gtx, e, func(gtx layout.Context) layout.Dimensions {
+		v.rise(e, containerTabs, 0)
+		return v.header.Layout(gtx, e, header)
+	}, scene)
+	v.turn(e, id, containerTabs)
+	return dims
+}
+
+// rise puts the tabs where the plate rises beside the header.
+func (v *View) rise(e *env.Env, tabs []string, selected int) {
+	if e.Sheet == nil {
+		e.Sheet = new(env.Sheet)
+	}
+	e.Sheet.Rise = func(gtx layout.Context) layout.Dimensions {
+		v.tabs.Labels, v.tabs.Selected = tabs, selected
+		return v.tabs.Layout(gtx, e.Th)
+	}
+}
+
+// turn follows a press on a tab.
+func (v *View) turn(e *env.Env, id model.ID, tabs []string) {
 	if tab, changed := v.tabs.Changed(); changed && tab >= 0 && tab < len(tabs) {
 		e.Nav.SetTab(id.Kind(), tabs[tab])
 		v.body.Position = layout.Position{}
 	}
-	return dims
 }
 
 func (v *View) scroll(gtx layout.Context, e *env.Env, body layout.Widget) layout.Dimensions {

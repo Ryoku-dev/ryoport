@@ -32,6 +32,7 @@ type View struct {
 	net        networkState
 	install    kit.Plaque
 	machineKey string
+	front      front
 
 	// The overview's own controls.
 	copies           []kit.IconPlaque
@@ -69,6 +70,12 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		proof = jobProof(job)
 	}
 
+	selected := tabIndex(e.Nav.Tab(model.KindMachine))
+	staged := !making && machine != nil && selected == 0 && e.Snap.Host.Engine.Ready && v.front.stage.Fits(gtx)
+	var below layout.Widget
+	if !staged {
+		below = v.restartNote(gtx, e, resource, machine)
+	}
 	header := func(gtx layout.Context) layout.Dimensions {
 		return v.header.Layout(gtx, e, common.HeaderContent{
 			Tone:    tone,
@@ -77,7 +84,7 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			Outline: outline,
 			Proof:   proof,
 			Acts:    func(gtx layout.Context) layout.Dimensions { return v.bar.Layout(gtx, e, acts.For(e, id)) },
-			Below:   v.restartNote(gtx, e, resource, machine),
+			Below:   below,
 		})
 	}
 
@@ -87,7 +94,9 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		})
 	}
 
-	selected := tabIndex(e.Nav.Tab(model.KindMachine))
+	if staged {
+		return v.front.stage.Layout(gtx, e, v.pane.Headed(e, header, machineTabs[:], selected), v.scene(gtx, e, resource, machine))
+	}
 	body := v.tabBody(e, resource, machine, selected)
 	if !e.Snap.Host.Engine.Ready {
 		body = v.engineMissing(e)

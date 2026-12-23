@@ -14,6 +14,8 @@ const (
 	topHeight = unit.Dp(44)
 	// topNarrow is the width under which the tools stand below the title.
 	topNarrow = unit.Dp(560)
+	// riseMost is wider than any row of tabs, in pixels: it is measured first.
+	riseMost = 4096
 )
 
 // Top is a page's first line. The title and the tools stand on the window
@@ -57,14 +59,27 @@ func Top(gtx layout.Context, e *env.Env, title, rise, tools layout.Widget) layou
 	}
 	set, setCall := measure(tools, room*6/10)
 	name, nameCall := measure(title, room-set.X-4*pad)
-	left, right := name.X+2*pad, set.X+e.Controls
-	if set.X > 0 {
-		right += pad
+	left := name.X + 2*pad
+	between := func() (right, free int) {
+		right = set.X + e.Controls
+		if set.X > 0 {
+			right += pad
+		}
+		return right, width - left - right - 6*pad
 	}
+	right, free := between()
 	line, lineCall := image.Point{}, op.CallOp{}
-	free := width - left - right - 6*pad
-	if rise != nil && free > gtx.Dp(240) {
-		line, lineCall = measure(rise, free)
+	if rise != nil {
+		// the tabs say where one is, so they go before the last of the tools,
+		// which are in the menu too
+		line, lineCall = measure(rise, riseMost)
+		if over := line.X - free; over > 0 && set.X-over > gtx.Dp(200) {
+			set, setCall = measure(tools, set.X-over)
+			right, free = between()
+		}
+		if line.X > free {
+			line, lineCall = image.Point{}, op.CallOp{}
+		}
 	}
 	height = max(height, name.Y, set.Y)
 	put(image.Pt(pad, (height-name.Y)/2), nameCall)

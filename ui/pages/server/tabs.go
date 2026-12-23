@@ -24,6 +24,8 @@ type overviewTab struct {
 	failed, watched common.Group
 	retry, edit     kit.Plaque
 	watch           kit.Plaque
+	stage           common.Stage
+	load            common.Load
 }
 
 type unitButtons struct{ log, restart kit.Plaque }
@@ -33,7 +35,7 @@ func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, s
 	recent := common.Recent(e, r.ID)
 	about := common.Section(th, "About", common.Facts(th, aboutFacts(server)))
 	silent := server.Reach != nil && !server.Reach.Up
-	if silent || probe == nil && server.Reach == nil || probe != nil && !probe.OK {
+	if o.isSilent(server) {
 		what := func(gtx layout.Context) layout.Dimensions { return o.layoutSilent(gtx, e, r, server) }
 		if probe != nil && probe.NeedAuth && !silent {
 			what = func(gtx layout.Context) layout.Dimensions {
@@ -58,8 +60,89 @@ func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, s
 	)
 }
 
+// scene is the overview where the page has room for a stage: how busy the
+// server is in front, and what runs on it at the side.
+func (o *overviewTab) scene(gtx layout.Context, e *env.Env, r model.Resource, server *store.Server) (common.Scene, bool) {
+	th, probe := e.Th, server.Probe
+	about := common.Section(th, "About", common.Facts(th, aboutFacts(server)))
+	recent := common.Recent(e, r.ID)
+	side := func(parts ...layout.Widget) []layout.Widget {
+		return []layout.Widget{func(gtx layout.Context) layout.Dimensions { return common.Stack(gtx, th.Sp.S5, parts...) }}
+	}
+	if o.isSilent(server) {
+		title, body := o.silent(gtx, e, r, server)
+		return common.Scene{Hero: func(gtx layout.Context) layout.Dimensions { return common.Still(gtx, e, r, title, body...) }, Side: side(about, recent)}, true
+	}
+	if probe == nil {
+		return common.Scene{}, false
+	}
+	return common.Scene{
+		Hero: func(gtx layout.Context) layout.Dimensions { return o.layoutLand(gtx, e, r.ID, probe) },
+		Side: side(o.failedUnits(gtx, e, server), o.services(gtx, e, server), about, recent),
+	}, true
+}
+
+func (o *overviewTab) isSilent(server *store.Server) bool {
+	probe := server.Probe
+	return server.Reach != nil && !server.Reach.Up || probe == nil && server.Reach == nil || probe != nil && !probe.OK
+}
+
+// layoutLand is how busy the server is, as large as there is room for.
+func (o *overviewTab) layoutLand(gtx layout.Context, e *env.Env, id model.ID, probe *remote.Probe) layout.Dimensions {
+	th := e.Th
+	cpu, mem := e.Snap.Series(id, model.MetricCPU), e.Snap.Series(id, model.MetricMem)
+	readings := []common.Reading{{What: "processor", Series: cpu, Words: format.Percent}}
+	if cpu == nil {
+		readings[0].Value, readings[0].Share = format.Percent(probe.CPUPercent/100), probe.CPUPercent/100
+	}
+	total := probe.MemTotalKb * 1024
+	memory := common.Reading{What: "of " + format.Bytes(total) + " memory", Series: mem, Words: func(share float64) string { return format.Bytes(int64(share * float64(total))) }}
+	if mem == nil && total > 0 {
+		used := (probe.MemTotalKb - probe.MemAvailKb) * 1024
+		memory.Value, memory.Share = format.Bytes(used), float64(used)/float64(total)
+	}
+	average := "average load"
+	if probe.CPUs > 0 {
+		average = "load on " + strconv.Itoa(probe.CPUs) + " cores"
+	}
+	readings = append(readings, memory,
+		common.Reading{What: "of " + format.Bytes(probe.DiskTotalKb*1024) + " disk", Value: format.Bytes(probe.DiskUsedKb * 1024), Share: float64(probe.DiskPct) / 100},
+		common.Reading{What: average, Value: number(probe.Load1), Share: loadShare(probe)},
+	)
+	o.load.Sky = nil
+	if len(probe.TopProcs) > 0 {
+		o.load.Sky = func(gtx layout.Context) layout.Dimensions {
+			parts := []layout.Widget{kit.Text(th, th.T.Body, th.R.Fg2, "Busiest now")}
+			for _, line := range probe.TopProcs {
+				name, share := processShare(line)
+				parts = append(parts, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(th.Sp.S1)}.Layout(gtx,
+						layout.Rigid(kit.Text(th, th.T.Row, th.R.Fg, name)), layout.Rigid(kit.Text(th, th.T.Body, th.R.Fg2, share)))
+				})
+			}
+			return common.Acts(gtx, th.Sp.S4, parts...)
+		}
+	}
+	return o.load.Layout(gtx, e, readings, cpu, mem)
+}
+
+// loadShare is the load as a share of what the processor can take.
+func loadShare(probe *remote.Probe) float64 {
+	if probe.CPUs <= 0 {
+		return -1
+	}
+	return min(1, probe.Load1/float64(probe.CPUs))
+}
+
 // layoutSilent says why nothing is known, with the two things to try.
 func (o *overviewTab) layoutSilent(gtx layout.Context, e *env.Env, r model.Resource, server *store.Server) layout.Dimensions {
+	title, body := o.silent(gtx, e, r, server)
+	return common.OnCard(e.Th, func(gtx layout.Context) layout.Dimensions {
+		return common.Stack(gtx, e.Th.Sp.S3, append([]layout.Widget{kit.Text(e.Th, e.Th.T.Title, e.Th.R.Fg, title)}, body...)...)
+	})(gtx)
+}
+
+func (o *overviewTab) silent(gtx layout.Context, e *env.Env, r model.Resource, server *store.Server) (string, []layout.Widget) {
 	th := e.Th
 	if o.retry.Clicked(gtx) {
 		e.Ops.Refresh()
@@ -77,22 +160,19 @@ func (o *overviewTab) layoutSilent(gtx layout.Context, e *env.Env, r model.Resou
 	case server.Probe != nil && server.Probe.Error != "":
 		title, why = "It answers, but signing in failed", server.Probe.Error
 	}
-	return common.OnCard(th, func(gtx layout.Context) layout.Dimensions {
-		return common.Stack(gtx, th.Sp.S3,
-			kit.Text(th, th.T.Title, th.R.Fg, title),
-			func(gtx layout.Context) layout.Dimensions {
-				return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, why)
-			},
-			func(gtx layout.Context) layout.Dimensions {
-				o.retry.Small, o.retry.Kind, o.retry.Icon, o.retry.Label = true, kit.PlaqueTonal, icons.Refresh, "Try again"
-				o.edit.Small, o.edit.Kind, o.edit.Icon, o.edit.Label = true, kit.PlaqueTonal, icons.Edit, "Edit how it is reached"
-				return common.Acts(gtx, th.Sp.S2,
-					func(gtx layout.Context) layout.Dimensions { return o.retry.Layout(gtx, th) },
-					func(gtx layout.Context) layout.Dimensions { return o.edit.Layout(gtx, th) },
-				)
-			},
-		)
-	})(gtx)
+	return title, []layout.Widget{
+		func(gtx layout.Context) layout.Dimensions {
+			return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, why)
+		},
+		func(gtx layout.Context) layout.Dimensions {
+			o.retry.Small, o.retry.Kind, o.retry.Icon, o.retry.Label = true, kit.PlaqueTonal, icons.Refresh, "Try again"
+			o.edit.Small, o.edit.Kind, o.edit.Icon, o.edit.Label = true, kit.PlaqueTonal, icons.Edit, "Edit how it is reached"
+			return common.Acts(gtx, th.Sp.S2,
+				func(gtx layout.Context) layout.Dimensions { return o.retry.Layout(gtx, th) },
+				func(gtx layout.Context) layout.Dimensions { return o.edit.Layout(gtx, th) },
+			)
+		},
+	}
 }
 
 func (o *overviewTab) layoutLoad(gtx layout.Context, e *env.Env, id model.ID, probe *remote.Probe) layout.Dimensions {

@@ -21,7 +21,8 @@ type Screen struct {
 }
 
 // Layout fills its room. The picture comes a little nearer while near is set;
-// whole shows all of the screen rather than cover the room with it.
+// whole shows all of the screen rather than cover the room with it, and leaves
+// the mark on the plate it lies on.
 func (s *Screen) Layout(gtx layout.Context, e *env.Env, r model.Resource, near, whole bool) layout.Dimensions {
 	size, th := gtx.Constraints.Max, e.Th
 	target := float32(0)
@@ -38,7 +39,9 @@ func (s *Screen) Layout(gtx layout.Context, e *env.Env, r model.Resource, near, 
 		return s.picture.Layout(gtx, th, picture, whole, .03*closer)
 	}
 	s.picture.Layout(gtx, th, nil, whole, 0)
-	paint.FillShape(gtx.Ops, th.R.Field, clip.Rect{Max: size}.Op())
+	if !whole {
+		paint.FillShape(gtx.Ops, th.R.Field, clip.Rect{Max: size}.Op())
+	}
 	Backdrop(gtx, e, r, closer)
 	return layout.Dimensions{Size: size}
 }

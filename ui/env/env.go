@@ -211,7 +211,7 @@ func (n *Nav) Select(id model.ID) {
 		delete(n.tabs, id.Kind())
 		n.shown = id
 	}
-	n.Selected, n.Cursor, n.Marked = id, id, nil
+	n.Selected, n.Cursor, n.Marked, n.from = id, id, nil, image.Rectangle{}
 }
 
 // SelectFrom is Select for something that was on screen at place in the
