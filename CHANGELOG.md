@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.1.1
+
+- The tabs of a machine, server or container stay on their plate however long the title is.
+- A machine whose changes wait for a restart says so once, beside the button that restarts it.
+
 ## v2.1.0
 
 - Stop always has its place at the head of a machine's or container's page.

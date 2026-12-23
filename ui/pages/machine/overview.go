@@ -26,8 +26,8 @@ func proofFor(machine *store.Machine, resource model.Resource, events []model.Ev
 	facts := hardwarePhrase(machine)
 	switch resource.State {
 	case model.StateRunning:
-		if machine.RestartToApply && facts != "" {
-			facts += " once it restarts"
+		if machine.RestartToApply {
+			facts = "" // what it has now is not what is saved
 		}
 		opening := "Running"
 		if uptime := machineUptime(machine, resource.ID, events, now); uptime > 0 {

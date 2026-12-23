@@ -72,7 +72,7 @@ func Top(gtx layout.Context, e *env.Env, title, rise, tools layout.Widget) layou
 		if set.X > 0 {
 			right += pad
 		}
-		return right, width - left - right - 6*pad
+		return right, width - left - max(right, e.Sheet.Aside) - 6*pad
 	}
 	right, free := between()
 	line, lineCall := image.Point{}, op.CallOp{}
@@ -82,6 +82,12 @@ func Top(gtx layout.Context, e *env.Env, title, rise, tools layout.Widget) layou
 		line, lineCall = measure(rise, riseMost)
 		if over := line.X - free; over > 0 && set.X-over > gtx.Dp(200) {
 			set, setCall = measure(tools, set.X-over)
+			right, free = between()
+		}
+		// beside others the plate can't give way, so the title does
+		if over := line.X - free; over > 0 && e.Sheet.Aside > 0 && over < name.X/3 {
+			name, nameCall = measure(title, left-2*pad-over)
+			left = name.X + 2*pad
 			right, free = between()
 		}
 		if line.X > free {

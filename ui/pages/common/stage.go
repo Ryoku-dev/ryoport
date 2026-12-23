@@ -78,16 +78,20 @@ func (s *Stage) Layout(gtx layout.Context, e *env.Env, header layout.Widget, sce
 		grown = s.grow.Value(gtx)
 	}
 
-	record := op.Record(gtx.Ops)
-	head := header(gtx).Size.Y
-	headCall := record.Stop()
-	e.Sheet.Own = true
-
 	side := gtx.Dp(stageSide)
 	left := size.X - side - gap
 	if len(scene.Side) == 0 {
 		left = size.X
 	}
+	if e.Sheet == nil {
+		e.Sheet = new(env.Sheet)
+	}
+	e.Sheet.Aside = size.X - left
+	record := op.Record(gtx.Ops)
+	head := header(gtx).Size.Y
+	headCall := record.Stop()
+	e.Sheet.Own = true
+
 	// the bar stands under the large plates, and the side has its whole height
 	low := size.Y
 	if e.Class != env.Compact {

@@ -401,6 +401,8 @@ type Env struct {
 // rises between them.
 type Sheet struct {
 	NW, NE image.Point
+	// Aside is how much of the page's right the plate leaves to others.
+	Aside int
 	// Own is set by a page that lays its plates on the window itself.
 	Own bool
 	// Rise is what a page wants where the plate rises, such as its tabs. Who
