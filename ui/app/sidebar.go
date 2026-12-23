@@ -121,6 +121,7 @@ func (s *sidebar) layoutFind(gtx layout.Context, e *env.Env, wide bool) layout.D
 		corner := th.Spec().Corner.Search
 		size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(sidebarRow))
 		kit.FillPart(gtx, th, image.Rectangle{Max: size}, corner, th.R.Field)
+		kit.StrokePart(gtx, th, image.Rectangle{Max: size}, corner, th.R.Paint(th.Spec().Paint.SearchStroke))
 		return s.find.Layout(gtx, th, "Find or run anything", corner, false, false, func(gtx layout.Context) layout.Dimensions {
 			return sidebarLine(gtx, sidebarRow, wide,
 				layout.Rigid(appkit.Icon(th, icons.Search, 18, th.R.Fg2)),
