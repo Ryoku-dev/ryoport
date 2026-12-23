@@ -228,7 +228,7 @@ func (o *overviewTab) unitControl(gtx layout.Context, e *env.Env, server *store.
 		RestartUnit(e, server, unit)
 	}
 	return func(gtx layout.Context) layout.Dimensions {
-		b.log.Small, b.log.Kind, b.log.Icon, b.log.Label = true, kit.PlaqueTonal, icons.Description, "Log"
+		b.log.Small, b.log.Kind, b.log.Icon, b.log.Label = true, kit.PlaqueTonal, icons.Description, "Logs"
 		b.restart.Small, b.restart.Kind, b.restart.Icon, b.restart.Label = true, kit.PlaqueTonal, icons.RestartAlt, "Restart"
 		return layout.Flex{Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return b.log.Layout(gtx, e.Th) }),

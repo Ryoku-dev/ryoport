@@ -113,6 +113,24 @@ type menuOverlay struct {
 	items   []kit.MenuItem
 	index   []int
 	fresh   bool
+	// left is a menu that stands to the left of the pointer.
+	left bool
+}
+
+// menuAt is where a menu tall and at most wide opens for a pointer at p. One
+// too tall to hang under the pointer stands beside it: with an item under the
+// pointer a second click would run that.
+func menuAt(p, room image.Point, wide, tall, clear int) (at image.Point, left bool) {
+	if p.Y <= room.Y-tall {
+		return p, false
+	}
+	p.Y = max(0, room.Y-tall)
+	if p.X+clear+wide <= room.X {
+		p.X += clear
+		return p, false
+	}
+	p.X -= clear
+	return p, true
 }
 
 func (m *menuOverlay) Layout(gtx layout.Context, e *env.Env, at f32.Point) {
@@ -141,7 +159,7 @@ func (m *menuOverlay) Layout(gtx layout.Context, e *env.Env, at f32.Point) {
 			}
 		}
 		tall += gtx.Dp(unit.Dp(2*size.MenuPaddingVertical+size.PopoverAnchorGap)) + 2*gtx.Dp(e.Th.Sp.S3)
-		m.at.Y = max(0, min(m.at.Y, gtx.Constraints.Max.Y-tall))
+		m.at, m.left = menuAt(m.at, gtx.Constraints.Max, gtx.Dp(unit.Dp(size.MenuWidthMax)), tall, gtx.Dp(e.Th.Sp.S2))
 		m.popover.Open = true
 	} else if asked == nil {
 		m.popover.Open = false
@@ -156,6 +174,9 @@ func (m *menuOverlay) Layout(gtx layout.Context, e *env.Env, at f32.Point) {
 	child := gtx
 	child.Constraints.Min = image.Point{}
 	m.popover.Viewport = image.Rectangle{Min: m.at.Mul(-1), Max: gtx.Constraints.Max.Sub(m.at)}
+	if m.left {
+		m.popover.Viewport.Max.X = 0
+	}
 	m.popover.LayoutIn(child, e.Th,
 		func(layout.Context) layout.Dimensions { return layout.Dimensions{Size: image.Pt(1, 1)} },
 		func(gtx layout.Context) layout.Dimensions {

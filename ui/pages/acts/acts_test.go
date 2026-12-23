@@ -2,6 +2,7 @@ package acts
 
 import (
 	"testing"
+	"time"
 
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/remote"
@@ -105,5 +106,29 @@ func TestStoppingWhatAServerRunsAsksOnce(t *testing.T) {
 	}
 	if e.Nav.Confirm.Run(); len(ops.did) != 3 {
 		t.Fatalf("did %v, want one and then both", ops.did)
+	}
+}
+
+func TestListedSaysWhereOnce(t *testing.T) {
+	for want, names := range map[string][]string{
+		"a and b on nas":        {"a on nas", "b on nas"},
+		"a on nas and b on web": {"a on nas", "b on web"},
+		"a on nas and b":        {"a on nas", "b"},
+		"a on nas":              {"a on nas"},
+	} {
+		if got := listed(names); got != want {
+			t.Errorf("listed(%q) = %q, want %q", names, got, want)
+		}
+	}
+}
+
+func TestEngineUptime(t *testing.T) {
+	for status, want := range map[string]time.Duration{
+		"Up 3 days": 72 * time.Hour, "Up About an hour": time.Hour, "Up 2 weeks": 14 * 24 * time.Hour, "Up About a minute": time.Minute,
+		"Up Less than a second": 0, "Exited (1) 4 hours ago": 0, "": 0, "Up": 0, "Up About": 0,
+	} {
+		if got := engineUptime(status); got != want {
+			t.Errorf("engineUptime(%q) = %v, want %v", status, got, want)
+		}
 	}
 }

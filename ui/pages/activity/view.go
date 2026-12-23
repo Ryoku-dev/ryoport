@@ -75,8 +75,8 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 					return past(gtx)
 				}
 				return layout.Flex{Gap: gtx.Dp(th.Sp.S5)}.Layout(gtx,
-					layout.Flexed(3, past),
-					layout.Flexed(2, func(gtx layout.Context) layout.Dimensions { return v.layoutNeeds(gtx, e, open) }),
+					layout.Flexed(1, past),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return v.layoutNeeds(gtx, e, open) }),
 				)
 			})
 		}),

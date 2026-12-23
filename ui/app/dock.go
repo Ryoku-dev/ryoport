@@ -189,6 +189,12 @@ func (d *dock) layoutBar(gtx layout.Context, e *env.Env) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
 					layout.Rigid(appkit.Icon(th, icons.Search, 20, th.R.Fg)),
 					layout.Flexed(1, kit.Text(th, th.T.Body, th.R.Fg2, words)),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						if note != "Ctrl K" || size.X < gtx.Dp(400) {
+							return layout.Dimensions{}
+						}
+						return kit.Text(th, th.T.Caption, th.R.Fg3, "? for all keys")(gtx)
+					}),
 					layout.Rigid(kit.Text(th, th.T.MonoSm, th.R.Fg2, note)),
 				)
 			})

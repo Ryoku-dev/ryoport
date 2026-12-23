@@ -49,8 +49,17 @@ type View struct {
 	ways kit.IconPlaque
 	// focused is set until something is typed after a key moved the reader here.
 	focused bool
+	// kept is the filter that was dropped for what is open, until the reader
+	// is back at the whole list.
+	kept *narrowing
 	// beside is what was open when the list was last drawn beside it.
 	beside model.ID
+}
+
+// narrowing is what a list is narrowed to.
+type narrowing struct {
+	chip          int
+	group, search string
 }
 
 // New makes the list of section page.
@@ -69,6 +78,10 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	th := e.Th
 	v.beside = ""
+	if k := v.kept; k != nil {
+		v.chip, v.group, v.kept = k.chip, k.group, nil
+		v.search.SetText(k.search)
+	}
 	v.offers(gtx, e)
 	// the bar and the head ask which rows there are before the table is drawn
 	e.Nav.Rows = v.table.order
@@ -179,6 +192,9 @@ func (v *View) follow(e *env.Env) {
 		return
 	}
 	if !slices.ContainsFunc(filterRows(v.found(e), chipsOf(v.page)[v.chip].admits), func(r model.Resource) bool { return r.ID == id }) {
+		if v.kept == nil {
+			v.kept = &narrowing{v.chip, v.group, v.search.Text()}
+		}
 		v.chip, v.group = 0, ""
 		v.search.SetText("")
 	}

@@ -197,17 +197,20 @@ func tileLine(e *env.Env, r model.Resource) string {
 	if proof != "" {
 		claim += ", " + proof
 	}
+	if r.Disposable {
+		claim += ", keeps nothing"
+	}
 	return claim
 }
 
-// layoutLoad is a server as the land it stands on: the nearer hill is its
-// processor, the one behind it its memory.
+// layoutLoad is a server as the land it stands on, which is its processor. The
+// words over it say the rest.
 func (t *tile) layoutLoad(gtx layout.Context, e *env.Env, r model.Resource) layout.Dimensions {
 	th, size := e.Th, gtx.Constraints.Max
 	corner := th.Spec().Corner.Card
 	bounds := image.Rectangle{Max: size}
-	kit.FillPart(gtx, th, bounds, corner, th.R.Field)
 	up := t.lift.To(gtx, th, map[bool]float32{true: 1}[t.Hovered() || r.ID == e.Nav.Cursor])
+	kit.FillPart(gtx, th, bounds, corner, palette.Mix(th.R.Field, th.R.Fg, .08*up))
 	tone, problem := r.State.Tone(), IsProblem(r)
 	cpu, mem := e.Snap.Series(r.ID, model.MetricCPU), e.Snap.Series(r.ID, model.MetricMem)
 	answers := cpu != nil && r.State != model.StateOffline && r.State != model.StateNeedsAuth
@@ -218,12 +221,17 @@ func (t *tile) layoutLoad(gtx layout.Context, e *env.Env, r model.Resource) layo
 		if problem {
 			ink = palette.Mix(th.R.Field, th.R.Amber, .7)
 		}
-		high := size.Y * 45 / 100
-		high += int(float32(size.Y) * .07 * up)
+		words := loadWords
+		if problem {
+			words += 18
+		}
+		// it never runs through the words, so it only rises where they end
+		high := max(size.Y/5, min(size.Y/2, size.Y-gtx.Dp(words)))
+		high -= int(float32(high) * .12 * (1 - up))
 		offset := op.Offset(image.Pt(0, size.Y-high)).Push(gtx.Ops)
 		land := gtx
 		land.Constraints = layout.Exact(image.Pt(size.X, high))
-		t.hills.Layout(land, th, ink, cpu, mem)
+		t.hills.Layout(land, th, ink, cpu)
 		offset.Pop()
 	} else {
 		common.Backdrop(gtx, e, r, up)
@@ -276,7 +284,7 @@ func cornerPx(gtx layout.Context, th *theme.Theme, corner float32) int {
 
 // problemTone keeps a silent server's words in the ink of a problem.
 func problemTone(r model.Resource) model.Tone {
-	if r.State == model.StateOffline {
+	if r.Kind == model.KindServer && r.State == model.StateOffline {
 		return model.ToneBad
 	}
 	return r.State.Tone()
@@ -305,6 +313,9 @@ func percent(share float64) string { return strconv.Itoa(int(share*100+.5)) + "%
 
 // blockHeight is one container in its project's stack.
 const blockHeight = unit.Dp(36)
+
+// loadWords is how far down the words of a server's tile reach.
+const loadWords = unit.Dp(88)
 
 // layoutBlock is a container as a block, filled as far as it is busy. One that
 // is off is only an outline, and one that broke is in the colour of that.
@@ -407,7 +418,7 @@ func (t *tile) layoutTall(gtx layout.Context, e *env.Env, r model.Resource, corn
 		offset := op.Offset(image.Pt(0, size.Y-tall)).Push(gtx.Ops)
 		hills := gtx
 		hills.Constraints = layout.Exact(image.Pt(size.X, tall))
-		t.hills.Layout(hills, th, land, cpu, e.Snap.Series(r.ID, model.MetricMem))
+		t.hills.Layout(hills, th, land, cpu)
 		offset.Pop()
 		area.Pop()
 	}

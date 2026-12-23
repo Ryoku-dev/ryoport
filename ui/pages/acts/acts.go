@@ -195,6 +195,17 @@ func all(e *env.Env, targets []model.ID) []env.Act {
 }
 
 func listed(names []string) string {
+	// where they all run is said once
+	if _, where, ok := strings.Cut(names[0], " on "); ok && len(names) > 1 {
+		where = " on " + where
+		if !slices.ContainsFunc(names, func(name string) bool { return !strings.HasSuffix(name, where) }) {
+			short := make([]string, len(names))
+			for i, name := range names {
+				short[i] = strings.TrimSuffix(name, where)
+			}
+			return listed(short) + where
+		}
+	}
 	if len(names) > 6 {
 		return strings.Join(names[:5], ", ") + " and " + strconv.Itoa(len(names)-5) + " more"
 	}
@@ -776,12 +787,43 @@ func Uptime(e *env.Env, r model.Resource) time.Duration {
 			return time.Duration(s.Probe.UptimeS) * time.Second
 		}
 	case model.KindHostedContainer, model.KindHostedMachine:
-		if h, ok := e.Snap.Hosted(r.ID); ok && h.Guest != nil {
+		h, ok := e.Snap.Hosted(r.ID)
+		if ok && h.Guest != nil {
 			return time.Duration(h.Guest.Uptime) * time.Second
+		}
+		if ok {
+			return engineUptime(h.Since())
 		}
 	case model.KindContainer:
 		if c := e.Snap.Containers[key]; c != nil && c.State == "running" && !c.StartedAt.IsZero() {
 			return max(0, e.Now.Sub(c.StartedAt))
+		}
+	}
+	return 0
+}
+
+// engineUptime reads how Docker and Podman say it: "Up 3 days", "Up About an
+// hour".
+func engineUptime(status string) time.Duration {
+	words := strings.Fields(strings.ToLower(status))
+	if len(words) < 3 || words[0] != "up" {
+		return 0
+	}
+	words = words[1:]
+	if words[0] == "about" {
+		words = words[1:]
+	}
+	if len(words) < 2 {
+		return 0
+	}
+	n, err := strconv.Atoi(words[0])
+	if err != nil {
+		n = 1 // "a minute", "an hour"
+	}
+	const day = 24 * time.Hour
+	for unit, long := range map[string]time.Duration{"second": time.Second, "minute": time.Minute, "hour": time.Hour, "day": day, "week": 7 * day, "month": 30 * day, "year": 365 * day} {
+		if strings.HasPrefix(words[1], unit) {
+			return time.Duration(n) * long
 		}
 	}
 	return 0

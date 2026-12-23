@@ -263,7 +263,11 @@ func (s *Store) setMachinePending(name string, state model.State) {
 func (s *Store) Start(name string, display vm.Display, disposable bool) {
 	id := model.NewID(model.KindMachine, name)
 	s.setMachinePending(name, model.StateStarting)
-	s.runAction(id, "Started "+name, "start "+name, func(ctx context.Context) error {
+	did := "Started " + name
+	if disposable {
+		did += ", keeping nothing it writes"
+	}
+	s.runAction(id, did, "start "+name, func(ctx context.Context) error {
 		return s.o.VM.Launch(ctx, name, display, disposable)
 	}, func(ok bool) {
 		if !ok {

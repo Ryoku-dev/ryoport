@@ -370,6 +370,9 @@ func TestOpeningWhatAFilterHidesDropsIt(t *testing.T) {
 	if v.follow(e); v.group != "" || v.chip != 0 {
 		t.Fatalf("still narrowed to %q, %d beside a container it hides", v.group, v.chip)
 	}
+	if v.kept == nil || v.kept.group != "On web-1" || v.kept.chip != 1 {
+		t.Errorf("kept %+v for the way back", v.kept)
+	}
 }
 
 func TestServersComeBeforeProjectsAmongGroups(t *testing.T) {
@@ -388,5 +391,20 @@ func TestBandAtFindsTheLine(t *testing.T) {
 		if b, at := bandAt(bands, line); b.from != want[0] || at != want[1] {
 			t.Errorf("line %d is line %d of the band from %d, want %v", line, at, b.from, want)
 		}
+	}
+}
+
+func TestRowsStayInTheirGroupUnderThePointer(t *testing.T) {
+	a := model.Resource{ID: "machine:a", Kind: model.KindMachine, Name: "a", State: model.StateRunning}
+	b := model.Resource{ID: "machine:b", Kind: model.KindMachine, Name: "b", State: model.StateStopped}
+	table := &Table{Page: store.PageMachines, Embedded: true}
+	table.fill(nil, groupRows(store.PageMachines, []model.Resource{a, b}))
+	b.State = model.StateRunning
+	got := stay(groupRows(store.PageMachines, []model.Resource{a, b}), table.entries)
+	if len(got) != 2 || len(got[1].Rows) != 1 || got[1].Rows[0].ID != b.ID || got[1].Rows[0].State != model.StateRunning {
+		t.Errorf("a machine that started went elsewhere: %+v", got)
+	}
+	if got = stay(groupRows(store.PageMachines, []model.Resource{a}), table.entries); len(got) != 1 {
+		t.Errorf("a machine that is gone is still held: %+v", got)
 	}
 }

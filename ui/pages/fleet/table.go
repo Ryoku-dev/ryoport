@@ -233,7 +233,14 @@ func (t *Table) fill(e *env.Env, groups []Group) {
 // ordered applies the column the reader sorts by. Ordering by a figure reads
 // across the groups, so they give way to one run.
 func (t *Table) ordered(e *env.Env, groups []Group) []Group {
+	pointed := false
+	for _, r := range t.rows {
+		pointed = pointed || r.pointed(e)
+	}
 	if t.sort == "" || t.Narrow || t.Fixed {
+		if pointed {
+			return stay(groups, t.entries)
+		}
 		return groups
 	}
 	by := column{title: "State", of: func(_ *env.Env, r model.Resource) cell { return words(r.State.Label()) }}
@@ -247,13 +254,45 @@ func (t *Table) ordered(e *env.Env, groups []Group) []Group {
 		all = append(all, g.Rows...)
 	}
 	all = sortRows(e, all, by, t.down)
-	for _, r := range t.rows {
-		if r.pointed(e) {
-			all = held(all, t.order)
-			break
-		}
+	if pointed {
+		all = held(all, t.order)
 	}
 	return []Group{{Rows: all}}
+}
+
+// stay keeps every row in the group it was drawn in, while the pointer is on
+// one: a machine that starts would move, and leave another's button under the
+// next press. With a row more or less there is nothing to keep.
+func stay(groups []Group, before []entry) []Group {
+	now := make(map[model.ID]model.Resource)
+	for _, g := range groups {
+		for _, r := range g.Rows {
+			now[r.ID] = r
+		}
+	}
+	var out []Group
+	for _, line := range before {
+		if line.group != nil {
+			g := *line.group
+			g.Rows = nil
+			out = append(out, g)
+			continue
+		}
+		r, ok := now[line.r.ID]
+		if !ok {
+			return groups
+		}
+		delete(now, r.ID)
+		if len(out) == 0 {
+			out = append(out, Group{})
+		}
+		last := &out[len(out)-1]
+		last.Rows = append(last.Rows, r)
+	}
+	if len(now) > 0 {
+		return groups
+	}
+	return out
 }
 
 func (t *Table) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dimensions {

@@ -72,11 +72,12 @@ func troublesOf(server *Server) []Trouble {
 			if h.State != state {
 				continue
 			}
-			claim, body, severity := h.Name+" failed", h.Why(), model.SeverityBad
+			claim, body, severity, since := h.Name+" failed", h.Why(), model.SeverityBad, h.Ended
 			if state == "unhealthy" {
 				claim, body, severity = h.Name+" is unhealthy", "It runs, but its own check fails.", model.SeverityWarn
+				since = time.Time{}
 			}
-			out = append(out, Trouble{Key: "runs:" + h.Name, Claim: claim, Title: claim + " on " + alias, Body: body, Target: h.ID, Severity: severity})
+			out = append(out, Trouble{Key: "runs:" + h.Name, Claim: claim, Title: claim + " on " + alias, Body: body, Target: h.ID, Severity: severity, Since: since})
 		}
 	}
 	for _, volume := range probe.Volumes {

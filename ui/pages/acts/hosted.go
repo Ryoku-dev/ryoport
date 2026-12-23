@@ -40,7 +40,7 @@ func hosted(e *env.Env, r model.Resource) []env.Act {
 		acts = append(acts, env.Act{ID: "start", Label: "Start", Icon: icons.PlayArrow, Key: "S", Place: env.AsMain, Group: groupPower, Why: settling, Run: do("start")})
 	}
 	if _, err := h.Command("logs"); err == nil {
-		acts = append(acts, env.Act{ID: "logs", Label: "Log", Icon: icons.Description, Key: "L", Group: groupUse, Run: func() { e.Nav.Select(r.ID) }})
+		acts = append(acts, env.Act{ID: "logs", Label: "Logs", Icon: icons.Description, Key: "L", Group: groupUse, Run: func() { e.Nav.Select(r.ID) }})
 		acts = append(acts, terminal("terminal-logs", "Follow the log in a terminal", "", "follow", env.InMenu)...)
 	}
 	if h.Up() {

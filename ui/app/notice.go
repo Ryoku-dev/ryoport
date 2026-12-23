@@ -57,24 +57,40 @@ func (n *notice) say(now time.Time, level model.EventLevel, text, undo string) {
 	}
 }
 
-// alike says whether two texts are the same but for the name at their end.
+// named parts "Restarted web on nas" into what was done, to what, and where.
+func named(text string) (did, name, where string) {
+	if i := strings.LastIndex(text, " on "); i > 0 {
+		text, where = text[:i], text[i:]
+	}
+	i := strings.LastIndexByte(text, ' ')
+	return text[:max(0, i)], text[i+1:], where
+}
+
+// alike says whether two texts are the same but for the name in them.
 func alike(a, b string) bool {
-	i, j := strings.LastIndexByte(a, ' '), strings.LastIndexByte(b, ' ')
-	return i > 0 && j > 0 && a[:i] == b[:j]
+	did, _, where := named(a)
+	also, _, there := named(b)
+	return did != "" && did == also && where == there
 }
 
 // words is one line for all that was said: the same thing done to several is
 // said once, with their names.
 func (n *notice) words() string {
 	out := n.texts[0]
+	if len(n.texts) == 1 {
+		return out
+	}
+	did, name, where := named(out)
+	out = did + " " + name
 	for i, text := range n.texts[1:] {
 		join := ", "
 		if i == len(n.texts)-2 {
 			join = " and "
 		}
-		out += join + text[strings.LastIndexByte(text, ' ')+1:]
+		_, name, _ := named(text)
+		out += join + name
 	}
-	return out
+	return out + where
 }
 
 // update ends what was said long enough ago. It stays while held.

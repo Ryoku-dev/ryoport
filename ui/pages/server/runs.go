@@ -122,7 +122,7 @@ func (u *runs) sorts(gtx layout.Context, e *env.Env, server *store.Server) []run
 	}}
 	for _, name := range watched(server.Probe) {
 		todo := []env.Act{
-			{ID: "logs", Label: "Log", Icon: icons.Description, Run: func() { UnitLog(e, server, name) }},
+			{ID: "logs", Label: "Logs", Icon: icons.Description, Run: func() { UnitLog(e, server, name) }},
 			{ID: "restart", Label: "Restart", Icon: icons.RestartAlt, Run: func() { RestartUnit(e, server, name) }},
 		}
 		services.items = append(services.items, runItem{name: name, state: server.Probe.Services[name], icon: icons.MoreHoriz, press: func() { menu(name, todo) }})

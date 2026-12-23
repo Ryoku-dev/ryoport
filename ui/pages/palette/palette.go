@@ -366,7 +366,7 @@ func remoteEntries(e *env.Env) []entry {
 				detail = "Failed service"
 			}
 			add("service unit systemd", unit, detail, env.Act{ID: "restart", Label: "Restart", Icon: icons.RestartAlt, Run: func() { server.RestartUnit(e, s, unit) }}, failed)
-			add("service unit systemd", unit, detail, env.Act{ID: "logs", Label: "Log", Icon: icons.Description, Run: func() { server.UnitLog(e, s, unit) }}, failed)
+			add("service unit systemd", unit, detail, env.Act{ID: "logs", Label: "Logs", Icon: icons.Description, Run: func() { server.UnitLog(e, s, unit) }}, failed)
 		}
 	}
 	return out

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image"
 	"testing"
 
 	"gioui.org/io/key"
@@ -202,5 +203,21 @@ func TestAppearanceFollowsTheDesktopOnlyOnRyoku(t *testing.T) {
 	}
 	if s.theme.Density != theme.Compact {
 		t.Fatal("density did not survive the desktop's theme")
+	}
+}
+
+// A menu never opens with an item under the pointer: the same click again
+// would run it.
+func TestMenuKeepsClearOfThePointer(t *testing.T) {
+	room := image.Pt(1500, 860)
+	for _, p := range []image.Point{{100, 100}, {700, 600}, {1400, 800}} {
+		at, left := menuAt(p, room, 360, 500, 8)
+		menu := image.Rect(at.X, at.Y+1, at.X+360, at.Y+500)
+		if left {
+			menu = image.Rect(at.X-360, at.Y, at.X, at.Y+500)
+		}
+		if p.In(menu) || !menu.In(image.Rectangle{Max: room.Add(image.Pt(0, 1))}) {
+			t.Errorf("a menu for %v lies at %v", p, menu)
+		}
 	}
 }

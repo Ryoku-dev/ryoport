@@ -166,7 +166,8 @@ func (p *Press) over(gtx layout.Context, th *theme.Theme, corner float32, select
 		lithic.FillPart(gtx, th, bounds, corner, SelectionFill(th))
 	}
 	p.layerInk(th, selected)
-	p.plane.Wash(gtx, th, &p.Click, bounds, corner, lit)
+	// the keyboard lights it as the pointer does: a ring alone is easy to miss
+	p.plane.Wash(gtx, th, &p.Click, bounds, corner, lit || !th.Spec().Look.Layer && gtx.Focused(&p.Clickable))
 	call.Add(gtx.Ops)
 	p.plane.Ring(gtx, th, &p.Click, bounds, corner)
 	return dims

@@ -35,8 +35,8 @@ type wall struct {
 	high appkit.Glide
 	// pointed is while the pointer is on one of them.
 	pointed bool
-	// live is how many machines stand in front as their screens. The rest are
-	// off: a picture of that says no more than a line does.
+	// live is how many stand in front as pictures. The rest are machines that
+	// are off, or consoles: a picture of those says no more than a line does.
 	live int
 }
 
@@ -64,8 +64,8 @@ const (
 	offTile    = unit.Dp(240)
 	offHeight  = unit.Dp(72)
 	loadTile   = unit.Dp(224)
-	loadHeight = unit.Dp(176)
-	loadMost   = unit.Dp(280)
+	loadHeight = unit.Dp(136)
+	loadMost   = unit.Dp(232)
 	stackTile  = unit.Dp(250)
 	blockLeast = unit.Dp(46)
 	// blockTwo is where a block has the room for its image under its name
@@ -133,7 +133,9 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 	}
 	if !pointed || w.live > count {
 		w.live = count
-		if off := slices.IndexFunc(rows, func(r model.Resource) bool { return machineRank(r) == machineOff }); w.page == store.PageMachines && off > 0 {
+		if off := slices.IndexFunc(rows, func(r model.Resource) bool {
+			return r.Kind == model.KindConsole || w.page == store.PageMachines && machineRank(r) == machineOff
+		}); off > 0 {
 			w.live = off
 		}
 	}
@@ -216,7 +218,10 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 			offset.Pop()
 			high = max(high, dims.Size.Y)
 		}
-		return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, high+gap)}
+		if line < lines+small.lines()-1 {
+			high += gap
+		}
+		return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, high)}
 	})
 	dims.Size = limits.Constrain(dims.Size)
 	return dims
@@ -300,11 +305,11 @@ func (w *wall) layoutTile(gtx layout.Context, e *env.Env, r model.Resource, boun
 	if e.Nav.Selected == r.ID {
 		e.Nav.GrowFrom(bounds)
 	}
-	off := w.page == store.PageMachines && size.Y == gtx.Dp(offHeight)
-	if w.page == store.PageServers {
-		one.layoutLoad(gtx, e, r)
-	} else if off {
+	off := w.page != store.PageContainers && size.Y == gtx.Dp(offHeight)
+	if off {
 		one.layoutOff(gtx, e, r)
+	} else if w.page == store.PageServers {
+		one.layoutLoad(gtx, e, r)
 	} else {
 		appkit.Plate{Ink: e.Th.R.Field}.Layout(gtx, e.Th, func(gtx layout.Context) layout.Dimensions { return one.layoutScreen(gtx, e, r, false) })
 	}
@@ -351,7 +356,7 @@ func (t *tile) over(gtx layout.Context, e *env.Env, r model.Resource, places [][
 	// a container's block is too narrow for these beside its name
 	low := store.PageContainers.Lists(r.Kind) && size.Y > 2*high
 	line := store.PageContainers.Lists(r.Kind) && !low
-	off := store.PageMachines.Lists(r.Kind) && size.Y <= gtx.Dp(offHeight)
+	off := !low && !line && size.Y <= gtx.Dp(offHeight)
 	if line {
 		// and one that stops it would lie where a press opens it
 		places = [][]string{{"logs"}}
@@ -385,10 +390,10 @@ func (t *tile) over(gtx layout.Context, e *env.Env, r model.Resource, places [][
 	}
 	if chosen > 0 && size.Y > 2*high {
 		at := image.Pt(inset, inset)
-		if low || r.Kind == model.KindServer || r.Kind == model.KindConsole {
-			at.Y = size.Y - inset - high // their name is at the top
-		} else if off {
+		if off {
 			at.Y = (size.Y - high) / 2
+		} else if low || r.Kind == model.KindServer || r.Kind == model.KindConsole {
+			at.Y = size.Y - inset - high // their name is at the top
 		}
 		lay(at, chosen, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Max.X = high
