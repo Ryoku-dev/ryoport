@@ -129,19 +129,6 @@ func TestRowsPollOnlyWhereTheyShow(t *testing.T) {
 	}
 }
 
-func TestHostHistoryKeepsPublishedSamples(t *testing.T) {
-	var series *model.Series
-	at := time.Unix(1, 0)
-	first := pushHostSample(series, .25, at)
-	second := pushHostSample(first, .5, at.Add(time.Second))
-	if first.Len() != 1 || second.Len() != 2 {
-		t.Fatalf("lengths = %d, %d; a published series changed under its frame", first.Len(), second.Len())
-	}
-	if values := second.Values(); values[0] != .25 || values[1] != .5 {
-		t.Fatalf("values = %v", values)
-	}
-}
-
 func TestServerState(t *testing.T) {
 	tests := []struct {
 		name  string

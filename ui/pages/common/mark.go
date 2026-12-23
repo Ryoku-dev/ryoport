@@ -7,6 +7,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/build"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/ui/env"
@@ -54,4 +55,14 @@ func KindIcon(k model.Kind) *widget.Icon {
 	default:
 		return nil
 	}
+}
+
+// Traits are what sets a machine apart, in quiet ink: amber is for what needs
+// the reader, and being disposable is only a fact.
+func Traits(r model.Resource) []kit.Mark {
+	marks := kit.ResourceMarks(r.Disposable, false, r.Sealed)
+	for i := range marks {
+		marks[i].Attention = false
+	}
+	return marks
 }

@@ -32,8 +32,8 @@ keep working.
 | `internal/cli` | the `ryoport`, `ryovm`, `ryossh`, `ryovm-mon` and `ryovm-fetch` verbs and their JSON |
 | `ui/icons` | every symbol the window draws, named once, all from the Lithic library |
 | `ui/kit` | the pieces the Lithic library does not carry: OS logos, a steerable list, the fleet's row list, a column grid, cards, pressable rows |
-| `ui/app` | window, rail, routing, overlays, keyboard, adaptive layout |
-| `ui/pages/...` | Home and the section overviews, the section lists, machine, server, console, passthrough, container, create, activity, settings |
+| `ui/app` | window, sidebar, routing, overlays, keyboard, adaptive layout |
+| `ui/pages/...` | Home and the section tables, the acts every page shares, machine, server, console, passthrough, container, create, activity, settings |
 
 The theme, the type, the motion and the components come from the Lithic Go
 library, `github.com/ryoku-dev/ryoku/docs/lithic/library/go`, pinned in

@@ -76,7 +76,7 @@ func (h *Header) title(gtx layout.Context, e *env.Env, c HeaderContent) layout.D
 		parts := []layout.FlexChild{layout.Rigid(kit.Text(th, th.T.Section, th.R.Fg, c.Name))}
 		if e.Nav.Shows(e.Nav.Selected) {
 			if r, ok := e.Snap.Resource(e.Nav.Selected); ok {
-				if marks := kit.ResourceMarks(r.Disposable, r.Instant, r.Sealed); len(marks) > 0 {
+				if marks := Traits(r); len(marks) > 0 {
 					parts = append(parts, layout.Rigid(kit.Marks(th, marks)))
 				}
 			}

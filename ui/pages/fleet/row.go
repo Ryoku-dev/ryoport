@@ -96,7 +96,7 @@ func (r *row) layout(gtx layout.Context, e *env.Env, t *Table, look shape, line 
 						return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
 							layout.Rigid(kit.Text(th, th.T.Row, ink, line.r.Name)),
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-								marks := kit.ResourceMarks(line.r.Disposable, false, line.r.Sealed)
+								marks := common.Traits(line.r)
 								// a mark that would wrap is left to the page
 								if len(marks) == 0 || gtx.Constraints.Max.X < gtx.Dp(markRoom) {
 									return layout.Dimensions{}

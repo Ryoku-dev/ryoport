@@ -277,7 +277,7 @@ func styleSnapshot() *store.Snapshot {
 		},
 		HostStats: store.HostStats{
 			CPUFraction: .34, CPUValid: true, Cores: 16, MemoryUsed: 21 << 30, MemoryTotal: 64 << 30,
-			VMDiskFree: 410 << 30, VMDiskTotal: 1000 << 30, SampledAt: styleNow, CPUHistory: wave(1, .35, .2), MemoryHistory: wave(2, .4, .05),
+			VMDiskFree: 410 << 30, VMDiskTotal: 1000 << 30, SampledAt: styleNow,
 		},
 		GPU: passthrough.Readiness{Ready: true},
 		Machines: map[string]*store.Machine{

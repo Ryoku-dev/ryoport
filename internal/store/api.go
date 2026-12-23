@@ -99,8 +99,7 @@ type Host struct {
 	Install     update.Install
 }
 
-// HostStats is this computer's latest sample, shown on Home and in the
-// Machines overview, with its CPU and memory history for Home's charts.
+// HostStats is this computer's latest sample, shown in the sidebar.
 type HostStats struct {
 	CPUFraction float64
 	CPUValid    bool
@@ -110,15 +109,7 @@ type HostStats struct {
 	VMDiskFree  uint64
 	VMDiskTotal uint64
 	SampledAt   time.Time
-	// CPUHistory and MemoryHistory hold the last HostHistorySamples
-	// fractions, oldest first, collected only while host figures are read.
-	CPUHistory    *model.Series
-	MemoryHistory *model.Series
 }
-
-// HostHistorySamples is how many host samples the charts keep: six minutes
-// at the focused cadence.
-const HostHistorySamples = 120
 
 type Machine struct {
 	vm.Detail

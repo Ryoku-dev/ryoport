@@ -106,8 +106,8 @@ func (v *View) layoutPorts(gtx layout.Context, e *env.Env, resource model.Resour
 			})
 		}
 		return layout.Flex{Alignment: layout.End, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-			field(&s.host, "This computer", "8080"),
-			field(&s.guest, "Machine", "80"),
+			field(&s.host, "Port here", "8080"),
+			field(&s.guest, "Its port", "80"),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				s.add.Kind, s.add.Icon, s.add.Label = kit.PlaqueTonal, icons.Add, "Add"
 				return s.add.Layout(gtx, th)

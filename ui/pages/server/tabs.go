@@ -127,7 +127,7 @@ func (o *overviewTab) layoutLoad(gtx layout.Context, e *env.Env, id model.ID, pr
 			return common.Stack(gtx, th.Sp.S4,
 				common.Meter(th, "Memory", of(used, probe.MemTotalKb), share(used, probe.MemTotalKb)),
 				common.Meter(th, "Disk", of(probe.DiskUsedKb, probe.DiskTotalKb), float64(probe.DiskPct)/100),
-				common.Meter(th, "Load in 1, 5 and 15 min", average, -1),
+				common.Meter(th, "Load", average, -1),
 			)
 		}),
 	)

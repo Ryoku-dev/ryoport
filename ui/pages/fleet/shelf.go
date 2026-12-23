@@ -116,47 +116,50 @@ func (s *shelf) Layout(gtx layout.Context, e *env.Env, tab, query string) layout
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return s.layoutUnused(gtx, e, tab) }),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			cells := make([]layout.Widget, len(titles)-1)
-			for i := range cells {
-				cells[i] = kit.Text(th, th.T.Detail, th.R.Fg3, titles[i+1])
-			}
-			trail := s.list.Gutter(th) + 2*slotWidth
-			return layout.Inset{Top: th.Sp.S2, Bottom: th.Sp.S2, Right: trail}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return line(gtx, kit.Text(th, th.T.Detail, th.R.Fg3, titles[0]), cells)
-			})
-		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			return s.list.Layout(gtx, th, len(items), -1, func(gtx layout.Context, i int) layout.Dimensions {
-				it := items[i]
-				r := s.rows[tab+it.id]
-				if r == nil {
-					r = new(shelfRow)
-					s.rows[tab+it.id] = r
+			return appkit.Sheet(gtx, th, func(gtx layout.Context) layout.Dimensions {
+				cells := make([]layout.Widget, len(titles)-1)
+				for i := range cells {
+					cells[i] = kit.Text(th, th.T.Detail, th.R.Fg3, titles[i+1])
 				}
-				r.Trail = func(gtx layout.Context) layout.Dimensions {
-					copied := env.Act{ID: "copy", Label: "Copy its name", Icon: icons.ContentCopy, Run: func() { e.Nav.Copy(it.name, it.copied) }}
-					remove := env.Act{ID: "remove", Label: "Remove", Icon: icons.Delete, Why: it.keep, Run: func() { e.Nav.Ask(it.remove) }}
-					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return r.copy.layout(gtx, e, copied) }),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return r.remove.layout(gtx, e, remove) }),
-					)
-				}
-				gtx = full(gtx, rowHeight)
-				return r.Row(gtx, th, it.name, i == 0, i == len(items)-1, false, func(gtx layout.Context) layout.Dimensions {
-					style := th.T.Row
-					if it.mono {
-						style = th.T.Mono
+				trail := s.list.Gutter(th) + 2*slotWidth
+				return layout.Inset{Top: th.Sp.S2, Bottom: th.Sp.S2, Right: trail}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return line(gtx, kit.Text(th, th.T.Detail, th.R.Fg3, titles[0]), cells)
+				})
+			}, func(gtx layout.Context) layout.Dimensions {
+				dims := s.list.Layout(gtx, th, len(items), -1, func(gtx layout.Context, i int) layout.Dimensions {
+					it := items[i]
+					r := s.rows[tab+it.id]
+					if r == nil {
+						r = new(shelfRow)
+						s.rows[tab+it.id] = r
 					}
-					cells := make([]layout.Widget, len(titles)-1)
-					for n := range cells {
-						cells[n] = kit.Text(th, th.T.Body, th.R.Fg2, it.cells[n])
+					r.Trail = func(gtx layout.Context) layout.Dimensions {
+						copied := env.Act{ID: "copy", Label: "Copy its name", Icon: icons.ContentCopy, Run: func() { e.Nav.Copy(it.name, it.copied) }}
+						remove := env.Act{ID: "remove", Label: "Remove", Icon: icons.Delete, Why: it.keep, Run: func() { e.Nav.Ask(it.remove) }}
+						return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions { return r.copy.layout(gtx, e, copied) }),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions { return r.remove.layout(gtx, e, remove) }),
+						)
 					}
-					return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)
-						return line(gtx, kit.Text(th, style, th.R.Fg, it.name), cells)
+					gtx = full(gtx, rowHeight)
+					return r.Row(gtx, th, it.name, i == 0, i == len(items)-1, false, func(gtx layout.Context) layout.Dimensions {
+						style := th.T.Row
+						if it.mono {
+							style = th.T.Mono
+						}
+						cells := make([]layout.Widget, len(titles)-1)
+						for n := range cells {
+							cells[n] = kit.Text(th, th.T.Body, th.R.Fg2, it.cells[n])
+						}
+						return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)
+							return line(gtx, kit.Text(th, style, th.R.Fg, it.name), cells)
+						})
 					})
 				})
+				dims.Size.Y = min(dims.Size.Y, s.list.Height())
+				return dims
 			})
 		}),
 	)
@@ -174,13 +177,15 @@ func (s *shelf) layoutUnused(gtx layout.Context, e *env.Env, tab string) layout.
 			Body: "This removes " + counted(images, "image") + " no container uses, and the build cache. Containers and volumes stay. An image is downloaded or built again when something needs it.",
 		})
 	}
-	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
-		layout.Flexed(1, kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, format.Bytes(bytes)+" is held by images and build cache nothing uses.")),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			s.prune.Small, s.prune.Kind, s.prune.Icon, s.prune.Label = true, kit.PlaqueTonal, icons.Delete, "Free up space…"
-			return s.prune.Layout(gtx, e.Th)
-		}),
-	)
+	return layout.Inset{Bottom: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
+			layout.Flexed(1, kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, format.Bytes(bytes)+" is held by images and build cache nothing uses.")),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				s.prune.Small, s.prune.Kind, s.prune.Icon, s.prune.Label = true, kit.PlaqueTonal, icons.Delete, "Free up space…"
+				return s.prune.Layout(gtx, e.Th)
+			}),
+		)
+	})
 }
 
 func shelfItems(e *env.Env, tab string) (titles []string, widths []unit.Dp, items []item) {

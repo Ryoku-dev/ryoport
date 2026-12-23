@@ -97,8 +97,8 @@ func interval(source pollSource, focus Focus, selected, battery bool) time.Durat
 			value = 30 * time.Second
 		}
 	case pollHostStats:
-		// Home is glanced at, not watched: it refreshes briskly only while
-		// the window has focus, since every refresh is a new frame.
+		// glanced at, not watched: brisk only while the window has focus,
+		// since every refresh is a new frame
 		shown := hostFiguresOnScreen(focus)
 		if shown && focus.Focused {
 			value = 3 * time.Second
@@ -623,15 +623,7 @@ func (s *Store) refreshHostStats() {
 	}
 	s.hostCPU = sample.CPU
 	s.hostCPUSeen = true
-	stats.CPUHistory, stats.MemoryHistory = s.hostStats.CPUHistory, s.hostStats.MemoryHistory
 	changed := hostStatsShowDifferently(stats, s.hostStats)
-	// Only Home charts the history, so the Machines overview's disk meter
-	// never grows it and never draws a frame for a point nobody sees.
-	if s.focus.Page == PageHome && stats.CPUValid && stats.MemoryTotal > 0 {
-		stats.CPUHistory = pushHostSample(stats.CPUHistory, stats.CPUFraction, sample.At)
-		stats.MemoryHistory = pushHostSample(stats.MemoryHistory, float64(stats.MemoryUsed)/float64(stats.MemoryTotal), sample.At)
-		changed = true
-	}
 	if changed {
 		stats.SampledAt = sample.At
 		s.hostStats = stats
@@ -641,18 +633,6 @@ func (s *Store) refreshHostStats() {
 	if changed {
 		s.o.Invalidate()
 	}
-}
-
-// pushHostSample appends to a copy of series, so a snapshot already handed
-// to a frame keeps the samples it had.
-func pushHostSample(series *model.Series, value float64, at time.Time) *model.Series {
-	if series == nil {
-		series = model.NewSeries(HostHistorySamples)
-	} else {
-		series = series.Clone()
-	}
-	series.Push(value, at)
-	return series
 }
 
 // hostStatsShowDifferently reports whether two samples would read differently

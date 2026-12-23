@@ -101,7 +101,7 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			Mark:    common.Mark(e, model.Resource{Kind: model.KindConsole, Name: title}, 44, e.Th.R.Fg),
 			Name:    title,
 			Outline: -1,
-			Proof:   []common.Span{{Text: "Save a direct console connection for quick access from the fleet."}},
+			Proof:   []common.Span{{Text: "Keep a way into a device or a screen that isn't reached over SSH."}},
 			Acts: func(gtx layout.Context) layout.Dimensions {
 				return d.actions(gtx, e, profile, errs, submitted)
 			},
@@ -253,7 +253,7 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs consoleDraftErrors) la
 			layout.Rigid(layout.Spacer{Height: e.Th.Sp.S4}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				dims := layoutConsoleField(gtx, &d.validation.name, &d.name, errs.Name, func(errText string) layout.Dimensions {
-					d.name.Label, d.name.Placeholder, d.name.Help, d.name.Error = "Name", "Router console", "Shown in the fleet.", errText
+					d.name.Label, d.name.Placeholder, d.name.Help, d.name.Error = "Name", "Router console", "What it is called in the list.", errText
 					return d.name.Layout(gtx, e.Th)
 				})
 				if d.focusFirst {
@@ -403,9 +403,9 @@ func consoleDraftPreview(profile backend.Profile) string {
 
 func consoleReachabilityNote(kind string) string {
 	if kind == "serial" {
-		return "The fleet checks that this device exists and can be read and written."
+		return "Ryoport checks that the device is plugged in and that you may use it."
 	}
-	return "The fleet checks whether it can open a TCP connection to this address and port."
+	return "Ryoport checks whether the address answers on this port."
 }
 
 func layoutConsoleField(gtx layout.Context, state *consoleFieldValidation, field *kit.TextField, errText string, widget func(string) layout.Dimensions) layout.Dimensions {

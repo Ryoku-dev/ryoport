@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.1.0
+
+- **A new layout.** A sidebar shows every section with how much of it is up, what you pinned and how this computer is doing. Panes, cards and buttons now stand apart instead of lying on one flat plane, and a page has one main button.
+- **Home is your whole fleet.** What needs you comes first, each with the button that fixes it. Under it is one table of what is pinned, running and stopped, with its figures and buttons.
+- **Tables you can compare and act on.** Sort machines, servers and containers by any column. Start, stop, restart, open or log in from the row. Choose several rows with Ctrl or Shift and act on all of them. Right-click a row for everything it can do.
+- **Work from the keyboard.** Move with the arrows or J and K, and use one letter for each act. Press ? for the list. Ctrl K also runs any act on anything.
+- **Change a machine from its page.** Cores, memory, network, screen, shared folder, ports and USB, also while it runs. Take a snapshot of a running machine, go back to one, and clone a machine.
+- **More for servers.** See failed units and restart them, read a service's log, open tunnels in either direction or as a SOCKS proxy, and run one command on several servers. A server that doesn't answer says why.
+- **More for containers.** A compose project has its own page, buttons and combined log. Search a log, show only its errors, see a container's environment, and look after images, volumes and networks.
+- Activity is one history you can search.
+
 ## v2.0.3
 
 - [ryoku] Give a chosen row's hover and ripple the selection's ink
