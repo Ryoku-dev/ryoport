@@ -137,10 +137,10 @@ func interval(source pollSource, focus Focus, selected, battery bool) time.Durat
 	return value
 }
 
-// hostFiguresOnScreen reports whether this computer's figures show: the
-// sidebar carries them beside every page.
+// hostFiguresOnScreen reports whether this computer's figures show, on Home, or
+// bound what is chosen: a machine's cores, memory and disk.
 func hostFiguresOnScreen(focus Focus) bool {
-	return focus.Visible
+	return focus.Visible && (focus.Page == PageHome || focus.Page == PageMachines || focus.Page == PageCreate)
 }
 
 // machineRowsOnScreen reports whether Home or the Machines section shows

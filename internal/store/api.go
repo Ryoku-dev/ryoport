@@ -100,7 +100,7 @@ type Host struct {
 	Install     update.Install
 }
 
-// HostStats is this computer's latest sample, shown in the sidebar.
+// HostStats is this computer's latest sample, shown on Home.
 type HostStats struct {
 	CPUFraction float64
 	CPUValid    bool

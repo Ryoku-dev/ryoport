@@ -23,13 +23,15 @@ in `architecture.md`.
 Most visits are short and purposeful. The window is a status board and a
 launcher first, and a place for long flows a distant third.
 
-1. **Home answers "is everything fine" in one look.** What needs you stands
-   first, and under it is the whole fleet in one table. Everything you can reach is one search away (Ctrl K),
-   and Enter does the obvious thing: connect to a server, start a stopped
-   machine, open a terminal in a running container.
+1. **Home answers "is everything fine" in one look.** Each thing is drawn as
+   what it is: a machine by its screen, a server by its load, containers in
+   their stacks. What needs you stands beside them with the button that fixes
+   it. Everything you can reach is one search away (Ctrl K, or the bar at the
+   foot), and Enter does the obvious thing: connect to a server, start a
+   stopped machine, open a terminal in a running container.
 2. **Each kind lives in its own section.** Machines, Servers and Containers
-   each have their own list and work pane, so you always know where to look.
-3. **What you do often is one press away.** Every row carries its own buttons,
+   each have their own page, so you always know where to look.
+3. **What you do often is one press away.** Every tile and row carries its own buttons,
    always in the same place, and a page has one main button in gold with the
    others beside it. A menu holds everything, and a letter runs each act on
    the current row. An act that cannot run stays, greyed, and says why.
@@ -57,15 +59,15 @@ Ryoku repository under `docs/lithic/`.
    rounded. The cut follows scale: 16 dp on panes and dialogs (top corners of
    panes), 7 dp on buttons and fields, 6 dp on small buttons, 3 to 4 dp on
    tokens. Only content (logos, charts) curves.
-2. **Flat planes, set apart.** Every surface is one flat tone, and each plane
-   stands a clear step above the one it lies on: the window and its sidebar on
-   the ground, panes above it, cards above the panes, buttons and fields above
-   the cards. A log is a well back down to the ground. `ui/kit/surface.go`
-   lifts the planes; Lithic's own ladder is too flat for an app of tables. No
-   gradients, glows or soft shadows.
+2. **Plates on a desk.** The window is the desk, and a page lies on it as one
+   or more plates (`ui/kit/plate.go`). A plate gives way to what stands on the
+   desk: it rises around the tabs, and is bitten out around the bar at the foot
+   and the machines beside the one in front. The bites take the style's own
+   corner. Cards stand a clear step above a plate, buttons and fields above the
+   cards. A log is a well back down to the desk. No glows and no soft shadows.
 3. **Where you are is a raised row.** The selected row and the current place in
-   the sidebar are one tone up, with the place's icon in gold. The current
-   filter and a switch that is on are bone.
+   the rail are one tone up. The current filter and a switch that is on are
+   bone.
 4. **Gold is the one main thing to do.** A page has one gold button. Every
    other button is a tonal plaque, with no outline. On a Ryoku desktop the gold is the
    palette's primary colour; elsewhere it is the host distro's own colour.
@@ -81,66 +83,74 @@ Ryoku repository under `docs/lithic/`.
    update that waits is quiet ink.
 6. **The blade marks progress and place.** A bar whose leading edge is cut at
    45 degrees: the current tab's underline, job progress, meters.
-7. **Engraved data.** Charts are a fine line over a 45 degree hatch; numbers in
-   Martian Mono; no area fills in colour.
-8. **One family, set to be scanned.** Names are in the section role on a page
-   and the row role in a list. Nothing is set large for its own sake.
+7. **Load is land.** What something takes is drawn as hills under its figures
+   (`ui/kit/landscape.go`): the nearest is its processor, the one behind it its
+   memory. The pointer walks back through the last ten minutes on it, and the
+   figures follow. An idle thing keeps low hills, so quiet and silent are not
+   the same picture.
+8. **One family.** Names are in the row role in a list and the title role on a
+   tile. Only the subject of a page is large: the machine in front on Home, and
+   an open thing that has no picture to show.
 9. **Becoming is shown, not drawn.** A machine being made shows its name in
    outline, the stage and its progress on a blade, the four steps with the
    current one carrying the tool's latest line, and the tool's last lines.
 
 ## Layout
 
-Three widths, in dp. Home, Activity, Settings and the catalogue take the
-whole window beside the sidebar. Machines, Servers and Containers are a table
-over that same room; opening a row turns the table into a plain list beside
-its page.
+Three widths, in dp. Home, a section and an open thing each lay themselves out
+again for the room they have.
 
-| Width | Sidebar | List beside a page | Page |
+| Width | Rail | List beside an open thing | Page |
 |---|---|---|---|
-| expanded, 1280 and up | 232, icons with labels | 320 | the rest |
-| medium, 760 to 1279 | icons only | 280 | the rest |
-| compact, under 760 | none, a bottom bar | full width | replaces the list, with Back |
+| expanded, 1280 and up | the style's own width, icons over labels | 272 | the rest |
+| medium, 760 to 1279 | the same | none, with Back | the rest |
+| compact, under 760 | none, a bottom bar | none, with Back | all of it |
 
 Ryoku opens Ryoport maximized: a tiled window inside the gaps on Hyprland, a
 maximized column on niri. Elsewhere it asks to be maximized once as it first
 maps. Minimum 640 x 520. When the compositor does not draw decorations
-(GNOME), Ryoport draws its own window controls at the top right of the work
-pane and lets the empty top strip of each pane drag the window.
+(GNOME), Ryoport draws its own window controls at the top right and lets the
+empty top strip drag the window.
 
-**Sidebar.** The mark, Find or run (Ctrl K), then Home, Machines, Servers,
-Containers and Activity. A section says how many of its resources are up and
-carries a flake while one of them has a problem. Under them is what is pinned,
-or what runs while nothing is. At the foot are this computer's processor,
-memory and disk, and Settings, which says when an update waits. Containers
-shows only when Docker or Podman is installed. Each section remembers what it
-had open while you visit the others; choosing the section you are already on
-closes it.
+**Rail.** The mark, then Home, Machines, Servers, Containers and Activity, and
+Settings at the foot. A section carries a notch in its corner while something
+in it needs you. Each section remembers what it had open while you visit the
+others; choosing the section you are already on closes it. Alt and Left goes
+back to where you were, across sections.
 
-**Home.** One line of how it all is ("8 of 14 up, 4 need you"), the things
-that need you as single lines with the button that fixes each, and the fleet
-table: Pinned, then what is up by its kind, then Not running. From 1040 dp of
-room the last events stand beside it. An empty Home offers the three ways to
-begin.
+**The bar.** At the foot of every page. It finds anything and runs any act on
+it, and grows into the palette when it is pressed or on Ctrl K. While a job
+runs it shows how far that is.
+
+**Home.** A deck that fits one window with nothing to scroll: the machine in
+front by its live screen, with its acts over it and up to two others at its
+corner; what needs you; how this computer's memory is shared out; the servers,
+the ones in trouble first; and the containers in the stacks of their projects.
+Under 980 by 620 dp the same parts follow each other. Before there is anything
+to show, Home offers the systems people start with by their marks, a server, an
+ISO, and says how the container engine is.
 
 **Sections.** Machines holds virtual machines and passthrough guests; Servers
 holds SSH servers and consoles; Containers holds containers, with tabs for the
-engine's images, volumes and networks. The head is one line: the section, how
-it is, its search (/) and its New button. Chips narrow the table. Rows are 40
-dp, in columns that can be sorted, and keep their place whatever their state
-does, except that a machine moves between Running and Stopped. Servers group
-by the reader's own groups, containers by compose project, and a project's
-title is a row with its own page and buttons. A narrower table drops columns
-in a fixed order, the least needed first. Ctrl and Shift choose several rows,
-and what can be done to all of them stands under the table.
+engine's images, volumes and networks. Tiles show each thing as Home does, and
+List is a table of the same rows in the same order; each section remembers
+which one you chose. Chips narrow both. A tile's acts and its checkbox show
+while the pointer is on it. Rows are 40 dp, in columns that can be sorted, and
+keep their place whatever their state does, except that a machine moves between
+Running and Stopped. Servers group by the reader's own groups, containers by
+compose project, and a project's title leads to its own page. A narrower table
+drops columns in a fixed order, the least needed first. Ctrl and Shift choose
+several, and what can be done to all of them stands over the bar.
 
 **A page.** The logo on its tile, the name, one sentence of proof, and the
 buttons: as many as fit in one row, the rest in the menu. Then at most five
-tabs, and cards in two columns where there is room. What is done with a thing
-comes before what it is made of. A change that waits for a restart says so
-under the header, with the button.
+tabs. From 860 by 540 dp the first tab is a stage (`ui/pages/common/stage.go`):
+what the thing is in front, what it takes or last said under that, and the rest
+at its side. It grows out of the tile it was opened from. In less room the same
+parts scroll as one column.
 
-**Machines.** Overview (load, how to reach it, the newest snapshot, facts),
+**Machines.** Overview (the live screen, which opens the machine when it is
+pressed, what it takes, its snapshots as a line back in time, the ways in, facts),
 Hardware, Snapshots and Sharing (ports, a folder, USB). Everything can be
 changed while the machine runs, and is written at once or kept for the next
 start.
@@ -160,21 +170,22 @@ about.
 
 **Settings.** Appearance (on a Ryoku desktop only density, with a line
 pointing to Ryoku Settings › Appearance), new machine defaults, the VM engine, GPU
-passthrough, SSH keys, updates and about, with an index beside them at full
-width and a section picker at medium width.
+passthrough, SSH keys, updates and about. With 1000 dp of room they stand in
+two columns; in less there is an index beside them or over them.
 
 **New.** New (Ctrl N) opens a menu: a machine from the catalogue, an instant
 cloud machine, a machine from an ISO, a machine from a template, a passthrough
 machine (when the host supports it), a server, a console. The catalogue takes
-the whole window beside the sidebar. One search covers both install media and
-cloud images. Filter by source without losing the query. Results show the
-matching version and edition or the size of a ready cloud image. Quick picks
-come first, followed by the remaining systems in alphabetical order.
+the whole window beside the rail and shows every system by its mark. One search
+covers installers and cloud images. Filter by source without losing the query.
+A system says which version and edition matches, or how large its cloud image
+is. The systems people ask for most are large and come first, the rest follow
+in alphabetical order.
 
-The selected row shows its setup alongside the results. Choose a release and
+The chosen system shows its setup beside the others. Choose a release and
 edition for an installer or enter the machine name, tools and packages for a
-cloud image. Both show the machine size before creation. From search, Up and
-Down select a result and Enter moves focus into setup. In a narrow window,
+cloud image. Both show the machine size before creation. From search the arrows
+move over the systems and Enter moves focus into setup. In a narrow window,
 setup uses the whole pane and Back returns to the same result. Import ISO
 opens the local file draft directly.
 
@@ -210,8 +221,7 @@ pages are drawn with that design's own parts: its corners, rail, tabs, fields,
 switches, dialogs and list rows, its icon drawing and its motion. A state is a
 dot beside its word, and the hatch and the flake are not drawn. In
 Material a run of list rows is one segmented group, as Android's Settings draws
-it, so a card that holds only a list is not drawn. Each of the sidebar's groups
-is one such run, from its header to the next. Buttons that do not fit on
+it, so a card that holds only a list is not drawn. Buttons that do not fit on
 one line wrap to the next in every style.
 
 Anywhere else Ryoport draws Lithic in its own dark or light signature, chosen
@@ -269,7 +279,7 @@ Polling follows what is on screen.
 | server probes | 10 s for the open one; 30 s for the others while Home or Servers shows | 60 s | off |
 | web app checks | 60 s | off | off |
 | passthrough status | 10 s | 30 s | off |
-| this computer, shown in the sidebar | 3 s | 15 s | off |
+| this computer, while Home shows it | 3 s | 15 s | off |
 | container list | on engine events while visible, 15 s safety | on events, 30 s safety | 60 s |
 | stats of the open running container | 2 s | 2 s | off |
 | stats of the other running containers, while Home or Containers shows them | 5 s | 10 s | off |
@@ -302,6 +312,7 @@ Errors say what happened and what to do. Empty states offer the next step
 | S, R, P, T, O, L, F, E, C, Del | the row's own acts; ? lists them |
 | Ctrl N | the New menu |
 | Ctrl 1 to 6 | Home, Machines, Servers, Containers, Activity, Settings |
+| Alt Left | back to where you were |
 | Ctrl R | check everything again |
 | ? | the list of keys |
 | Esc | close the top overlay, then the draft, then leave the catalogue, Activity or Settings, then what is chosen or open |

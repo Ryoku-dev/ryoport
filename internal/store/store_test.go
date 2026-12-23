@@ -85,12 +85,10 @@ func TestHostStatsIntervalOnlyRunsWhileHostFiguresShow(t *testing.T) {
 	if got := interval(pollHostStats, board, false, false); got != 15*time.Second {
 		t.Fatalf("Machines overview interval = %v, want 15s", got)
 	}
-	// the sidebar carries the figures beside every page
-	board.Selected = model.NewID(model.KindMachine, "lab")
-	for _, page := range []Page{PageMachines, PageServers, PageContainers, PageActivity, PageSettings, PageCreate} {
+	for page, want := range map[Page]time.Duration{PageCreate: 15 * time.Second, PageServers: 0, PageContainers: 0, PageActivity: 0, PageSettings: 0} {
 		board.Page = page
-		if got := interval(pollHostStats, board, false, false); got != 15*time.Second {
-			t.Fatalf("%s interval = %v, want 15s", page, got)
+		if got := interval(pollHostStats, board, false, false); got != want {
+			t.Fatalf("%s interval = %v, want %v", page, got, want)
 		}
 	}
 	board.Page = PageHome

@@ -1,15 +1,19 @@
 # Changelog
 
-## v2.1.0
+## v2.0.7
 
-- **A new layout.** A sidebar shows every section with how much of it is up, what you pinned and how this computer is doing. Panes, cards and buttons now stand apart instead of lying on one flat plane, and a page has one main button.
-- **Home is your whole fleet.** What needs you comes first, each with the button that fixes it. Under it is one table of what is pinned, running and stopped, with its figures and buttons.
-- **Tables you can compare and act on.** Sort machines, servers and containers by any column. Start, stop, restart, open or log in from the row. Choose several rows with Ctrl or Shift and act on all of them. Right-click a row for everything it can do.
-- **Work from the keyboard.** Move with the arrows or J and K, and use one letter for each act. Press ? for the list. Ctrl K also runs any act on anything.
-- **Change a machine from its page.** Cores, memory, network, screen, shared folder, ports and USB, also while it runs. Take a snapshot of a running machine, go back to one, and clone a machine.
+- **A new look, made to be looked at.** Pages lie on plates that give way to what stands beside them. Tiles grow into their page, figures count, and load is drawn as hills you can walk back through with the pointer. It is made for Lithic, Material, Adwaita and Fluent, light and dark, and draws nothing while it rests.
+- **Home is one deck with nothing to scroll.** The machine in front shows its live screen. Around it are what needs you with the button that fixes it, how this computer's memory is shared out, your servers by their load and your containers in their stacks. An empty Home offers the systems people start with.
+- **See every machine's screen.** Running machines show a live picture of their screen on Home, in Machines and on their page. Press it to open the machine.
+- **Tiles or a list.** Machines, servers and containers show as tiles, or as a table you can sort by any column. Start, stop, restart, open or log in from either. Choose several with Ctrl or Shift and act on all of them. Right-click for everything a thing can do.
+- **One bar at the foot of every page.** It finds anything and runs any act on it (Ctrl K), and shows how a download is going.
+- **Go back in time.** Snapshots stand as a line on the machine's page. Keep this moment, or go back to one, also while the machine runs. Clone a machine, or make one that is thrown away.
+- **Change a machine from its page.** Cores, memory, network, screen, shared folder, ports and USB, also while it runs. Open its serial console. Stop every running machine at once.
+- **Pick a system by its mark.** The catalogue shows installers and cloud images together, the most wanted first.
+- **Work from the keyboard.** Move with the arrows or J and K, use one letter for each act, and go back with Alt and Left. Press ? for the list.
 - **More for servers.** See failed units and restart them, read a service's log, open tunnels in either direction or as a SOCKS proxy, and run one command on several servers. A server that doesn't answer says why.
 - **More for containers.** A compose project has its own page, buttons and combined log. Search a log, show only its errors, see a container's environment, and look after images, volumes and networks.
-- Activity is one history you can search.
+- Activity is one history you can search and narrow to problems.
 
 ## v2.0.3
 
