@@ -239,7 +239,7 @@ func (o *overviewTab) layoutFacts(gtx layout.Context, e *env.Env, r model.Resour
 	th := e.Th
 	var traffic layout.Widget
 	if c.State == "running" && c.Stats != nil {
-		traffic = common.Section(th, "Traffic", common.Facts(th, trafficFacts(e, r.ID, c)))
+		traffic = common.Section(th, "Traffic", common.Facts(th, trafficFacts(c)))
 	}
 	return common.Stack(gtx, th.Sp.S5,
 		common.Section(th, "Ports", func(gtx layout.Context) layout.Dimensions { return o.layoutPorts(gtx, e, c) }),
@@ -251,20 +251,15 @@ func (o *overviewTab) layoutFacts(gtx layout.Context, e *env.Env, r model.Resour
 	)
 }
 
-func trafficFacts(e *env.Env, id model.ID, c *store.Container) []kit.Fact {
+// trafficFacts are totals: how fast it goes now stands over the chart.
+func trafficFacts(c *store.Container) []kit.Fact {
 	stats := c.Stats
 	network := format.Bytes(int64(stats.NetRx)) + " in, " + format.Bytes(int64(stats.NetTx)) + " out"
-	if rate, ok := lastRate(e, id, model.MetricNet); ok {
-		network += ", " + format.Rate(rate) + " now"
-	}
 	disk := format.Bytes(int64(stats.BlockRead)) + " read, " + format.Bytes(int64(stats.BlockWrite)) + " written"
-	if rate, ok := lastRate(e, id, model.MetricDisk); ok {
-		disk += ", " + format.Rate(rate) + " now"
-	}
 	return []kit.Fact{
-		{Label: "Network", Value: network, Mono: true},
-		{Label: "Disk", Value: disk, Mono: true},
-		{Label: "Processes", Value: strconv.FormatUint(stats.PIDs, 10), Mono: true},
+		{Label: "Network", Value: network},
+		{Label: "Disk", Value: disk},
+		{Label: "Processes", Value: strconv.FormatUint(stats.PIDs, 10)},
 	}
 }
 
