@@ -130,7 +130,7 @@ func (b *Bar) icon(e *env.Env, act env.Act) layout.Widget {
 			act.Run()
 		}
 		plaque.small.Small, plaque.small.Kind, plaque.small.Icon, plaque.small.Description = true, kit.PlaqueTonal, act.Icon, act.Label
-		return plaque.tip.Layout(gtx, e.Th, e.Frame, says, func(gtx layout.Context) layout.Dimensions {
+		return plaque.tip.Layout(gtx, e.Th, e.Frame, e.Nav.Tip(says), func(gtx layout.Context) layout.Dimensions {
 			if act.Off() {
 				gtx = gtx.Disabled()
 			}
@@ -155,7 +155,7 @@ func (b *Bar) button(e *env.Env, act env.Act) layout.Widget {
 			plaque.Kind = kit.PlaqueTonal
 		}
 		if act.Off() {
-			return plaque.tip.Layout(gtx, e.Th, e.Frame, act.Label+": "+act.Why, func(gtx layout.Context) layout.Dimensions {
+			return plaque.tip.Layout(gtx, e.Th, e.Frame, e.Nav.Tip(act.Label+": "+act.Why), func(gtx layout.Context) layout.Dimensions {
 				return plaque.Layout(gtx.Disabled(), e.Th)
 			})
 		}

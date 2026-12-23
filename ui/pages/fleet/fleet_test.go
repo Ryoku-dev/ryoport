@@ -350,3 +350,43 @@ func TestNothingAppearsUnderAPressOnAContainer(t *testing.T) {
 		t.Errorf("%d buttons stay over a container the pointer has left", len(over))
 	}
 }
+
+// What is opened from elsewhere is in the list beside it, whatever the list
+// was narrowed to; what the filter let in may change and stay.
+func TestOpeningWhatAFilterHidesDropsIt(t *testing.T) {
+	e := &env.Env{Nav: &env.Nav{Page: store.PageContainers}, Snap: &store.Snapshot{Resources: []model.Resource{
+		{ID: "container-on:web-1/docker/caddy", Kind: model.KindHostedContainer, Name: "caddy", Host: "web-1", State: model.StateRunning},
+		{ID: "container-on:nas/docker/paperless", Kind: model.KindHostedContainer, Name: "paperless", Host: "nas", State: model.StateRunning},
+	}}}
+	v := New(store.PageContainers)
+	v.group, v.chip = "On web-1", 1
+	e.Nav.Selected = "container-on:web-1/docker/caddy"
+	v.follow(e)
+	e.Snap.Resources[0].State = model.StateStopped
+	if v.follow(e); v.group != "On web-1" || v.chip != 1 {
+		t.Fatalf("the filter went to %q, %d while the same thing was open", v.group, v.chip)
+	}
+	e.Nav.Selected = "container-on:nas/docker/paperless"
+	if v.follow(e); v.group != "" || v.chip != 0 {
+		t.Fatalf("still narrowed to %q, %d beside a container it hides", v.group, v.chip)
+	}
+}
+
+func TestServersComeBeforeProjectsAmongGroups(t *testing.T) {
+	got := groupsOf(store.PageContainers, []model.Resource{
+		{Kind: model.KindContainer, Group: "immich"}, {Kind: model.KindContainer, Group: "shop"},
+		{Kind: model.KindHostedContainer, Host: "web-1"}, {Kind: model.KindHostedContainer, Host: "nas"},
+	})
+	if want := []string{here, "On nas", "On web-1", "immich", "shop"}; !slices.Equal(got, want) {
+		t.Errorf("groups %q, want %q", got, want)
+	}
+}
+
+func TestBandAtFindsTheLine(t *testing.T) {
+	bands := []band{{count: 4, across: 3}, {from: 4, count: 7, across: 5}}
+	for line, want := range [][2]int{{0, 0}, {0, 1}, {4, 0}, {4, 1}} {
+		if b, at := bandAt(bands, line); b.from != want[0] || at != want[1] {
+			t.Errorf("line %d is line %d of the band from %d, want %v", line, at, b.from, want)
+		}
+	}
+}

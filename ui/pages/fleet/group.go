@@ -86,11 +86,29 @@ func groupsOf(page store.Page, resources []model.Resource) []string {
 			out = append(out, name)
 		}
 	}
-	slices.SortFunc(out, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	slices.SortFunc(out, func(a, b string) int {
+		// the servers first: where is a coarser question than what
+		if isHost(a) != isHost(b) {
+			if isHost(a) {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+	})
 	if apart && local {
 		out = append([]string{here}, out...)
 	}
 	return out
+}
+
+// isHost tells the group of what runs on one computer from a project.
+func isHost(group string) bool { return group == here || strings.HasPrefix(group, "On ") }
+
+// Apart reports whether servers run some of the section too, so that where a
+// thing runs has to be said.
+func Apart(s *store.Snapshot, page store.Page) bool {
+	return slices.ContainsFunc(s.Resources, func(r model.Resource) bool { return r.Host != "" && page.Lists(r.Kind) })
 }
 
 func groupWord(page store.Page) string {

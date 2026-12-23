@@ -60,7 +60,7 @@ func homeFrame(router *input.Router, home *Home, e *env.Env, width int) []input.
 func TestHomeListsAllThatNeedsYouAndOpensARow(t *testing.T) {
 	for _, width := range []int{480, 900, 1400} {
 		e := homeFixture()
-		if needs := homeAttention(e); len(needs) != 3 {
+		if needs := Attention(e); len(needs) != 3 {
 			t.Fatalf("%d things need you, want the engine, mika and dune", len(needs))
 		}
 		home, router := NewHome(), new(input.Router)

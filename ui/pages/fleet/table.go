@@ -49,6 +49,8 @@ type Table struct {
 	entries []entry
 	order   []model.ID
 	rev     uint64
+	// apart is while servers run some of these too.
+	apart bool
 }
 
 // entry is a line of the list: a group's title, or a row.
@@ -112,7 +114,7 @@ func (t *Table) shape(gtx layout.Context, e *env.Env) shape {
 		return shape{slots: slots[:1]}
 	}
 	width := unit.Dp(gtx.Metric.PxToDp(gtx.Constraints.Max.X))
-	all := columnsOf(t.Page)
+	all := t.columns(e)
 	name := nameMinimum
 	if width < 720 {
 		all = tight(all)
@@ -165,6 +167,16 @@ func (t *Table) shape(gtx layout.Context, e *env.Env) shape {
 	return out
 }
 
+// columns are the figures of the page, and where a thing runs once that is not
+// always here.
+func (t *Table) columns(e *env.Env) []column {
+	out := columnsOf(t.Page)
+	if t.apart {
+		out = append([]column{hostColumn}, out...)
+	}
+	return out
+}
+
 func (t *Table) says(e *env.Env, c column) bool {
 	return slices.ContainsFunc(t.entries, func(line entry) bool { return line.group == nil && c.of(e, line.r).text != "" })
 }
@@ -174,6 +186,7 @@ func (t *Table) prune(s *store.Snapshot) {
 		return
 	}
 	t.rev = s.Rev
+	t.apart = (t.Page == store.PageMachines || t.Page == store.PageContainers) && Apart(s, t.Page)
 	if t.rows == nil {
 		t.rows, t.titles = make(map[model.ID]*row), make(map[string]*kit.Click)
 	}
@@ -224,7 +237,7 @@ func (t *Table) ordered(e *env.Env, groups []Group) []Group {
 		return groups
 	}
 	by := column{title: "State", of: func(_ *env.Env, r model.Resource) cell { return words(r.State.Label()) }}
-	for _, c := range columnsOf(t.Page) {
+	for _, c := range t.columns(e) {
 		if c.title == t.sort {
 			by = c
 		}
@@ -395,7 +408,7 @@ func (t *Table) layoutTitles(gtx layout.Context, e *env.Env, look shape) layout.
 	for i, c := range look.columns {
 		probe := false
 		switch c.title {
-		case "Address", "Ports", "Image":
+		case "Address", "Ports", "Image", hostColumn.title:
 			probe = true
 		}
 		cells[i] = title(c.title, !probe)

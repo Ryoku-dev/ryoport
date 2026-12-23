@@ -42,7 +42,7 @@ type entry struct {
 	icon  *widget.Icon
 	run   func()
 
-	main, grave, here bool
+	main, grave, here, thing bool
 }
 
 func New() *Palette {
@@ -65,7 +65,7 @@ func (p *Palette) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	entries := p.entries(e, query)
 	items := make([]rankItem, len(entries))
 	for i, item := range entries {
-		items[i] = rankItem{Label: item.label, Terms: item.terms, Main: item.main, Grave: item.grave, Here: item.here}
+		items[i] = rankItem{Label: item.label, Terms: item.terms, Main: item.main, Grave: item.grave, Here: item.here, Thing: item.thing}
 	}
 	results := rank(query, items)
 	if query != p.query {
@@ -270,7 +270,7 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 	}
 	elsewhere := hostedNames(e)
 	add := func(id model.ID, name, detail, terms string, icon *widget.Icon) {
-		out = append(out, entry{key: "resource:" + string(id), label: name, detail: detail, terms: terms, icon: icon, run: func() { e.Nav.Select(id) }})
+		out = append(out, entry{key: "resource:" + string(id), label: name, detail: detail, terms: terms, icon: icon, thing: true, run: func() { e.Nav.Select(id) }})
 		if query != "" {
 			whose := name
 			if kind := id.Kind(); elsewhere[name] && (kind == model.KindMachine || kind == model.KindContainer) {
@@ -288,14 +288,16 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 	}
 	projects := make(map[string]int)
 	for _, r := range e.Snap.Resources {
-		detail := kindLabel(r.Kind)
-		if r.Host != "" {
-			detail += " on " + r.Host
+		what := kindLabel(r.Kind)
+		switch {
+		case r.Host != "":
+			what += " on " + r.Host
+		case r.Group != "" && r.Kind == model.KindContainer:
+			what += " in " + r.Group
 		}
-		if r.Detail != "" {
-			detail += ", " + r.Detail
-		}
-		add(r.ID, r.Name, detail, strings.Join(append([]string{detail, r.Group, known(e, r)}, r.Tags...), " "), common.KindIcon(r.Kind))
+		state, _ := common.StateWords(e, r)
+		detail := strings.ToUpper(what[:1]) + what[1:] + ", " + strings.ToLower(state[:1]) + state[1:]
+		add(r.ID, r.Name, detail, strings.Join(append([]string{what, r.Detail, r.Group, known(e, r)}, r.Tags...), " "), common.KindIcon(r.Kind))
 		if r.Kind == model.KindContainer && r.Group != "" {
 			projects[r.Group]++
 		}

@@ -65,7 +65,7 @@ type deck struct {
 }
 
 func deckOf(e *env.Env) deck {
-	d := deck{needs: homeAttention(e), stacks: stacksOf(e.Snap.Resources)}
+	d := deck{needs: Attention(e), stacks: stacksOf(e.Snap.Resources)}
 	for _, r := range e.Snap.Resources {
 		switch r.Kind {
 		case model.KindMachine, model.KindPassthrough, model.KindHostedMachine:
@@ -603,9 +603,9 @@ func (h *Home) layoutBare(gtx layout.Context, e *env.Env) layout.Dimensions {
 	)
 }
 
-// homeAttention is every alert, and every row counted as a problem that no
+// Attention is every alert, and every row counted as a problem that no
 // alert names, so the number on Home is the number of lines under it.
-func homeAttention(e *env.Env) []model.Alert {
+func Attention(e *env.Env) []model.Alert {
 	out := common.Attention(e.Snap, nil)
 	named := make(map[model.ID]bool, len(out))
 	for _, alert := range out {

@@ -15,6 +15,9 @@ type rankItem struct {
 	// Here is an act on the thing that is open or current: one who asks for an
 	// act and names nothing means that.
 	Here bool
+	// Thing is a machine, a server, a container or a project, and no act on
+	// one: by its name one looks for it first.
+	Thing bool
 }
 
 // rank orders the items a query finds, best first. Every word of the query has
@@ -50,6 +53,9 @@ func scoreItem(words []string, item rankItem) (int, bool) {
 		}
 		total += score
 	}
+	if item.Thing && slices.ContainsFunc(words, func(word string) bool { return named(word, label) }) {
+		total += 600
+	}
 	if item.Here && len(words) > 0 {
 		total += 400
 	}
@@ -83,6 +89,12 @@ func scoreWord(word, text string) int {
 		}
 	}
 	return best
+}
+
+// named reports whether a part of a name starts with word.
+func named(word, name string) bool {
+	return slices.ContainsFunc(strings.FieldsFunc(name, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), func(part string) bool { return strings.HasPrefix(part, word) }) ||
+		strings.HasPrefix(name, word)
 }
 
 func inOrder(word, have string) bool {

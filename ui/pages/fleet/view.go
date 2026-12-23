@@ -49,6 +49,8 @@ type View struct {
 	ways kit.IconPlaque
 	// focused is set until something is typed after a key moved the reader here.
 	focused bool
+	// beside is what was open when the list was last drawn beside it.
+	beside model.ID
 }
 
 // New makes the list of section page.
@@ -66,6 +68,7 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return layout.Dimensions{Size: gtx.Constraints.Min}
 	}
 	th := e.Th
+	v.beside = ""
 	v.offers(gtx, e)
 	// the bar and the head ask which rows there are before the table is drawn
 	e.Nav.Rows = v.table.order
@@ -133,6 +136,7 @@ func (v *View) Beside(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if v.everything.Clicked(gtx) || e.Nav.Draft.Kind != env.DraftNone {
 		v.chip, v.group = 0, ""
 	}
+	v.follow(e)
 	return layout.Inset{Top: th.Sp.S3, Right: th.Sp.S2, Bottom: th.Sp.S2, Left: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutUp(gtx, e) }),
@@ -159,6 +163,25 @@ func (v *View) Beside(gtx layout.Context, e *env.Env) layout.Dimensions {
 			}),
 		)
 	})
+}
+
+// follow drops the filter when something it hides is opened from elsewhere: a
+// list without what is open tells of another place. What the filter let in and
+// then changed stays.
+func (v *View) follow(e *env.Env) {
+	id := e.Nav.Selected
+	if id == v.beside {
+		return
+	}
+	v.beside = id
+	r, ok := e.Snap.Resource(id)
+	if !ok || !v.page.Lists(r.Kind) {
+		return
+	}
+	if !slices.ContainsFunc(filterRows(v.found(e), chipsOf(v.page)[v.chip].admits), func(r model.Resource) bool { return r.ID == id }) {
+		v.chip, v.group = 0, ""
+		v.search.SetText("")
+	}
 }
 
 // layoutUp names the section and leads back to its table.
@@ -404,6 +427,12 @@ func (v *View) groupActs(names []string) []env.Act {
 	for _, name := range names {
 		act := pick(name, name)
 		act.Group = 1
+		if !isHost(name) {
+			act.Group = 2
+			if v.page == store.PageContainers {
+				act.Label = "Project " + name
+			}
+		}
 		out = append(out, act)
 	}
 	return out

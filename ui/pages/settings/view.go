@@ -111,6 +111,12 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			return common.Top(gtx, e, kit.Text(e.Th, e.Th.T.Section, e.Th.R.Fg, "Settings"), nil, nil)
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			if e.Under > 0 {
+				// a card may go on beside the bar; the last one ends over it
+				gtx.Constraints.Max.Y += e.Under
+				gtx.Constraints.Min.Y = gtx.Constraints.Max.Y
+				gtx.Values = map[string]any{appkit.FootKey: e.Under}
+			}
 			return layout.Inset{Top: e.Th.Sp.S4, Left: side, Right: side}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				if gtx.Constraints.Max.X >= gtx.Dp(settingsWide) {
 					return v.layoutColumns(gtx, e)

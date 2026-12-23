@@ -152,6 +152,31 @@ func (t *tile) layoutScreen(gtx layout.Context, e *env.Env, r model.Resource, bi
 	})
 }
 
+// layoutOff is a machine that is off: its system, its name and since when, as
+// an outline like a container that is off.
+func (t *tile) layoutOff(gtx layout.Context, e *env.Env, r model.Resource) layout.Dimensions {
+	th, corner := e.Th, e.Th.Spec().Corner.Card
+	bounds := image.Rectangle{Max: gtx.Constraints.Max}
+	up := t.lift.To(gtx, th, map[bool]float32{true: 1}[t.Hovered() || r.ID == e.Nav.Cursor])
+	kit.FillPart(gtx, th, bounds, corner, palette.WithAlpha(th.R.Field, .35+.45*up))
+	kit.StrokePart(gtx, th, bounds, corner, th.R.Vein)
+	return t.button(gtx, e, r, corner, func(gtx layout.Context) layout.Dimensions {
+		return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.Y = 0
+			return layout.Inset{Left: th.Sp.S3, Right: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
+					layout.Rigid(common.Mark(e, r, 28, palette.Mix(th.R.Fg3, th.R.Fg, up))),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return common.Stack(gtx, 0,
+							kit.Text(th, th.T.Row, th.R.Fg, r.Name),
+							kit.Text(th, th.T.Caption, stateInk(e, r.State.Tone(), false, th.R.Fg2), tileLine(e, r)))
+					}),
+				)
+			})
+		})
+	})
+}
+
 // fitted is style small enough for words to stand on one line, down to half.
 func fitted(gtx layout.Context, th *theme.Theme, style theme.TextStyle, words string) theme.TextStyle {
 	room := gtx.Constraints.Max.X
@@ -473,17 +498,16 @@ func stacksOf(rows []model.Resource) []stack {
 }
 
 // byNeed puts what broke first, then what runs, then what is off.
-func byNeed(a, b model.Resource) int {
-	rank := func(r model.Resource) int {
-		switch {
-		case IsProblem(r):
-			return 0
-		case IsUp(r):
-			return 1
-		}
-		return 2
+func byNeed(a, b model.Resource) int { return byNeedRank(a) - byNeedRank(b) }
+
+func byNeedRank(r model.Resource) int {
+	switch {
+	case IsProblem(r):
+		return 0
+	case IsUp(r):
+		return 1
 	}
-	return rank(a) - rank(b)
+	return 2
 }
 
 // blockName is a container's name inside its project's stack, which says the
@@ -500,13 +524,21 @@ type stackHeads map[string]*row
 
 func (s *stackHeads) layout(gtx layout.Context, e *env.Env, project, host string) layout.Dimensions {
 	th, name, says := e.Th, cmp.Or(project, "On their own"), "Project "+project
+	where := ""
+	if host == "" && Apart(e.Snap, store.PageContainers) {
+		where = strings.ToLower(here)
+	}
 	id := model.NewID(model.KindProject, project)
 	if host != "" {
 		name, says, id = "On "+host, "Server "+host, model.NewID(model.KindServer, host)
 	}
 	gtx.Constraints.Min = image.Point{}
 	words := func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Left: th.Sp.S1, Right: th.Sp.S1, Top: 2, Bottom: th.Sp.S2}.Layout(gtx, kit.Text(th, th.T.Body, th.R.Fg2, name))
+		return layout.Inset{Left: th.Sp.S1, Right: th.Sp.S1, Top: 2, Bottom: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
+				layout.Rigid(kit.Text(th, th.T.Body, th.R.Fg2, name)),
+				layout.Rigid(kit.Text(th, th.T.Caption, th.R.Fg3, where)))
+		})
 	}
 	if project == "" && host == "" {
 		return words(gtx)

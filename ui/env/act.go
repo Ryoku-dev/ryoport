@@ -40,6 +40,15 @@ type Act struct {
 	Run func()
 }
 
+// Tip is what a button says under the pointer: nothing while something else
+// lies over the page, where it would speak from below.
+func (n *Nav) Tip(says string) string {
+	if n.Palette || n.Confirm != nil || n.Prompt != nil || n.Menu != nil || n.Help {
+		return ""
+	}
+	return says
+}
+
 // Off reports whether the act cannot run now.
 func (a Act) Off() bool { return a.Why != "" }
 

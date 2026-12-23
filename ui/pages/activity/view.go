@@ -11,6 +11,7 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
@@ -19,6 +20,7 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
+	"github.com/ryoku-dev/ryoport/ui/pages/fleet"
 )
 
 type eventGroup struct {
@@ -42,6 +44,8 @@ type View struct {
 	rows   map[model.Event]*appkit.Press
 	cancel map[string]*kit.Plaque
 	clear  kit.Plaque
+	needs  appkit.List
+	alerts common.Alerts
 }
 
 func New() *View {
@@ -59,12 +63,43 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutHead(gtx, e) }),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: th.Sp.S4, Right: side, Left: side}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutJobs(gtx, e) }),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutKinds(gtx, e, found) }),
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return v.layoutHistory(gtx, e, found) }),
+				past := func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutJobs(gtx, e) }),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutKinds(gtx, e, found) }),
+						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return v.layoutHistory(gtx, e, found) }),
+					)
+				}
+				open := fleet.Attention(e)
+				if gtx.Constraints.Max.X < gtx.Dp(besideNow) || len(open) == 0 {
+					return past(gtx)
+				}
+				return layout.Flex{Gap: gtx.Dp(th.Sp.S5)}.Layout(gtx,
+					layout.Flexed(3, past),
+					layout.Flexed(2, func(gtx layout.Context) layout.Dimensions { return v.layoutNeeds(gtx, e, open) }),
 				)
 			})
+		}),
+	)
+}
+
+// besideNow is the room in which what is wrong now stands beside what was.
+const besideNow = unit.Dp(1000)
+
+// layoutNeeds is what is still wrong, whatever has scrolled away since.
+func (v *View) layoutNeeds(gtx layout.Context, e *env.Env, open []model.Alert) layout.Dimensions {
+	th := e.Th
+	return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			// it stands on the line of the filters beside it
+			return layout.Inset{Top: th.Sp.S1, Bottom: th.Sp.S1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
+					layout.Rigid(kit.Text(th, th.T.Title, th.R.Fg, "Still needs you")),
+					layout.Rigid(kit.Text(th, th.T.Body, th.R.Amber, strconv.Itoa(len(open)))))
+			})
+		}),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			return v.needs.Layout(gtx, th, 1, func(gtx layout.Context, _ int) layout.Dimensions { return v.alerts.Layout(gtx, e, open) })
 		}),
 	)
 }
@@ -220,6 +255,7 @@ func (v *View) layoutEvent(gtx layout.Context, e *env.Env, l line) layout.Dimens
 				return kit.Label{Style: th.T.Caption, Color: th.R.Fg2, MaxLines: 2}.Layout(gtx, th, event.Detail)
 			}
 			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
+				layout.Rigid(kit.Text(th, th.T.Mono, th.R.Fg3, event.At.In(e.Now.Location()).Format("15:04"))),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return kit.Flake(gtx, th, appkit.Tone(eventTone(event.Level)), 1, 9)
 				}),
@@ -232,7 +268,6 @@ func (v *View) layoutEvent(gtx layout.Context, e *env.Env, l line) layout.Dimens
 					}
 					return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx, layout.Rigid(words), layout.Flexed(1, detail))
 				}),
-				layout.Rigid(kit.Text(th, th.T.Mono, th.R.Fg3, event.At.In(e.Now.Location()).Format("15:04"))),
 			)
 		})
 	}
@@ -311,10 +346,10 @@ func weekSentence(events []model.Event, now time.Time) string {
 	return text
 }
 
+// eventTone colours what went wrong. What went well has no colour: green
+// beside "Stopped" reads as if it ran.
 func eventTone(level model.EventLevel) model.Tone {
 	switch level {
-	case model.EventOK:
-		return model.ToneAlive
 	case model.EventWarn:
 		return model.ToneAttention
 	case model.EventError:

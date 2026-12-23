@@ -49,6 +49,22 @@ func TestRankKeepsWhatCannotBeTakenBackLast(t *testing.T) {
 	}
 }
 
+// A name finds the thing before what can be done to its like.
+func TestRankPutsThingsBeforeTheirActs(t *testing.T) {
+	items := []rankItem{
+		{Label: "Open: immich-redis", Main: true},
+		{Label: "Log: immich-redis"},
+		{Label: "immich-redis", Terms: "container", Thing: true},
+		{Label: "a-very-long-name-of-an-immich-server", Terms: "container", Thing: true},
+		{Label: "blog", Terms: "container", Thing: true},
+	}
+	for query, want := range map[string][]int{"immich": {2, 3}, "redis": {2}, "log": {1}, "log redis": {1}} {
+		if got := rank(query, items); len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
+			t.Errorf("rank(%q) = %v, want %v first", query, got, want)
+		}
+	}
+}
+
 // What is open comes first when no name is typed, and the name still wins.
 func TestRankPrefersWhatIsOpen(t *testing.T) {
 	items := []rankItem{

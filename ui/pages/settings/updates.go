@@ -112,11 +112,15 @@ func (v *View) layoutUpdates(gtx layout.Context, e *env.Env) layout.Dimensions {
 		second, third = daily, buttons
 	}
 	gap := layout.Inset{Top: 13}
+	under := gap
+	if e.Th.Spec().Look.Layer {
+		under = layout.Inset{}
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return v.settingRow(gtx, e.Th, state.Title, state.Detail, true, false, nil)
 		}),
-		layout.Rigid(second),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return under.Layout(gtx, second) }),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return gap.Layout(gtx, third) }),
 	)
 }

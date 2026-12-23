@@ -35,10 +35,34 @@ type wall struct {
 	high appkit.Glide
 	// pointed is while the pointer is on one of them.
 	pointed bool
+	// live is how many machines stand in front as their screens. The rest are
+	// off: a picture of that says no more than a line does.
+	live int
+}
+
+// band is a run of tiles of one size, in lines of so many.
+type band struct {
+	from, count, across int
+	size                image.Point
+}
+
+func (b band) lines() int { return (b.count + b.across - 1) / b.across }
+
+// bandAt finds the band a line is in, and the line of it that is.
+func bandAt(bands []band, line int) (band, int) {
+	for _, b := range bands[:len(bands)-1] {
+		if line < b.lines() {
+			return b, line
+		}
+		line -= b.lines()
+	}
+	return bands[len(bands)-1], line
 }
 
 const (
 	screenTile = unit.Dp(280)
+	offTile    = unit.Dp(240)
+	offHeight  = unit.Dp(72)
 	loadTile   = unit.Dp(224)
 	loadHeight = unit.Dp(176)
 	loadMost   = unit.Dp(280)
@@ -69,6 +93,8 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 		slices.SortStableFunc(rows, func(a, b model.Resource) int { return machineRank(a) - machineRank(b) })
 	case store.PageServers:
 		least = loadTile
+		// no titles here either, so those in trouble lead, and consoles come last
+		slices.SortStableFunc(rows, func(a, b model.Resource) int { return serverRank(a) - serverRank(b) })
 	case store.PageContainers:
 		groups = stacked(groups)
 		least, count, rows = stackTile, len(groups), nil
@@ -105,6 +131,14 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 	default:
 		rows = held(rows, w.order)
 	}
+	if !pointed || w.live > count {
+		w.live = count
+		if off := slices.IndexFunc(rows, func(r model.Resource) bool { return machineRank(r) == machineOff }); w.page == store.PageMachines && off > 0 {
+			w.live = off
+		}
+	}
+	off := count - w.live
+	count = w.live
 	w.order = w.order[:0]
 	for _, r := range rows {
 		w.order = append(w.order, r.ID)
@@ -119,6 +153,9 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 	across := max(1, (width+gap)/(gtx.Dp(least)+gap))
 	across = min(across, max(count, min(across, 3)))
 	room := gtx.Constraints.Max.Y - foot(gtx) - gtx.Dp(th.Sp.S2)
+	small := band{from: count, count: off, across: max(1, (width+gap)/(gtx.Dp(offTile)+gap))}
+	small.size = image.Pt((width-(small.across-1)*gap)/small.across, gtx.Dp(offHeight))
+	room -= small.lines() * (small.size.Y + gap)
 	sizeFor := func(across int) (image.Point, int) {
 		each, lines := (width-(across-1)*gap)/across, (count+across-1)/across
 		if w.page == store.PageServers {
@@ -136,12 +173,18 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 		across--
 		size, lines = larger, fewer
 	}
-	each, block := size.X, blockLeast
+	block := blockLeast
 	if w.page == store.PageContainers {
 		block = unit.Dp(w.high.To(gtx, th, float32(blockFor(groups, across, gtx.Metric.PxToDp(room)))))
 	}
+	bands := []band{{count: count, across: across, size: size}}
+	if off > 0 {
+		bands = append(bands, small)
+	}
 	if e.Nav.TakeReveal() && w.page != store.PageContainers {
-		if at := slices.Index(w.order, e.Nav.Cursor); at >= 0 {
+		if at := slices.Index(w.order, e.Nav.Cursor); at >= count {
+			w.reveal(lines + (at-count)/small.across)
+		} else if at >= 0 {
 			w.reveal(at / across)
 		}
 	}
@@ -150,18 +193,25 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 	// the scroll bar stands in the page's margin, clear of the last column
 	limits := gtx.Constraints
 	gtx.Constraints.Max.X += gtx.Dp(th.Sp.S3)
-	dims := w.list.Layout(gtx, th, lines, func(gtx layout.Context, line int) layout.Dimensions {
+	// top is where a line of machines or servers starts on the page
+	top := func(line int) int {
+		big := min(line, lines)
+		return big*(size.Y+gap) + (line-big)*(small.size.Y+gap)
+	}
+	dims := w.list.Layout(gtx, th, lines+small.lines(), func(gtx layout.Context, line int) layout.Dimensions {
 		high := 0
-		for i := line * across; i < min(count, (line+1)*across); i++ {
+		part, at := bandAt(bands, line)
+		for n := range min(part.across, part.count-at*part.across) {
+			i, each := part.from+at*part.across+n, part.size.X
 			cell := gtx
 			cell.Constraints = layout.Constraints{Min: image.Pt(each, 0), Max: image.Pt(each, 1<<20)}
-			offset := op.Offset(image.Pt((i-line*across)*(each+gap), 0)).Push(gtx.Ops)
+			offset := op.Offset(image.Pt(n*(each+gap), 0)).Push(gtx.Ops)
 			dims := w.reveals.Part(cell, th, i, func(gtx layout.Context) layout.Dimensions {
 				if w.page == store.PageContainers {
 					return w.layoutStack(gtx, e, groups[i], block)
 				}
-				at := image.Pt((i-line*across)*(each+gap), (line-from.First)*(size.Y+gap)-from.Offset)
-				return w.layoutTile(gtx, e, rows[i], image.Rectangle{Max: size}.Add(at).Add(w.at).Add(e.At))
+				at := image.Pt(n*(each+gap), top(line)-top(from.First)-from.Offset)
+				return w.layoutTile(gtx, e, rows[i], image.Rectangle{Max: part.size}.Add(at).Add(w.at).Add(e.At))
 			})
 			offset.Pop()
 			high = max(high, dims.Size.Y)
@@ -170,6 +220,15 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 	})
 	dims.Size = limits.Constrain(dims.Size)
 	return dims
+}
+
+const machineOff = 3
+
+func serverRank(r model.Resource) int {
+	if r.Kind == model.KindConsole {
+		return 3 + byNeedRank(r)
+	}
+	return byNeedRank(r)
 }
 
 func machineRank(r model.Resource) int {
@@ -181,7 +240,7 @@ func machineRank(r model.Resource) int {
 	case r.State == model.StateCreating:
 		return 2
 	}
-	return 3
+	return machineOff
 }
 
 // held keeps rows where they were while the pointer is among them: one that
@@ -241,13 +300,16 @@ func (w *wall) layoutTile(gtx layout.Context, e *env.Env, r model.Resource, boun
 	if e.Nav.Selected == r.ID {
 		e.Nav.GrowFrom(bounds)
 	}
+	off := w.page == store.PageMachines && size.Y == gtx.Dp(offHeight)
 	if w.page == store.PageServers {
 		one.layoutLoad(gtx, e, r)
+	} else if off {
+		one.layoutOff(gtx, e, r)
 	} else {
 		appkit.Plate{Ink: e.Th.R.Field}.Layout(gtx, e.Th, func(gtx layout.Context) layout.Dimensions { return one.layoutScreen(gtx, e, r, false) })
 	}
 	corner := e.Th.Spec().Corner.Card
-	if w.page != store.PageServers {
+	if w.page != store.PageServers && !off {
 		corner = float32(gtx.Metric.PxToDp(int(appkit.PlateCorner(gtx, e.Th))))
 	}
 	one.over(gtx, e, r, slotsOf(w.page), corner, r.ID == e.Nav.Cursor && !w.pointed)
@@ -289,6 +351,7 @@ func (t *tile) over(gtx layout.Context, e *env.Env, r model.Resource, places [][
 	// a container's block is too narrow for these beside its name
 	low := store.PageContainers.Lists(r.Kind) && size.Y > 2*high
 	line := store.PageContainers.Lists(r.Kind) && !low
+	off := store.PageMachines.Lists(r.Kind) && size.Y <= gtx.Dp(offHeight)
 	if line {
 		// and one that stops it would lie where a press opens it
 		places = [][]string{{"logs"}}
@@ -315,7 +378,7 @@ func (t *tile) over(gtx layout.Context, e *env.Env, r model.Resource, places [][
 		switch {
 		case low:
 			at, away = size.Y-inset-high, -away
-		case line:
+		case line || off:
 			at = (size.Y - high) / 2
 		}
 		lay(image.Pt(-1, at+away), shown, t.slots(e, list, has, true))
@@ -324,6 +387,8 @@ func (t *tile) over(gtx layout.Context, e *env.Env, r model.Resource, places [][
 		at := image.Pt(inset, inset)
 		if low || r.Kind == model.KindServer || r.Kind == model.KindConsole {
 			at.Y = size.Y - inset - high // their name is at the top
+		} else if off {
+			at.Y = (size.Y - high) / 2
 		}
 		lay(at, chosen, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Max.X = high

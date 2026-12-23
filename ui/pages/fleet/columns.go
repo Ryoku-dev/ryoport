@@ -56,6 +56,12 @@ var (
 	cpuColumn = column{title: "CPU", width: 92, rank: 0, share: true, of: func(e *env.Env, r model.Resource) cell {
 		return latest(e, r, model.MetricCPU)
 	}}
+	hostColumn = column{title: "Runs on", width: 118, rank: 2, of: func(e *env.Env, r model.Resource) cell {
+		if r.Host != "" {
+			return words(r.Host)
+		}
+		return words(strings.ToLower(here))
+	}}
 	uptimeColumn = column{title: "Up for", width: 84, rank: 5, of: func(e *env.Env, r model.Resource) cell {
 		up := acts.Uptime(e, r)
 		if up <= 0 {

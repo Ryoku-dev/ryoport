@@ -99,7 +99,11 @@ func TestStoppingWhatAServerRunsAsksOnce(t *testing.T) {
 	}
 	e.Nav.Confirm.Run()
 	both, _ := Find(Bulk(e, []model.ID{"container-on:nas/docker/a", "container-on:nas/docker/b"}), "stop")
-	if both.Run(); len(ops.did) != 3 {
+	e.Nav.Confirm = nil
+	if both.Run(); len(ops.did) != 1 || e.Nav.Confirm == nil {
+		t.Fatalf("the bar for two stopped %v, asked %+v", ops.did, e.Nav.Confirm)
+	}
+	if e.Nav.Confirm.Run(); len(ops.did) != 3 {
 		t.Fatalf("did %v, want one and then both", ops.did)
 	}
 }

@@ -139,9 +139,15 @@ func ask(e *env.Env, act env.Act) {
 var bulk = []string{"start", "restart", "stop", "pause", "run", "remove"}
 
 // Bulk is what can be done to several rows together: each act runs on the
-// rows that offer it.
+// rows that offer it, and one that stops something asks once for all.
 func Bulk(e *env.Env, targets []model.ID) []env.Act {
-	return slices.DeleteFunc(all(e, targets), func(act env.Act) bool { return !slices.Contains(bulk, act.ID) })
+	out := slices.DeleteFunc(all(e, targets), func(act env.Act) bool { return !slices.Contains(bulk, act.ID) })
+	for i, act := range out {
+		if act.Ask != "" {
+			out[i].Ask, out[i].Run = "", func() { ask(e, act) }
+		}
+	}
+	return out
 }
 
 // all merges the targets' acts: one act a kind, run on every target that can.
