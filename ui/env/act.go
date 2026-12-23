@@ -46,7 +46,9 @@ func (a Act) Off() bool { return a.Why != "" }
 // Menu is a menu of acts opened at the pointer, or in the middle of the
 // window when a key opened it.
 type Menu struct {
-	Acts    []Act
+	Acts []Act
+	// Title is what the acts are on, where the menu may hide it.
+	Title   string
 	FromKey bool
 	// Top puts it under the New button, at the window's top right.
 	Top bool

@@ -64,10 +64,18 @@ const (
 	besideHeight = unit.Dp(52)
 	leadWidth    = unit.Dp(38)
 	markSize     = unit.Dp(22)
-	stateWidth   = unit.Dp(148)
 	nameMinimum  = unit.Dp(150)
 	slotWidth    = unit.Dp(34)
 )
+
+// stateWidth is the room for how a row is. A server's says which of its
+// parts is in trouble.
+func (t *Table) stateWidth() unit.Dp {
+	if t.Page == store.PageServers {
+		return 184
+	}
+	return 148
+}
 
 // rowHeight is a table row's height at the reader's density.
 func rowHeight(th *theme.Theme) unit.Dp {
@@ -110,7 +118,7 @@ func (t *Table) shape(gtx layout.Context, e *env.Env) shape {
 		all = tight(all)
 		name = 110
 	}
-	left := width - leadWidth - markSize - stateWidth - name - slotWidth - 36
+	left := width - leadWidth - markSize - t.stateWidth() - name - slotWidth - 36
 	// a column nothing has a value for is room for those that say something
 	columns := slices.DeleteFunc(all, func(c column) bool { return t.sort != c.title && !t.spoke[c.title] && !t.says(e, c) })
 	// and keeps it while its things restart
@@ -416,7 +424,7 @@ func (t *Table) line(gtx layout.Context, e *env.Env, look shape, name, state lay
 			dims.Size.X = width
 			return dims
 		}),
-		fixed(gtx.Dp(stateWidth)+look.extra, state),
+		fixed(gtx.Dp(t.stateWidth())+look.extra, state),
 	)
 	for i, c := range cells {
 		children = append(children, fixed(gtx.Dp(look.columns[i].width)+look.extra, c))

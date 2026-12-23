@@ -35,11 +35,48 @@ func TestHostedScriptListsWhatAnswers(t *testing.T) {
 	want := []Hosted{
 		{Libvirt, "debian 13", "running", ""},
 		{Libvirt, "win11", "off", ""},
-		{Podman, "old job", "exited", "busybox, exited (1) 2 days ago"},
+		{Podman, "old job", "failed", "busybox, exited (1) 2 days ago"},
 		{Podman, "web", "running", "nginx:1.27, up 3 hours (healthy)"},
 	}
 	if got := hostedOf(values); !reflect.DeepEqual(got, want) {
 		t.Fatalf("hostedOf() = %+v\nwant %+v", got, want)
+	}
+}
+
+func TestVolumesAreEachDiskOnce(t *testing.T) {
+	bin := t.TempDir()
+	for name, body := range map[string]string{
+		"df": `cat <<'END'
+Filesystem 1024-blocks Used Available Capacity Mounted on
+/dev/nvme0n1p2 247961600 219933744 20981872 92% /
+/dev/nvme0n1p2 247961600 219933744 20981872 92% /home
+tank/media 1000 10 990 1% /mnt/tank/media
+tmpfs 4500052 5368 4494684 1% /run/user/1000
+/dev/loop3 65536 65536 0 100% /snap/core/1
+/dev/nvme0n1p1 2092024 591660 1500364 29% /boot
+/dev/sdb1 1000 500 500 50% /srv/old backups
+END
+`,
+		"zpool": "printf '24000000000\\t18000000000\\t75\\tDEGRADED\\ttank\\n'\n",
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	command := exec.Command("sh", "-s")
+	command.Env = []string{"PATH=" + bin + ":" + os.Getenv("PATH")}
+	command.Stdin = strings.NewReader(volumeScript)
+	output, err := command.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Volume{
+		{"/", 247961600, 219933744, 92, ""},
+		{"/srv/old backups", 1000, 500, 50, ""},
+		{"tank", 23437500, 17578125, 75, "DEGRADED"},
+	}
+	if got := volumesOf(parseKV(string(output))); !reflect.DeepEqual(got, want) || !got[2].Failing() || got[0].Failing() {
+		t.Fatalf("volumesOf() = %+v\nwant %+v\nfrom %s", got, want, output)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"gioui.org/layout"
+	"gioui.org/op/clip"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
@@ -39,7 +40,9 @@ type runs struct {
 
 type runBlock struct {
 	appkit.Press
-	near appkit.Tint
+	near  appkit.Tint
+	fill  appkit.Glide
+	other appkit.Secondary
 }
 
 // runSort is one sort of them.
@@ -55,20 +58,34 @@ type runItem struct {
 	name, state, detail string
 	icon                *widget.Icon
 	press               func()
+	// share fills the block that far, for one that has no state but is full
+	// to some point.
+	share float32
 }
 
 // sorts are what runs on server, by sort, with the services watched last.
 func (u *runs) sorts(gtx layout.Context, e *env.Env, server *store.Server) []runSort {
 	var out []runSort
+	menu := func(name string, acts []env.Act) { e.Nav.Menu = &env.Menu{Title: name, Acts: acts} }
 	for _, machines := range []bool{false, true} {
 		guests := hosted(server, machines)
 		if len(guests) == 0 {
 			continue
 		}
 		sort := runSort{title: map[bool]string{false: "Containers", true: "Machines"}[machines], count: running(guests)}
+		// what broke is the first one looks for
+		slices.SortStableFunc(guests, func(a, b remote.Hosted) int {
+			if (a.State == "failed") == (b.State == "failed") {
+				return 0
+			}
+			if a.State == "failed" {
+				return -1
+			}
+			return 1
+		})
 		for _, guest := range guests {
 			sort.items = append(sort.items, runItem{name: guest.Name, state: guest.State, detail: guest.Detail, icon: icons.MoreHoriz,
-				press: func() { e.Nav.OpenMenu(HostedActs(e, server.Alias, guest)) }})
+				press: func() { menu(guest.Name, HostedActs(e, server.Alias, guest)) }})
 		}
 		out = append(out, sort)
 	}
@@ -80,7 +97,7 @@ func (u *runs) sorts(gtx layout.Context, e *env.Env, server *store.Server) []run
 				up++
 				act = env.Act{ID: "stop", Label: "Shut down", Icon: icons.Stop, Run: func() { e.Ops.PVEAction(server.Alias, guest.Node, guest.Type, guest.VMID, "shutdown") }}
 			}
-			sort.items = append(sort.items, runItem{name: guest.Name, state: guest.Status, detail: format.Bytes(guest.Mem), icon: icons.MoreHoriz, press: func() { e.Nav.OpenMenu([]env.Act{act}) }})
+			sort.items = append(sort.items, runItem{name: guest.Name, state: guest.Status, detail: format.Bytes(guest.Mem), icon: icons.MoreHoriz, press: func() { menu(guest.Name, []env.Act{act}) }})
 		}
 		sort.count = strconv.Itoa(up) + " of " + strconv.Itoa(len(server.Guests)) + " running"
 		out = append(out, sort)
@@ -90,6 +107,20 @@ func (u *runs) sorts(gtx layout.Context, e *env.Env, server *store.Server) []run
 		for _, app := range server.Apps {
 			_, host, _ := strings.Cut(app.URL, "://")
 			sort.items = append(sort.items, runItem{name: app.Name, state: app.State, detail: strings.TrimSuffix(host, "/"), icon: icons.OpenInNew, press: func() { e.Ops.OpenURL(app.URL) }})
+		}
+		out = append(out, sort)
+	}
+	if volumes := server.Probe.Volumes; len(volumes) > 1 || len(volumes) == 1 && volumes[0].Failing() {
+		sort := runSort{title: "Disks"}
+		for _, volume := range volumes {
+			item := runItem{name: volume.Name, detail: format.Bytes(volume.UsedKb*1024) + " of " + format.Bytes(volume.TotalKb*1024), share: float32(volume.Pct) / 100}
+			switch {
+			case volume.Failing():
+				item.state, item.detail = "failed", displayWord(strings.ToLower(volume.Health))+", "+item.detail
+			case volume.Pct >= 90:
+				item.state = "warn"
+			}
+			sort.items = append(sort.items, item)
 		}
 		out = append(out, sort)
 	}
@@ -105,7 +136,7 @@ func (u *runs) sorts(gtx layout.Context, e *env.Env, server *store.Server) []run
 			{ID: "logs", Label: "Log", Icon: icons.Description, Run: func() { UnitLog(e, server, name) }},
 			{ID: "restart", Label: "Restart", Icon: icons.RestartAlt, Run: func() { RestartUnit(e, server, name) }},
 		}
-		services.items = append(services.items, runItem{name: name, state: server.Probe.Services[name], icon: icons.MoreHoriz, press: func() { e.Nav.OpenMenu(acts) }})
+		services.items = append(services.items, runItem{name: name, state: server.Probe.Services[name], icon: icons.MoreHoriz, press: func() { menu(name, acts) }})
 	}
 	return append(out, services)
 }
@@ -178,7 +209,8 @@ func (u *runs) block(gtx layout.Context, e *env.Env, key string, item runItem) l
 		b = new(runBlock)
 		u.blocks[key] = b
 	}
-	if b.Clicked(gtx) {
+	// the other button opens the menu too; a web app only opens
+	if b.Clicked(gtx) || b.other.Asked(gtx) && item.icon == icons.MoreHoriz {
 		item.press()
 	}
 	size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(runHigh))
@@ -188,30 +220,46 @@ func (u *runs) block(gtx layout.Context, e *env.Env, key string, item runItem) l
 	// how long it has been so says more than what it is made of
 	what, since, _ := strings.Cut(item.detail, ", ")
 	words := displayWord(item.state)
-	if tone == model.ToneAlive && since != "" {
+	if since != "" && tone != model.ToneBusy {
 		words = displayWord(since)
 	}
 	if what != "" {
 		words += ", " + what
+	}
+	volume := item.press == nil
+	if volume {
+		words = item.detail
 	}
 	switch tone {
 	case model.ToneBad, model.ToneAttention:
 		kit.FillPart(gtx, th, bounds, corner, th.R.MineralField(appkit.Tone(tone)))
 		quiet = th.R.Stone(appkit.Tone(tone))
 	case model.ToneIdle:
+		if volume {
+			kit.FillPart(gtx, th, bounds, corner, th.R.Field)
+			break
+		}
 		kit.StrokePart(gtx, th, bounds, corner, th.R.Vein)
-		ink = th.R.Fg2
+		if !volume {
+			ink = th.R.Fg2
+		}
 	default:
 		kit.FillPart(gtx, th, bounds, corner, th.R.Field)
 	}
+	if volume {
+		quiet = th.R.Fg2 // it stands on what is filled
+	}
 	near := b.near.On(gtx, th, b.Hovered())
-	return b.Layout(gtx, th, item.name+", "+words, corner, false, false, func(gtx layout.Context) layout.Dimensions {
+	body := func(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Left: th.Sp.S3, Right: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints.Min = image.Point{}
-					return kit.Flake(gtx, th, appkit.Tone(tone), 1, 9)
-				}),
+			children := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min = image.Point{}
+				return kit.Flake(gtx, th, appkit.Tone(tone), 1, 9)
+			})}
+			if volume {
+				children = nil // how full it is says how it is
+			}
+			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx, append(children,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)
 					return common.Stack(gtx, 0, kit.Text(th, th.T.Row, ink, item.name),
@@ -219,10 +267,29 @@ func (u *runs) block(gtx layout.Context, e *env.Env, key string, item runItem) l
 							return kit.Label{Style: th.T.Caption, Color: quiet, MaxLines: 1}.Layout(gtx, th, words)
 						})
 				}),
-				layout.Rigid(appkit.Icon(th, item.icon, 18, palette.WithAlpha(quiet, .45+.55*near))),
-			)
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if volume {
+						gtx.Constraints.Min = image.Point{}
+						return kit.Text(th, th.T.Row, ink, format.Percent(float64(item.share)))(gtx)
+					}
+					return appkit.Icon(th, item.icon, 18, palette.WithAlpha(quiet, .45+.55*near))(gtx)
+				}),
+			)...)
 		})
-	})
+	}
+	if volume {
+		full := clip.Rect(image.Rect(0, 0, int(float32(size.X)*b.fill.To(gtx, th, item.share)), size.Y)).Push(gtx.Ops)
+		field := th.R.Field
+		if tone != model.ToneIdle {
+			field = th.R.MineralField(appkit.Tone(tone))
+		}
+		kit.FillPart(gtx, th, bounds, corner, palette.Mix(field, common.LandInk(th, field), .3))
+		full.Pop()
+		return body(gtx)
+	}
+	dims := b.Layout(gtx, th, item.name+", "+words, corner, false, false, body)
+	b.other.Area(gtx, dims.Size)
+	return dims
 }
 
 // watched are the services Ryoport looks at, without those that failed: they

@@ -3,6 +3,7 @@ package remote
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,6 +38,9 @@ func (h Hosted) Up() bool {
 // hostedMost is how many containers of one server are listed.
 const hostedMost = 200
 
+// logMost is how many lines of its log are read.
+const logMost = 1000
+
 // hostedScript lists what the server runs. podman often answers to docker's
 // name too, so the first of them that answers is the one that is listed. None
 // may read the rest of the script as its input, or keep the probe waiting.
@@ -68,6 +72,9 @@ func hostedOf(values map[string]string) []Hosted {
 		if guest.State == "shutoff" {
 			guest.State = "off"
 		}
+		if guest.State == "exited" && brokeOff(parts[3]) {
+			guest.State = "failed"
+		}
 		if guest.Name != "" {
 			out = append(out, guest)
 		}
@@ -75,6 +82,48 @@ func hostedOf(values map[string]string) []Hosted {
 	slices.SortFunc(out, func(a, b Hosted) int {
 		return strings.Compare(a.Engine+"\x00"+a.Name, b.Engine+"\x00"+b.Name)
 	})
+	return out
+}
+
+// brokeOff reports a container that ended by itself with an error, read from
+// "Exited (1) 3 days ago". One that was stopped ends by a signal.
+func brokeOff(status string) bool {
+	_, rest, _ := strings.Cut(status, "(")
+	code, _, ok := strings.Cut(rest, ")")
+	return ok && code != "" && !slices.Contains([]string{"0", "130", "137", "143"}, code)
+}
+
+// Volume is a disk or a pool on a server.
+type Volume struct {
+	Name            string
+	TotalKb, UsedKb int64
+	Pct             int
+	// Health is how a pool says it is, empty for a disk.
+	Health string
+}
+
+// Failing reports a pool that has lost a disk or worse.
+func (v Volume) Failing() bool { return v.Health != "" && v.Health != "ONLINE" }
+
+// volumeScript lists the local disks, each once, and the ZFS pools, whose
+// datasets would each show the whole of it. A disk that hangs is given up.
+const volumeScript = `
+timeout 4 df -P -k -l 2>/dev/null </dev/null | awk "NR>1 && \$1 ~ /^\// && \$1 !~ /^\/dev\/(loop|sr)/ && \$6 !~ /^\/(boot|snap|run|dev|sys|proc)(\/|\$)/ && !seen[\$1]++ && n<12 {n++; m=\$6; for(i=7;i<=NF;i++) m=m \" \" \$i; print \"volume.\" n+100 \"=\" \$2 \"|\" \$3 \"|\" \$5 \"||\" m}"
+command -v zpool >/dev/null 2>&1 && timeout 4 zpool list -Hp -o size,allocated,capacity,health,name </dev/null 2>/dev/null | awk "NR<=12{print \"volume.\" NR+200 \"=\" int(\$1/1024) \"|\" int(\$2/1024) \"|\" \$3 \"|\" \$4 \"|\" \$5}"
+`
+
+func volumesOf(values map[string]string) []Volume {
+	var out []Volume
+	for _, key := range slices.Sorted(maps.Keys(values)) {
+		if !strings.HasPrefix(key, "volume.") {
+			continue
+		}
+		parts := strings.SplitN(values[key], "|", 5)
+		if len(parts) != 5 || parts[4] == "" || parseInt64(parts[0]) <= 0 {
+			continue
+		}
+		out = append(out, Volume{Name: parts[4], TotalKb: parseInt64(parts[0]), UsedKb: parseInt64(parts[1]), Pct: parseInt(strings.TrimSuffix(parts[2], "%")), Health: parts[3]})
+	}
 	return out
 }
 
@@ -90,7 +139,7 @@ func HostedCommand(engine, name, action string) (string, error) {
 		case "start", "stop", "restart":
 			return engine + " " + action + " " + quoted, nil
 		case "logs":
-			return engine + " logs --tail " + strconv.Itoa(hostedMost) + " " + quoted, nil
+			return engine + " logs --timestamps --tail " + strconv.Itoa(logMost) + " " + quoted, nil
 		case "follow":
 			return engine + " logs --follow --tail " + strconv.Itoa(hostedMost) + " " + quoted, nil
 		}

@@ -4,7 +4,6 @@ import (
 	"image"
 	"image/color"
 
-	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
@@ -32,7 +31,7 @@ type row struct {
 	box     kit.Click
 	buttons map[string]*actButton
 	more    kit.IconPlaque
-	menuTag struct{ secondary bool }
+	menuTag appkit.Secondary
 }
 
 type actButton struct {
@@ -326,31 +325,9 @@ func drawBox(gtx layout.Context, e *env.Env, size image.Point, on, lit bool, qui
 
 // menu reports a secondary click on the row. The menu opens on the release: a
 // press that opened it would also close it.
-func (r *row) menu(gtx layout.Context) bool {
-	asked := false
-	for {
-		got, ok := gtx.Event(pointer.Filter{Target: &r.menuTag, Kinds: pointer.Press | pointer.Release | pointer.Cancel})
-		if !ok {
-			return asked
-		}
-		switch press, ok := got.(pointer.Event); {
-		case !ok:
-		case press.Kind == pointer.Press:
-			r.menuTag.secondary = press.Buttons == pointer.ButtonSecondary
-		default:
-			asked = asked || press.Kind == pointer.Release && r.menuTag.secondary
-			r.menuTag.secondary = false
-		}
-	}
-}
+func (r *row) menu(gtx layout.Context) bool { return r.menuTag.Asked(gtx) }
 
-func (r *row) menuArea(gtx layout.Context, size image.Point) {
-	pass := pointer.PassOp{}.Push(gtx.Ops)
-	area := clip.Rect{Max: size}.Push(gtx.Ops)
-	event.Op(gtx.Ops, &r.menuTag)
-	area.Pop()
-	pass.Pop()
-}
+func (r *row) menuArea(gtx layout.Context, size image.Point) { r.menuTag.Area(gtx, size) }
 
 // progressLine runs along the bottom of a row that is being made.
 func progressLine(gtx layout.Context, e *env.Env, size image.Point, progress float64, unknown bool) {

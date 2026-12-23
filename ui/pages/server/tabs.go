@@ -83,8 +83,8 @@ func (o *overviewTab) scene(gtx layout.Context, e *env.Env, r model.Resource, se
 				return layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return o.runs.Layout(gtx, e, server, sorts) })
 			})
 		},
-		// what runs has the room it needs, up to near half of the page
-		FootHigh: unit.Dp(min(float32(o.runs.high(gtx, e, left, sorts)), room*.46)),
+		// what runs has the room it needs, up to half of the page
+		FootHigh: unit.Dp(max(room*.34, min(float32(o.runs.high(gtx, e, left, sorts)), room*.52))),
 		Side:     side(o.failedUnits(gtx, e, server), about, recent),
 	}, true
 }

@@ -192,7 +192,29 @@ func ServerClaim(server *Server) string {
 			return app.Name + " doesn't answer"
 		}
 	}
+	if what := brokenOn(probe); what.title != "" {
+		return what.title
+	}
 	return ""
+}
+
+type broken struct{ title, body string }
+
+// brokenOn is what else is wrong on a server: a pool that lost a disk, or a
+// container that ended by itself.
+func brokenOn(probe *remote.Probe) broken {
+	for _, volume := range probe.Volumes {
+		if volume.Failing() {
+			return broken{"Pool " + volume.Name + " is " + strings.ToLower(volume.Health), "See it with zpool status."}
+		}
+	}
+	for _, guest := range probe.Guests {
+		if guest.State == "failed" {
+			_, since, _ := strings.Cut(guest.Detail, ", ")
+			return broken{guest.Name + " failed", sentenceStart(since)}
+		}
+	}
+	return broken{}
 }
 
 func serverPrimary(state model.State) model.Verb {
@@ -380,6 +402,9 @@ func serverTrouble(server *Server) (title, body string) {
 		if app.State == "down" {
 			return ": " + app.Name + " doesn't answer", app.URL
 		}
+	}
+	if what := brokenOn(probe); what.title != "" {
+		return ": " + what.title, what.body
 	}
 	return "", ""
 }

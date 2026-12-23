@@ -271,7 +271,7 @@ func (v *View) layoutSearch(gtx layout.Context, e *env.Env, placeholder string) 
 			}
 		}
 	}
-	if e.Nav.Draft.Kind != env.DraftInstant && e.Nav.TakeFocusSearch() {
+	if e.Nav.Draft.Kind != env.DraftInstant && !e.Nav.ReadingLog() && e.Nav.TakeFocusSearch() {
 		v.search.Focus(gtx)
 		v.search.SetCaret(v.search.Len(), 0)
 		v.focused = true

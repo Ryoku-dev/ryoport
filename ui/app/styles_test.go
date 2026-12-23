@@ -386,9 +386,9 @@ func styleSnapshot() *store.Snapshot {
 				Host:  remote.Host{Alias: "atlas", HostName: "192.0.2.10", User: "sam", Port: 22, IdentityFile: "~/.ssh/id_ed25519", Group: "Home", Tags: []string{"nas", "backup"}, Watch: []string{"nginx", "smbd"}, Apps: []remote.App{{Name: "Photos", URL: "https://photos.example.org"}}},
 				Reach: &remote.Reach{Alias: "atlas", Up: true, SSHUp: true, RTTMs: 4},
 				Probe: &remote.Probe{Alias: "atlas", OK: true, Host: "atlas", Kernel: "6.12.8", Distro: "Debian 13", UptimeS: 2 * 365 * 3600, CPUPercent: 12, Load1: .42, Load5: .5, Load15: .38, CPUs: 8, MemTotalKb: 32 << 20, MemAvailKb: 20 << 20, DiskTotalKb: 900 << 20, DiskUsedKb: 540 << 20, DiskPct: 60, Logins: 2, TopProcs: []string{"postgres:8.1", "nginx:2.0"}, Services: map[string]string{"nginx": "active", "smbd": "failed"}, Guests: []remote.Hosted{
-					{Engine: "docker", Name: "immich", State: "running", Detail: "immich-server:v2.3, up 3 days (healthy)"}, {Engine: "docker", Name: "paperless", State: "exited", Detail: "paperless-ngx:2.20, exited (1) 4 hours ago"},
+					{Engine: "docker", Name: "immich", State: "running", Detail: "immich-server:v2.3, up 3 days (healthy)"}, {Engine: "docker", Name: "paperless", State: "failed", Detail: "paperless-ngx:2.20, exited (1) 4 hours ago"},
 					{Engine: "libvirt", Name: "debian-build", State: "running"}, {Engine: "libvirt", Name: "win-licence", State: "off"},
-				}},
+				}, Volumes: []remote.Volume{{Name: "/", TotalKb: 900 << 20, UsedKb: 540 << 20, Pct: 60}, {Name: "tank", TotalKb: 22 << 30, UsedKb: 21 << 30, Pct: 95, Health: "ONLINE"}}},
 				Apps: []remote.AppCheck{{Alias: "atlas", Name: "Photos", URL: "https://photos.example.org", State: "up", Ms: 84, Code: 200}}, Guests: nil,
 				Tunnels: []remote.Tunnel{{ID: "t1", Alias: "atlas", Kind: "local", Spec: "8443:localhost:443", Opened: ago(time.Hour).Unix()}},
 			},

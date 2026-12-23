@@ -116,6 +116,7 @@ type Nav struct {
 
 	// past is where the reader was before, newest last.
 	past               []place
+	draftFrom          place
 	tabs               map[model.Kind]string
 	shown              model.ID
 	focusSearch        bool
@@ -265,8 +266,12 @@ func (n *Nav) Shows(id model.ID) bool {
 
 // Open shows a draft in the work pane of the section it belongs to.
 func (n *Nav) Open(d Draft) {
+	from := place{n.Page, n.Selected}
+	if n.Draft.Kind == DraftRun {
+		from = n.draftFrom
+	}
 	n.enter(d.Kind.Section())
-	n.Draft = d
+	n.Draft, n.draftFrom = d, from
 }
 
 // OpenFromCatalogue remembers where to return if the user leaves the draft.
@@ -279,6 +284,12 @@ func (n *Nav) CloseDraft() {
 	if n.draftFromCatalogue {
 		n.enter(store.PageCreate)
 		return
+	}
+	// a log or a command is a look aside: closing it goes back to what one had
+	// open
+	if from := n.draftFrom; n.Draft.Kind == DraftRun && from.page != "" {
+		n.enter(from.page)
+		n.Selected, n.Cursor = from.selected, from.selected
 	}
 	n.Draft = Draft{}
 }
@@ -334,6 +345,16 @@ func (n *Nav) Ask(c Confirm) { n.Confirm = &c }
 // FocusSearch asks the section's list to focus its search field on the next
 // frame.
 func (n *Nav) FocusSearch() { n.focusSearch = true }
+
+// ReadingLog reports a log in front of the reader, which is then what a
+// search is for.
+func (n *Nav) ReadingLog() bool {
+	if n.Draft.Kind != DraftNone {
+		return n.Draft.Kind == DraftRun && n.Draft.Title != ""
+	}
+	kind := n.Selected.Kind()
+	return (kind == model.KindContainer || kind == model.KindProject) && n.Tab(kind) == "Logs"
+}
 
 func (n *Nav) TakeFocusSearch() bool {
 	f := n.focusSearch

@@ -19,6 +19,7 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
+	"github.com/ryoku-dev/ryoport/ui/pages/container"
 )
 
 // Run sends one command to the servers chosen and shows what each answered.
@@ -30,7 +31,8 @@ type Run struct {
 	inside  kit.Plaque
 	close   kit.Plaque
 	follow  kit.Plaque
-	other   kit.Plaque
+	reread  kit.Plaque
+	log     container.LogText
 	choose  kit.Plaque
 	chips   map[string]*kit.Plaque
 	copies  map[string]*kit.IconPlaque
@@ -40,8 +42,6 @@ type Run struct {
 	targets []string
 	// open has every server to choose from, not only those chosen
 	open bool
-	// read is the answer the page has been scrolled to the end of
-	read uint64
 }
 
 func NewRun() *Run {
@@ -54,20 +54,15 @@ func (r *Run) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		r.opened = e.Nav.Draft
 		r.targets = strings.Fields(e.Nav.Draft.Targets)
 		r.pane.List.Position = layout.Position{}
-		r.open, r.read = len(r.targets) == 0, 0
+		r.open = len(r.targets) == 0
 		// what was typed for other servers is not for these
 		r.command.SetText("")
 		if r.opened.Title == "" {
 			r.command.Focus(gtx)
 		}
 	}
-	if r.other.Clicked(gtx) {
-		e.Nav.Open(env.Draft{Kind: env.DraftRun, Targets: r.opened.Targets})
-	}
-	if r.follow.Clicked(gtx) {
-		for _, alias := range r.targets {
-			e.Ops.RunCommand(alias, r.opened.Follow)
-		}
+	if r.opened.Title != "" {
+		return r.layoutLog(gtx, e)
 	}
 	if r.close.Clicked(gtx) {
 		r.opened = env.Draft{}
@@ -83,40 +78,11 @@ func (r *Run) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			e.Ops.RunCommand(alias, command)
 		}
 	}
-	name, mark, reading := "Run a command", icons.Terminal, r.opened.Title != ""
-	if reading {
-		name, mark = r.opened.Title, icons.Description
-	}
 	header := func(gtx layout.Context) layout.Dimensions {
 		return r.header.Layout(gtx, e, common.HeaderContent{
-			Tone: model.ToneIdle, Mark: appkit.Icon(th, mark, 28, th.R.Fg), Name: name, Outline: -1,
+			Tone: model.ToneIdle, Mark: appkit.Icon(th, icons.Terminal, 28, th.R.Fg), Name: "Run a command", Outline: -1,
 			Proof: []common.Span{{Text: targetWords(r.targets)}},
-			Acts: func(gtx layout.Context) layout.Dimensions {
-				r.close.Small, r.close.Kind, r.close.Icon, r.close.Label = true, kit.PlaqueTonal, icons.Close, "Close"
-				if !reading {
-					return r.close.Layout(gtx, th)
-				}
-				r.follow.Small, r.follow.Kind, r.follow.Icon, r.follow.Label = true, kit.PlaqueTonal, icons.Terminal, "Follow in a terminal"
-				r.other.Small, r.other.Kind, r.other.Icon, r.other.Label = true, kit.PlaqueQuiet, icons.KeyboardReturn, "Run a command"
-				return common.Acts(gtx, th.Sp.S2,
-					func(gtx layout.Context) layout.Dimensions { return r.other.Layout(gtx, th) },
-					func(gtx layout.Context) layout.Dimensions { return r.follow.Layout(gtx, th) },
-					func(gtx layout.Context) layout.Dimensions { return r.close.Layout(gtx, th) },
-				)
-			},
-		})
-	}
-	if reading {
-		run, ok := latestRun(e.Snap.Runs, r.opened.Seed)
-		if ok && run.Results[0].Done && r.read != run.ID {
-			// the end of a log is what one came for, and Gio stops there
-			r.read, r.pane.List.Position = run.ID, layout.Position{Offset: 1 << 20}
-		}
-		return r.pane.Layout(gtx, e, header, nil, 0, func(gtx layout.Context) layout.Dimensions {
-			if !ok {
-				return layout.Dimensions{}
-			}
-			return r.results(gtx, e, run)(gtx)
+			Acts:  func(gtx layout.Context) layout.Dimensions { return r.layoutClose(gtx, e) },
 		})
 	}
 	return r.pane.Layout(gtx, e, header, nil, 0, func(gtx layout.Context) layout.Dimensions {
@@ -128,12 +94,70 @@ func (r *Run) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	})
 }
 
-// latestRun is the newest answer to command, or the one under way when there
+func (r *Run) layoutClose(gtx layout.Context, e *env.Env) layout.Dimensions {
+	r.close.Small, r.close.Kind, r.close.Icon, r.close.Label = true, kit.PlaqueTonal, icons.Close, "Close"
+	return r.close.Layout(gtx, e.Th)
+}
+
+// layoutLog is what one log says, with nothing about running commands.
+func (r *Run) layoutLog(gtx layout.Context, e *env.Env) layout.Dimensions {
+	th, alias := e.Th, r.opened.Targets
+	if r.close.Clicked(gtx) {
+		r.opened = env.Draft{}
+		e.Nav.CloseDraft()
+		return layout.Dimensions{Size: gtx.Constraints.Max}
+	}
+	if r.reread.Clicked(gtx) {
+		e.Ops.ReadOn(alias, r.opened.Seed)
+	}
+	if r.follow.Clicked(gtx) {
+		e.Ops.RunCommand(alias, r.opened.Follow)
+	}
+	run, ok := latestRun(e.Snap.Runs, alias, r.opened.Seed)
+	proof := "Reading it on " + alias + "."
+	if ok && run.Results[0].Done {
+		proof = "On " + alias + ", read " + format.Ago(run.Started, e.Now) + "."
+	}
+	header := func(gtx layout.Context) layout.Dimensions {
+		return r.header.Layout(gtx, e, common.HeaderContent{
+			Tone: model.ToneIdle, Mark: appkit.Icon(th, icons.Description, 28, th.R.Fg), Name: r.opened.Title, Outline: -1,
+			Proof: []common.Span{{Text: proof}},
+			Acts: func(gtx layout.Context) layout.Dimensions {
+				r.reread.Small, r.reread.Kind, r.reread.Icon, r.reread.Label = true, kit.PlaqueTonal, icons.Refresh, "Read again"
+				r.follow.Small, r.follow.Kind, r.follow.Icon, r.follow.Label = true, kit.PlaqueTonal, icons.Terminal, "Follow"
+				return common.Acts(gtx, th.Sp.S2,
+					func(gtx layout.Context) layout.Dimensions { return r.reread.Layout(gtx, th) },
+					func(gtx layout.Context) layout.Dimensions { return r.follow.Layout(gtx, th) },
+					func(gtx layout.Context) layout.Dimensions { return r.layoutClose(gtx, e) },
+				)
+			},
+		})
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(header),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			if ok && run.Results[0].Done {
+				// a status that is not 0 may only say that the service is down
+				if result := run.Results[0]; result.Error == "" && (result.Exit == 0 || strings.TrimSpace(result.Output) != "") {
+					return r.log.Layout(gtx, e, alias+" "+run.Command, result.Output, run.Started)
+				}
+			}
+			return layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				if !ok {
+					return kit.Skeleton{Active: true, Rows: 6}.Layout(gtx, th)
+				}
+				return r.results(gtx, e, run)(gtx)
+			})
+		}),
+	)
+}
+
+// latestRun is the newest answer of alias to command, or the one under way when there
 // is none yet, so a log stays on the page while it is read again.
-func latestRun(runs []store.Run, command string) (store.Run, bool) {
+func latestRun(runs []store.Run, alias, command string) (store.Run, bool) {
 	var found store.Run
 	for _, run := range runs {
-		if run.Command != command || len(run.Results) == 0 {
+		if run.Command != command || len(run.Results) != 1 || run.Results[0].Alias != alias {
 			continue
 		}
 		if run.Results[0].Done {

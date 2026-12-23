@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.1.4
+
+- **A server's log is searched like any other.** Find a word, show only errors or warnings, and copy a line or all of it. Reading one is no longer noted in the history.
+- **Disks and pools on a server's page.** Each local disk and ZFS pool shows how full it is, and a pool that lost a disk counts as a problem.
+- **A container that failed on a server counts as a problem.** It stands first, in red, with its exit code and since when.
+- Closing a log or a command goes back to the page you came from.
+- The menu of something on a server says what it is for, and the right button opens it too.
+- What is wrong with a server has more room in the list of servers.
+
 ## v2.1.3
 
 - **A server's page shows what runs on it.** Its containers, machines, web apps and services stand under its load, each a block with its state. Press one to restart it, stop it or read its log.

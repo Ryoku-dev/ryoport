@@ -225,15 +225,17 @@ func TestProcessShareReadsTheProbeFormat(t *testing.T) {
 
 func TestLatestRunKeepsTheLogWhileItIsReadAgain(t *testing.T) {
 	run := func(id uint64, command string, done bool) store.Run {
-		return store.Run{ID: id, Command: command, Results: []store.RunResult{{Done: done}}}
+		return store.Run{ID: id, Command: command, Results: []store.RunResult{{Alias: "nas", Done: done}}}
 	}
-	if _, ok := latestRun([]store.Run{run(1, "uptime", true)}, "logs"); ok {
-		t.Fatal("found the answer to another command")
+	for _, other := range [][2]string{{"nas", "logs"}, {"web", "uptime"}} {
+		if _, ok := latestRun([]store.Run{run(1, "uptime", true)}, other[0], other[1]); ok {
+			t.Fatalf("found the answer of another server or to another command for %v", other)
+		}
 	}
-	if got, ok := latestRun([]store.Run{run(4, "logs", false), run(3, "uptime", true), run(2, "logs", true)}, "logs"); !ok || got.ID != 2 {
+	if got, ok := latestRun([]store.Run{run(4, "logs", false), run(3, "uptime", true), run(2, "logs", true)}, "nas", "logs"); !ok || got.ID != 2 {
 		t.Fatalf("got %d, want the one that is done", got.ID)
 	}
-	if got, ok := latestRun([]store.Run{run(4, "logs", false)}, "logs"); !ok || got.ID != 4 {
+	if got, ok := latestRun([]store.Run{run(4, "logs", false)}, "nas", "logs"); !ok || got.ID != 4 {
 		t.Fatalf("got %d, want the one under way", got.ID)
 	}
 }

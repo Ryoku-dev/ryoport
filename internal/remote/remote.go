@@ -122,6 +122,8 @@ type Probe struct {
 	// Guests are the containers and libvirt machines on it that the user it
 	// signs in with may see.
 	Guests []Hosted `json:"-"`
+	// Volumes are its disks and pools.
+	Volumes []Volume `json:"-"`
 }
 
 func (p Probe) MarshalJSON() ([]byte, error) {
@@ -1207,7 +1209,7 @@ command -v systemctl >/dev/null 2>&1 && echo "failed_units=$(systemctl --failed 
 command -v systemctl >/dev/null 2>&1 && echo "failed_names=$(systemctl --failed --no-legend --plain 2>/dev/null | awk "NR<=8{printf \"%s \",\$1}")"
 echo "logins=$(who 2>/dev/null | wc -l)"
 ps -eo pcpu,comm --sort=-pcpu 2>/dev/null | awk "NR>1&&NR<=4{printf \"top%d=%s:%s\n\",NR-1,\$2,\$1}"
-` + hostedScript
+` + hostedScript + volumeScript
 
 func probeOne(ctx context.Context, alias string, watch []string, passwordAlias string) Probe {
 	usePassword := passwordAlias != ""
@@ -1350,7 +1352,7 @@ func fillProbe(alias string, values map[string]string) Probe {
 			probe.FailedNames = append(probe.FailedNames, unit)
 		}
 	}
-	probe.Guests = hostedOf(values)
+	probe.Guests, probe.Volumes = hostedOf(values), volumesOf(values)
 	for key, value := range values {
 		if service, ok := strings.CutPrefix(key, "service."); ok {
 			probe.Services[service] = value

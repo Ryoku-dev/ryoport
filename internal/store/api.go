@@ -317,6 +317,9 @@ type Ops interface {
 	OpenFiles(alias string)
 	RunCommand(alias, command string)
 	RunOn(aliases []string, command string)
+	// ReadOn is RunOn on one server for a command that only reads, which the
+	// history says nothing of.
+	ReadOn(alias, command string)
 	// HostedAction starts, stops or restarts what a server runs.
 	HostedAction(alias string, what remote.Hosted, action string)
 	SaveServer(input remote.HostInput, previous string)

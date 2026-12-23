@@ -126,6 +126,10 @@ func (m *menuOverlay) Layout(gtx layout.Context, e *env.Env, at f32.Point) {
 			m.at = image.Pt(gtx.Constraints.Max.X*2/5, gtx.Constraints.Max.Y/4)
 		}
 		m.items, m.index = acts.Items(asked.Acts)
+		if asked.Title != "" {
+			m.items = append([]kit.MenuItem{{Label: asked.Title, Disabled: true}, {Divider: true}}, m.items...)
+			m.index = append([]int{-1, -1}, m.index...)
+		}
 		// a menu that would run out at the foot stands higher, so its end is
 		// in sight without scrolling
 		size, tall := &e.Th.Spec().Size, 0

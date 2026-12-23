@@ -68,7 +68,7 @@ func HostedActs(e *env.Env, alias string, guest remote.Hosted) []env.Act {
 // show runs command on the server and opens a page with its answer alone.
 // follow is the command that keeps on reading, for a terminal.
 func show(e *env.Env, alias, title, command, follow string) {
-	e.Ops.RunOn([]string{alias}, command)
+	e.Ops.ReadOn(alias, command)
 	e.Nav.Open(env.Draft{Kind: env.DraftRun, Targets: alias, Title: title, Seed: command, Follow: follow})
 }
 

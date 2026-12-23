@@ -625,7 +625,11 @@ const runsKept = 5
 
 // RunOn runs one command on several servers at once and publishes what each
 // answered in Snapshot.Runs, newest first.
-func (s *Store) RunOn(aliases []string, command string) {
+func (s *Store) RunOn(aliases []string, command string) { s.runOn(aliases, command, true) }
+
+func (s *Store) ReadOn(alias, command string) { s.runOn([]string{alias}, command, false) }
+
+func (s *Store) runOn(aliases []string, command string, noted bool) {
 	s.mu.Lock()
 	s.nextID++
 	run := Run{ID: s.nextID, Command: command, Started: s.o.Now(), Results: make([]RunResult, len(aliases))}
@@ -652,7 +656,9 @@ func (s *Store) RunOn(aliases []string, command string) {
 			if err != nil || exit != 0 {
 				level, text = model.EventWarn, command+" failed on "+alias
 			}
-			s.recordLocked(level, text, model.NewID(model.KindServer, alias), result.Error)
+			if noted {
+				s.recordLocked(level, text, model.NewID(model.KindServer, alias), result.Error)
+			}
 			s.publishLocked()
 			s.mu.Unlock()
 			s.o.Invalidate()

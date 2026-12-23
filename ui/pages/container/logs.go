@@ -72,6 +72,7 @@ type logsTab struct {
 	lines         []logEntry
 	all           int
 	bad, warnings int
+	timed         bool
 	made          string
 }
 
@@ -121,7 +122,7 @@ func (l *logsTab) gather(sources []source) {
 	if stamp == l.made {
 		return
 	}
-	l.made, l.lines, l.all, l.bad, l.warnings = stamp, nil, 0, 0, 0
+	l.made, l.lines, l.all, l.bad, l.warnings, l.timed = stamp, nil, 0, 0, 0, false
 	for _, s := range sources {
 		for _, line := range s.c.Logs {
 			if needle != "" && !strings.Contains(strings.ToLower(line.Text), needle) {
@@ -129,6 +130,7 @@ func (l *logsTab) gather(sources []source) {
 			}
 			entry := logEntry{LogLine: line, label: s.label, level: levelOf(line.Text)}
 			l.all++
+			l.timed = l.timed || !line.Time.IsZero()
 			switch entry.level {
 			case levelError:
 				l.bad++
@@ -151,6 +153,10 @@ func (l *logsTab) gather(sources []source) {
 
 func (l *logsTab) Layout(gtx layout.Context, e *env.Env, key string, sources []source) layout.Dimensions {
 	l.poll(gtx, e, key, sources)
+	return l.layout(gtx, e, sources)
+}
+
+func (l *logsTab) layout(gtx layout.Context, e *env.Env, sources []source) layout.Dimensions {
 	l.gather(sources)
 	th := e.Th
 	if l.copy.Clicked(gtx) {
@@ -168,7 +174,9 @@ func (l *logsTab) Layout(gtx layout.Context, e *env.Env, key string, sources []s
 	}
 	return layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return l.layoutTools(gtx, e, len(sources) == 1) }),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return l.layoutTools(gtx, e, len(sources) == 1 && sources[0].name != "")
+			}),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return l.layoutWell(gtx, e, sources) }),
 		)
 	})
@@ -325,7 +333,10 @@ func (l *logsTab) line(gtx layout.Context, e *env.Env, i int, named bool) layout
 					return kit.Label{Style: th.T.MonoSm, Color: ink, MaxLines: 1}.Layout(gtx, th, text)
 				})
 			}
-			parts := []layout.FlexChild{cell(66, th.R.Fg3, stamp)}
+			var parts []layout.FlexChild
+			if l.timed {
+				parts = append(parts, cell(66, th.R.Fg3, stamp))
+			}
 			if named {
 				parts = append(parts, cell(96, th.R.GoldInk, entry.label))
 			}
