@@ -45,6 +45,8 @@ type pollSource uint8
 const (
 	pollMachineList pollSource = iota
 	pollMachineStats
+	pollControl
+	pollWatched
 	pollSparklines
 	pollServerReach
 	pollServerProbe
@@ -70,6 +72,17 @@ func interval(source pollSource, focus Focus, selected, battery bool) time.Durat
 			value = 2 * time.Second
 		} else if focus.Visible {
 			value = 5 * time.Second
+		}
+	case pollControl:
+		value = 5 * time.Second
+		if focus.Visible {
+			value = time.Second
+		}
+	case pollWatched:
+		if focus.Visible && focus.Focused {
+			value = 200 * time.Millisecond
+		} else if focus.Visible {
+			value = 500 * time.Millisecond
 		}
 	case pollSparklines:
 		if focus.Visible && focus.Focused {
@@ -163,6 +176,8 @@ func (s *Store) startPollers() {
 	if s.host.Passthrough {
 		go s.cadenceLoop(pollPassthrough, s.refreshPassthrough)
 	}
+	go s.cadenceLoop(pollControl, s.refreshControl)
+	go s.watchLoop()
 	go s.machineStatsLoop()
 	go s.serverProbeLoop()
 	go s.batteryLoop()
@@ -310,7 +325,7 @@ func (s *Store) refreshMachines() {
 		s.mu.Unlock()
 		machine := &Machine{Detail: detail, Logo: logo}
 		if old != nil {
-			machine.Stats, machine.USB, machine.Forwards = old.Stats, old.USB, old.Forwards
+			machine.Stats, machine.USB, machine.Forwards, machine.Control = old.Stats, old.USB, old.Forwards, old.Control
 			if old.Logo != "" && old.OS == detail.OS {
 				machine.Logo = old.Logo
 			}
@@ -319,6 +334,9 @@ func (s *Store) refreshMachines() {
 			slugs = append(slugs, detail.OS)
 		}
 		result[item.Name] = machine
+		if detail.Running {
+			go s.o.VM.Protect(item.Name) // one it cannot protect works as before
+		}
 	}
 	changed := s.applyMachines(result)
 	s.resolveLogos(slugs)

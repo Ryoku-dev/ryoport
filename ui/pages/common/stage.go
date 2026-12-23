@@ -43,6 +43,8 @@ type Scene struct {
 	Hero layout.Widget
 	// Ratio is the hero's width to its height, 0 to leave it all the room.
 	Ratio float32
+	// More is what stands under the picture on the hero's plate.
+	More unit.Dp
 	// Foot is under the hero, and Side are plates at its right. The last of
 	// them takes the room that is left and scrolls.
 	Foot layout.Widget
@@ -105,7 +107,7 @@ func (s *Stage) Layout(gtx layout.Context, e *env.Env, header layout.Widget, sce
 	if scene.Foot != nil {
 		high = low - gtx.Dp(cmp.Or(scene.FootHigh, stageFoot)) - gap
 		if scene.Ratio > 0 {
-			high = min(high, head+int(float32(left)/scene.Ratio))
+			high = min(high, head+int(float32(left)/scene.Ratio)+gtx.Dp(scene.More))
 		}
 		s.plate(gtx, e, 1, image.Rect(0, high+gap, left, low), scene.Foot)
 	}

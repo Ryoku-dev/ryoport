@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ryoku-dev/ryoport/internal/control"
 )
 
 func TestListAndGetFixtures(t *testing.T) {
@@ -508,11 +511,23 @@ func TestWhileOffStartsTheMachineTheWayItRan(t *testing.T) {
 		t.Fatal("a machine that was off got started")
 	}
 	writeFile(t, filepath.Join(root, "box", "box.pid"), processID())
+	if err := manager.Allow("box", "Codex", "Started it"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.ChangeControl("box", func(s *control.State) { s.Take(time.Now()) }); err != nil {
+		t.Fatal(err)
+	}
 	if err := manager.WhileOff(context.Background(), "box", true, time.Second, change); err != nil {
 		t.Fatal(err)
 	}
+	if state, err := manager.Control("box"); err != nil || state.Holder != control.Person || state.Agent != "Codex" {
+		t.Fatalf("after the restart: %+v, %v", state, err)
+	}
+	if err := manager.Allow("box", "Codex", "Pressed A"); err == nil {
+		t.Fatal("a restart took control from the person")
+	}
 	log, _ := os.ReadFile(calls)
-	if want := "--vm box.conf --kill\n--vm box.conf --display none --viewer none\n"; string(log) != want || ran != 2 {
+	if want := "--vm box.conf --kill\n--vm box.conf --display none --viewer none --extra_args  -qmp unix:box/box-qmp.sock,server=on,wait=off\n"; string(log) != want || ran != 2 {
 		t.Fatalf("calls:\n%s", log)
 	}
 }
@@ -584,5 +599,44 @@ func TestSettingsChangedWhileRunningWaitForARestart(t *testing.T) {
 	}
 	if err := manager.SetConfig("box", "disk_size", "128G"); err == nil {
 		t.Fatal("the size of an existing disk was only written down")
+	}
+}
+
+// Giving control back closes the viewer the person had, and never another
+// process that got its number since.
+func TestGiveBackClosesTheViewer(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "box"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(root, "box.conf"), "disk_img=\"box/disk.qcow2\"\n")
+	writeFile(t, filepath.Join(root, "box", "box.pid"), processID())
+	manager := &Manager{Root: root}
+	for name, closes := range map[string]bool{"/usr/bin/spicy": true, "sleep": false} {
+		command := exec.Command("sleep", "30")
+		command.Args[0] = name
+		if err := command.Start(); err != nil {
+			t.Fatal(err)
+		}
+		ended := make(chan struct{})
+		go func() { _ = command.Wait(); close(ended) }()
+		if _, err := manager.ChangeControl("box", func(s *control.State) { s.Take(time.Now()); s.Viewer = command.Process.Pid }); err != nil {
+			t.Fatal(err)
+		}
+		if err := manager.GiveBack("box"); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-ended:
+			if !closes {
+				t.Errorf("%s was ended", name)
+			}
+		case <-time.After(300 * time.Millisecond):
+			if closes {
+				t.Errorf("%s still runs", name)
+			}
+			_ = command.Process.Kill()
+			<-ended
+		}
 	}
 }

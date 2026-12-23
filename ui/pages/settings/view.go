@@ -24,6 +24,7 @@ var settingsSections = [...]string{
 	"Appearance",
 	"New machines",
 	"VM engine",
+	"Agents",
 	"GPU passthrough",
 	"SSH keys",
 	"Updates",
@@ -80,6 +81,7 @@ type View struct {
 	relaunch      kit.Plaque
 	openRepo      kit.Plaque
 	showKeys      kit.Plaque
+	copyAgent     [len(agentSetups)]kit.IconPlaque
 }
 
 func New() *View {
@@ -245,6 +247,7 @@ func (v *View) bodies(e *env.Env) [len(settingsSections)]layout.Widget {
 		func(gtx layout.Context) layout.Dimensions { return v.layoutAppearance(gtx, e) },
 		func(gtx layout.Context) layout.Dimensions { return v.layoutDefaults(gtx, e) },
 		func(gtx layout.Context) layout.Dimensions { return v.layoutEngine(gtx, e) },
+		func(gtx layout.Context) layout.Dimensions { return v.layoutAgents(gtx, e) },
 		func(gtx layout.Context) layout.Dimensions { return v.layoutGPU(gtx, e) },
 		func(gtx layout.Context) layout.Dimensions { return v.layoutKeys(gtx, e) },
 		func(gtx layout.Context) layout.Dimensions { return v.layoutUpdates(gtx, e) },

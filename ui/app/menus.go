@@ -361,6 +361,7 @@ var helpKeys = [...]struct {
 		{"P", "Pause or resume"},
 		{"T", "Terminal"},
 		{"O", "Open its window or web page"},
+		{"G", "Give control back to an agent"},
 		{"L", "Logs"},
 		{"F", "Files or folder"},
 		{"E", "Change its settings"},

@@ -12,6 +12,7 @@ import (
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
+	"github.com/ryoku-dev/ryoport/internal/control"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
@@ -27,6 +28,7 @@ import (
 type front struct {
 	stage  common.Stage
 	screen common.Screen
+	baton  baton
 	door   common.Door
 	load   common.Load
 	past   past
@@ -51,7 +53,13 @@ func (v *View) scene(gtx layout.Context, e *env.Env, resource model.Resource, ma
 		}
 		scene.Foot = func(gtx layout.Context) layout.Dimensions { return v.layoutTaken(gtx, e, resource, machine) }
 	}
-	scene.Side = []layout.Widget{func(gtx layout.Context) layout.Dimensions { return v.front.past.Layout(gtx, e, resource, machine) }}
+	if drives(resource, machine) {
+		scene.More = batonHigh
+		if did := steps(e, machine.Control); did != nil {
+			scene.Side = append(scene.Side, did)
+		}
+	}
+	scene.Side = append(scene.Side, func(gtx layout.Context) layout.Dimensions { return v.front.past.Layout(gtx, e, resource, machine) })
 	if v.restartNote(gtx, e, resource, machine) != nil {
 		scene.Side = append([]layout.Widget{func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
@@ -81,15 +89,27 @@ func (v *View) scene(gtx layout.Context, e *env.Env, resource model.Resource, ma
 // One that is off shows what it is and starts.
 func (v *View) layoutScreen(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Dimensions {
 	th, f := e.Th, &v.front
-	f.screen.Layout(gtx, e, resource, false, true)
 	live := e.Snap.Screens[resource.ID.Key()] != nil && resource.State.Tone() != model.ToneIdle
-	return f.door.Layout(gtx, e, resource.Name, acts.MainOf(e, resource.ID), !live, func(gtx layout.Context) layout.Dimensions {
-		if live {
-			return layout.Dimensions{}
-		}
-		return layout.UniformInset(th.Sp.S5).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			state, _ := common.StateWords(e, resource)
-			return common.Stack(gtx, th.Sp.S1, kit.Text(th, th.T.Body, th.R.Fg2, state), kit.Text(th, th.T.Name, th.R.Fg, guestOS(e, machine)))
+	act, held := acts.MainOf(e, resource.ID), drives(resource, machine)
+	switch {
+	case held && machine.Control.Holder == control.Agent:
+		act = env.Act{} // it can be watched, not touched
+	case held:
+		act, _ = acts.Find(acts.For(e, resource.ID), "open")
+	}
+	return f.baton.frame(gtx, e, resource, machine, func(gtx layout.Context) layout.Dimensions {
+		f.screen.Layout(gtx, e, resource, false, true)
+		return f.door.Layout(gtx, e, resource.Name, act, !live, func(gtx layout.Context) layout.Dimensions {
+			if live {
+				return layout.Dimensions{}
+			}
+			return layout.UniformInset(th.Sp.S5).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				state, _ := common.StateWords(e, resource)
+				if held {
+					state = "Its screen is blank"
+				}
+				return common.Stack(gtx, th.Sp.S1, kit.Text(th, th.T.Body, th.R.Fg2, state), kit.Text(th, th.T.Name, th.R.Fg, guestOS(e, machine)))
+			})
 		})
 	})
 }

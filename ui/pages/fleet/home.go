@@ -12,6 +12,7 @@ import (
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
+	"github.com/ryoku-dev/ryoport/internal/control"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
@@ -74,12 +75,15 @@ func deckOf(e *env.Env) deck {
 			d.servers = append(d.servers, r)
 		}
 	}
-	// what runs is in front, what is pinned before the rest, and one with a
-	// screen to show before one without
+	// what runs is in front, one an agent drives before all, what is pinned
+	// before the rest, and one with a screen to show before one without
 	slices.SortStableFunc(d.machines, func(a, b model.Resource) int {
 		rank := func(r model.Resource) (n int) {
 			if !IsUp(r) {
 				n += 4
+			}
+			if m := e.Snap.Machines[r.ID.Key()]; r.Kind != model.KindMachine || m == nil || m.Control.Holder == control.Nobody {
+				n += 8
 			}
 			if !r.Pinned {
 				n += 2

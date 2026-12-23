@@ -265,6 +265,20 @@ Sentence case, no all-caps.
 
 Spacing runs 4, 8, 13, 21, 34, 55.
 
+## Who has control
+
+A machine that an agent drives can be watched, not touched. Its page keeps the
+screen live and frames it in the colour of who drives: busy for an agent,
+attention for one that asks for help, alive for the reader. The strip under it
+says who that is, the last thing it did, and holds the one button that changes
+it: Take control or Give back. The frame lights up with each step, then rests.
+A press on the screen moves nothing in the machine; it makes that button nod.
+The last steps stand first at the side. Tiles, rows and Home have the driver's
+mark in place of the state's flake, with "Claude Code has control".
+
+The header leaves out what the strip has. On the other tabs, and in lists, the
+main act is the same: Watch, Take control, Give back.
+
 ## Motion and battery
 
 Knapping: one curve, cubic-bezier(.2, 0, 0, 1), no bounce, nothing moving at
@@ -292,6 +306,8 @@ Polling follows what is on screen.
 |---|---|---|---|
 | machine list | on file change, 10 s safety | same | 60 s |
 | stats of a running machine on screen | 2 s | 5 s | off |
+| who drives each running machine | 1 s | 1 s | 5 s |
+| the screen of the open machine, while someone drives it | 0.2 s | 0.5 s | off |
 | row metrics in the list, while Home or the Machines section shows them | 5 s | 10 s | off |
 | server reachability | 15 s | 30 s | off |
 | server probes | 10 s for the open one; 30 s for the others while Home or Servers shows | 60 s | off |
@@ -327,7 +343,7 @@ Errors say what happened and what to do. Empty states offer the next step
 | Ctrl Enter | its main act: open, connect or start |
 | X, Ctrl A | choose this row, every row |
 | M | everything the row can do |
-| S, R, P, T, O, L, F, E, C, Del | the row's own acts; ? lists them |
+| S, R, P, T, O, G, L, F, E, C, Del | the row's own acts; ? lists them |
 | Ctrl N | the New menu |
 | Ctrl 1 to 6 | Home, Machines, Servers, Containers, Activity, Settings |
 | Alt Left | back to where you were |

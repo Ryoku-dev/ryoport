@@ -230,8 +230,50 @@ func Power(ctx context.Context, monitorSock string, action PowerAction) error {
 		return fmt.Errorf("monitor: %w", err)
 	}
 	defer m.close()
-	_, err = m.cmd(ctx, command)
-	return err
+	reply, err := m.cmd(ctx, command)
+	if err != nil {
+		return err
+	}
+	return refused(reply)
+}
+
+// Tell sends lines to the monitor with a pause after each, and stops at the
+// first it refuses.
+func Tell(ctx context.Context, monitorSock string, gap time.Duration, lines ...string) error {
+	m, err := dialMonitor(ctx, monitorSock)
+	if err != nil {
+		return fmt.Errorf("monitor: %w", err)
+	}
+	defer m.close()
+	for _, line := range lines {
+		reply, err := m.cmd(ctx, line)
+		if err != nil {
+			return fmt.Errorf("monitor: %w", err)
+		}
+		if err := refused(reply); err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(gap):
+		}
+	}
+	return nil
+}
+
+// refused is why the monitor did not do what it was asked.
+func refused(reply string) error {
+	for line := range strings.Lines(reply) {
+		line = strings.TrimSpace(line)
+		if problem, ok := strings.CutPrefix(line, "Error: "); ok {
+			return errors.New(problem)
+		}
+		if strings.HasPrefix(line, "unknown key") || strings.HasPrefix(line, "invalid parameter") {
+			return errors.New(line)
+		}
+	}
+	return nil
 }
 
 // Forward opens host port host to guest port guest on the user network, or
@@ -251,12 +293,16 @@ func Forward(ctx context.Context, monitorSock, host, guest string) error {
 		if err != nil {
 			return err
 		}
+		refusal := refused(reply)
 		reply = strings.ToLower(reply)
 		if strings.Contains(reply, "could not set up") {
 			return fmt.Errorf("port %s is already in use on this computer", host)
 		}
 		if strings.Contains(reply, "unrecognized netdev") || strings.Contains(reply, "not in user mode") {
 			return errors.New("this machine isn't on the shared network, so ports can't be forwarded to it")
+		}
+		if refusal != nil {
+			return refusal
 		}
 	}
 	return nil
@@ -304,7 +350,11 @@ func Balloon(ctx context.Context, monitorSock string, mb int) (int, error) {
 		return 0, fmt.Errorf("monitor: %w", err)
 	}
 	defer m.close()
-	if _, err := m.cmd(ctx, "balloon "+strconv.Itoa(mb)); err != nil {
+	reply, err := m.cmd(ctx, "balloon "+strconv.Itoa(mb))
+	if err != nil {
+		return 0, err
+	}
+	if err := refused(reply); err != nil {
 		return 0, err
 	}
 	return mb, nil

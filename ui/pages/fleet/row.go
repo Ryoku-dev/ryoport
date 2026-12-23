@@ -150,7 +150,7 @@ func (r *row) layout(gtx layout.Context, e *env.Env, t *Table, look shape, line 
 					words += ", " + proof
 				}
 				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return kit.Flake(gtx, th, appkit.Tone(tone), 1, 9) }),
+					layout.Rigid(common.StateMark(e, line.r)),
 					layout.Rigid(kit.Text(th, style, stateInk(e, tone, selected, quiet), words)),
 				)
 			}

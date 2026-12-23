@@ -33,6 +33,9 @@ func Top(gtx layout.Context, e *env.Env, title, rise, tools layout.Widget) layou
 	}
 	width, pad := gtx.Constraints.Max.X, gtx.Dp(th.Sp.S3)
 	room := width - e.Controls
+	if e.Class == env.Compact {
+		room -= pad // no plate's edge stands between the tools and the window's
+	}
 	gtx.Constraints.Min = image.Point{}
 	measure := func(w layout.Widget, most int) (image.Point, op.CallOp) {
 		record := op.Record(gtx.Ops)

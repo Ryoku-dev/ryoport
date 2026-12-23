@@ -17,7 +17,10 @@ keep working.
 | `internal/xdg` | every path Ryoport reads or writes |
 | `internal/config` | app settings, and a one-time import of the old `ryoku/ryovm.json` defaults |
 | `internal/vm` | quickemu machines: list, get, launch, stop, viewer, delete, config, snapshots, rename, resize, seal, templates, spawn, ssh, USB, port forwards, caps |
-| `internal/qmp` | the QEMU monitor and guest agent: stats, power, balloon, CPU pinning |
+| `internal/qmp` | the QEMU monitor and guest agent: stats, power, balloon, CPU pinning, pictures of the screen |
+| `internal/control` | who drives a running machine, an agent or the person: the file beside it, who a process works for, and what a monitor line does in words |
+| `internal/guard` | the process before a running machine's monitor socket, which notes what agents do and refuses them while the person has control |
+| `internal/mcp` | the tools agents get from `ryoport mcp` |
 | `internal/build` | making machines: quickget catalogue, create, import an ISO, instant cloud machines, the VirtIO driver CD, OS logos |
 | `internal/fetch` | ranged parallel downloads with progress |
 | `internal/passthrough` | Looking Glass machines through `ryoku-hub gpu vm` and `virsh` |
@@ -58,6 +61,36 @@ The store keeps one immutable snapshot and swaps it whole after every change,
 so a frame reads a consistent picture without locks. The UI tells the store
 what is on screen (focused, visible, selected resource, page); the pollers use
 that to pick their cadence, as in the table in `design.md`.
+
+## Agents
+
+A running machine has a guard, `ryoport guard NAME`, a process of its own that
+stays until the machine stops. It swaps its socket with QEMU's under the name
+everyone knows, `NAME-monitor.socket`, so a script that types into it goes
+through the guard and needs no change. QEMU's own socket is `NAME-guard.sock`
+meanwhile. The guard takes many callers where QEMU takes one, and learns from
+the kernel which process calls. `internal/control` follows that process up to
+an agent it knows, or to Ryoport's own window, which is the person.
+
+`NAME.control.json` says who has control, for one run of the machine:
+
+- an agent's first act gives it control. It has it until it did nothing for 10
+  minutes; a shell it has open counts as doing something;
+- the person has it from Take control to Give back, also over a restart from
+  Ryoport. Until then acts by agents come back as an error that says how to
+  wait. Looking is always allowed;
+- what was done is kept in a few words. What was typed, and the arguments of
+  commands, never are.
+
+`ryovm` and `ryoport mcp` ask the same file before they do what does not go
+through the monitor: SSH, stop, snapshots. SSH connections an agent opens by
+itself are found in `/proc` and shown. This is an agreement and not a sandbox:
+an agent runs as the same user, so one that sets out to go round it can. QEMU's
+QMP socket, `NAME-qmp.sock`, is there to move the pointer; machines started by
+Ryoport 2.1 or older have none until they restart.
+
+`ryoport mcp` speaks the stateless protocol of 2026-07-28 and the versions with
+a handshake before it, one JSON message a line.
 
 ## Compatibility
 

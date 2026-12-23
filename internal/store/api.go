@@ -9,6 +9,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/build"
 	"github.com/ryoku-dev/ryoport/internal/config"
 	"github.com/ryoku-dev/ryoport/internal/console"
+	"github.com/ryoku-dev/ryoport/internal/control"
 	"github.com/ryoku-dev/ryoport/internal/docker"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/passthrough"
@@ -118,6 +119,8 @@ type Machine struct {
 	USB      []vm.USBDevice
 	Forwards []vm.PortForward
 	Logo     string
+	// Control is who drives it while it runs.
+	Control control.State
 }
 
 // Screen is what a machine showed at a moment. It is kept in memory only.
@@ -279,6 +282,10 @@ type Ops interface {
 	Stop(name string, force bool)
 	Restart(name string)
 	OpenViewer(name string)
+	// TakeControl keeps agents out of a machine and opens its screen, and
+	// GiveControlBack lets them go on.
+	TakeControl(name string)
+	GiveControlBack(name string)
 	OpenSSH(name string)
 	OpenSerial(name string)
 	Power(name string, action qmp.PowerAction)

@@ -22,22 +22,22 @@ func ppm(width, height int, at func(x, y int) byte) string {
 	return b.String()
 }
 
-func TestDecodePPM(t *testing.T) {
-	picture, err := decodePPM(strings.NewReader(ppm(3, 2, func(x, y int) byte { return byte(10*x + y) })))
+func TestDecodeScreen(t *testing.T) {
+	picture, err := DecodeScreen(strings.NewReader(ppm(3, 2, func(x, y int) byte { return byte(10*x + y) })))
 	if err != nil || picture.Rect.Dx() != 3 || picture.Rect.Dy() != 2 {
 		t.Fatalf("picture = %v, %v", picture, err)
 	}
 	if got := picture.RGBAAt(2, 1); got.R != 21 || got.B != 9 || got.A != 255 {
 		t.Fatalf("pixel = %v", got)
 	}
-	if picture, err := decodePPM(strings.NewReader(ppm(4, 4, func(int, int) byte { return 0 }))); err != nil || picture != nil {
+	if picture, err := DecodeScreen(strings.NewReader(ppm(4, 4, func(int, int) byte { return 0 }))); err != nil || picture != nil {
 		t.Fatalf("a blank screen gives %v, %v", picture, err)
 	}
-	if picture, err := decodePPM(strings.NewReader(ppm(2560, 4, func(x, _ int) byte { return byte(x) }))); err != nil || picture.Rect.Dx() != screenWidth {
+	if picture, err := DecodeScreen(strings.NewReader(ppm(2560, 4, func(x, _ int) byte { return byte(x) }))); err != nil || picture.Rect.Dx() != screenWidth {
 		t.Fatalf("a wide screen gives %v, %v", picture.Rect, err)
 	}
 	for _, bad := range []string{"", "P5\n1 1\n255\n0", "P6\n9 9\n255\nshort", "P6\n99999 1\n255\n"} {
-		if _, err := decodePPM(strings.NewReader(bad)); err == nil {
+		if _, err := DecodeScreen(strings.NewReader(bad)); err == nil {
 			t.Fatalf("%q read as a screen", bad)
 		}
 	}

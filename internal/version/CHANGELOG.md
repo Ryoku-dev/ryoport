@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.2.0
+
+- **See when an agent drives a machine.** Its page says who has control and what it did last, its live screen has a coloured frame, and its tile, the list and Home say so too. You watch, and a press on the screen does nothing.
+- **Take control, and give it back.** One button keeps the agent out and opens the machine for you. The agent is told to wait. Give back closes that window and lets it go on.
+- **Agents are noticed by themselves.** Claude Code, Codex, OMP, Pi, OpenCode, Gemini and others are known by their process, whether they use Ryoport, `ryovm`, the machine's own control socket or SSH. Commands and SSH sessions that run already are shown, not stopped.
+- **Ryoport is a tool for agents now.** Settings has the line that gives them `ryoport mcp`: look at a screen, press, type, point, run a command, take a snapshot, ask you for help and wait for you. `ryovm screen, press, type, pointer, run` and `control` do the same in scripts.
+- An agent that needs you, or waits for you, stands on Home with the button for it.
+- **Open opens the screen** of a machine that was started without a window. It opened a terminal before.
+
 ## v2.1.8
 
 - **One search instead of two.** The bar at the foot of every page is the only search now. Type in it and the list you look at narrows at once, while what matches elsewhere and what can be done stands above the words. What the list shows comes first.

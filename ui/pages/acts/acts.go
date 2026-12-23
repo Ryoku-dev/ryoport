@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ryoku-dev/ryoport/internal/console"
+	"github.com/ryoku-dev/ryoport/internal/control"
 	"github.com/ryoku-dev/ryoport/internal/docker"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/qmp"
@@ -296,7 +297,29 @@ func machine(e *env.Env, r model.Resource) []env.Act {
 		}
 		add(env.Act{ID: "start-disposable", Label: "Start and throw away what it writes", Icon: icons.ContentCut, Group: groupUse, Why: cmp.Or(noEngine, installed), Run: func() { e.Ops.Start(name, vm.DisplayWindow, true) }})
 	case on:
-		add(env.Act{ID: "open", Label: "Open", Icon: icons.DesktopWindows, Key: "O", Place: env.AsMain, Group: groupUse, Run: func() { e.Ops.Primary(r.ID) }})
+		open := env.Act{ID: "open", Label: "Open", Icon: icons.DesktopWindows, Key: "O", Place: env.AsMain, Group: groupUse, Run: func() { e.Ops.Primary(r.ID) }}
+		take := env.Act{ID: "take", Label: "Take control", Icon: icons.Person, Key: "O", Place: env.AsMain, Group: groupUse, Run: func() { e.Ops.TakeControl(name) }}
+		switch {
+		case m == nil || m.Control.Holder == control.Nobody:
+			add(open)
+		case m.Control.Holder == control.Person:
+			label := "Give back control"
+			if m.Control.Agent != "" {
+				label = "Give back to " + m.Control.Agent
+			}
+			add(env.Act{ID: "give", Label: label, Icon: icons.SmartToy, Key: "G", Place: env.AsMain, Group: groupUse, Run: func() { e.Ops.GiveControlBack(name) }})
+			open.Place = env.AsButton
+			add(open)
+		case e.Nav.Shows(r.ID):
+			add(take)
+		default:
+			// an agent drives it: opening it is to look, on its page
+			open.Label, open.Icon = "Watch", icons.Visibility
+			open.Run = func() { e.Nav.Select(r.ID); e.Nav.SetTab(model.KindMachine, "Overview") }
+			take.Place, take.Key = env.InMenu, ""
+			add(open)
+			add(take)
+		}
 		terminal := env.Act{ID: "terminal", Label: "Terminal", Icon: icons.Terminal, Key: "T", Place: env.AsButton, Group: groupUse, Why: needs(m != nil && m.SSHReady, "SSH isn't answering in it yet"), Run: func() { e.Ops.OpenSSH(name) }}
 		if terminal.Off() && m != nil && m.Serial {
 			// the serial console answers from the first line of the boot

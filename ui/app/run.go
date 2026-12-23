@@ -12,6 +12,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoport/internal/store"
+	"github.com/ryoku-dev/ryoport/internal/vm"
 )
 
 const applicationID = "dev.ryoku.ryoport"
@@ -41,6 +42,7 @@ func Run(l Launch) error {
 
 	posts := newPostQueue(window.Invalidate)
 	state := store.New(store.Options{
+		VM:         vm.Guarded(),
 		Invalidate: window.Invalidate,
 		Quit:       func() { window.Perform(system.ActionClose) },
 	})

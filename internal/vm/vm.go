@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/guard"
 	"github.com/ryoku-dev/ryoport/internal/qconf"
 	"github.com/ryoku-dev/ryoport/internal/xdg"
 	"golang.org/x/sys/unix"
@@ -78,10 +79,15 @@ type Detail struct {
 // Manager operates on one quickemu machine root.
 type Manager struct {
 	Root string
+	// Post puts a guard before a running machine. Without it there is none.
+	Post func(guard.Machine) error
 }
 
 // New returns a manager for the compatible RYOVM_HOME location.
 func New() *Manager { return &Manager{Root: xdg.VMRoot()} }
+
+// Guarded is New with a guard before every machine it finds running.
+func Guarded() *Manager { return &Manager{Root: xdg.VMRoot(), Post: guard.Post} }
 
 // ValidName reports whether name is safe as one machine path component.
 func ValidName(name string) bool {

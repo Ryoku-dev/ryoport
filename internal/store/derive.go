@@ -12,6 +12,7 @@ import (
 
 	"github.com/ryoku-dev/ryoport/internal/build"
 	"github.com/ryoku-dev/ryoport/internal/console"
+	"github.com/ryoku-dev/ryoport/internal/control"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/remote"
 	"github.com/ryoku-dev/ryoport/internal/vm"
@@ -296,6 +297,15 @@ func deriveAlerts(snap *Snapshot) []model.Alert {
 		alerts = append(alerts, model.Alert{ID: "engine-missing", Severity: model.SeverityBad, Title: "VM engine is missing", Body: snap.Host.Setup.Hint, Fix: model.FixInstallEngine})
 	} else if hostDetected && !snap.Host.Engine.KVM {
 		alerts = append(alerts, model.Alert{ID: "kvm-unavailable", Severity: model.SeverityBad, Title: "KVM is unavailable", Body: "Enable hardware virtualisation and grant access to /dev/kvm.", Fix: model.FixEnableKVM})
+	}
+	for name, machine := range snap.Machines {
+		id, state := model.NewID(model.KindMachine, name), machine.Control
+		switch {
+		case state.Holder == control.Agent && state.Ask != "":
+			alerts = append(alerts, model.Alert{ID: "ask:" + name, Target: id, Severity: model.SeverityWarn, Title: state.Agent + " needs you in " + name, Body: state.Ask, Fix: model.FixTakeControl})
+		case state.Holder == control.Person && !state.Refused.IsZero():
+			alerts = append(alerts, model.Alert{ID: "waits:" + name, Target: id, Severity: model.SeverityWarn, Title: state.Agent + " waits for " + name, Body: "You have control of it.", Fix: model.FixGiveBack})
+		}
 	}
 	for alias, server := range snap.Servers {
 		if serverState(server) == model.StateNeedsAuth {

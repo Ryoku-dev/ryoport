@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/control"
 	"github.com/ryoku-dev/ryoport/internal/launch"
 	"github.com/ryoku-dev/ryoport/internal/qmp"
 	"github.com/ryoku-dev/ryoport/internal/xdg"
@@ -95,6 +96,7 @@ func (m *Manager) Launch(ctx context.Context, name string, display Display, disp
 	if disposable {
 		args = append(args, "--status-quo")
 	}
+	args = append(args, m.extraArgs(name, dir)...)
 	command := exec.Command("quickemu", args...)
 	command.Dir = m.Root
 	command.Stdout = logFile
@@ -118,6 +120,8 @@ func (m *Manager) Launch(ctx context.Context, name string, display Display, disp
 	defer timer.Stop()
 	for {
 		if running(pid) {
+			// it runs all the same, and the next look at it tries again
+			_ = m.Protect(name)
 			return nil
 		}
 		select {
@@ -125,9 +129,6 @@ func (m *Manager) Launch(ctx context.Context, name string, display Display, disp
 			return ctx.Err()
 		case <-ticker.C:
 		case <-timer.C:
-			if running(pid) {
-				return nil
-			}
 			return launchError(logPath)
 		}
 	}
@@ -231,6 +232,7 @@ func (m *Manager) WhileOff(ctx context.Context, name string, force bool, wait ti
 		display = DisplaySpice
 	}
 	disposable := pathExists(filepath.Join(dir, name+".disposable"))
+	before, _ := m.Control(name)
 	if force {
 		err = m.Stop(ctx, name, true)
 	} else {
@@ -239,7 +241,13 @@ func (m *Manager) WhileOff(ctx context.Context, name string, force bool, wait ti
 	if err != nil {
 		return err
 	}
-	return errors.Join(change(), m.Launch(ctx, name, display, disposable))
+	err = errors.Join(change(), m.Launch(ctx, name, display, disposable))
+	if before.Holder == control.Person && running(pid) {
+		// who has control keeps it when they restart it
+		_, kept := m.ChangeControl(name, func(s *control.State) { s.Agent = before.Agent; s.Take(time.Now()) })
+		err = errors.Join(err, kept)
+	}
+	return err
 }
 
 // Clone copies a stopped machine under a new name. What two machines cannot
@@ -372,7 +380,8 @@ func (m *Manager) OpenViewer(name string) error {
 		return err
 	}
 	go command.Wait()
-	return nil
+	_, err = m.ChangeControl(name, func(s *control.State) { s.Viewer = command.Process.Pid })
+	return err
 }
 
 // Delete removes a stopped machine, or only its disk image.

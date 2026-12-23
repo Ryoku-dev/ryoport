@@ -27,6 +27,10 @@ func FixAction(fix model.Fix) (string, *widget.Icon) {
 		return "Open settings", icons.Settings
 	case model.FixStartContainers:
 		return "Start the engine", icons.PlayArrow
+	case model.FixTakeControl:
+		return "Take control", icons.Person
+	case model.FixGiveBack:
+		return "Give back", icons.SmartToy
 	case model.FixJoinDockerGroup:
 		return "Grant access", icons.Key
 	}
@@ -49,6 +53,10 @@ func ApplyFix(e *env.Env, alert model.Alert) {
 		e.Nav.Go(store.PageSettings)
 	case model.FixStartContainers:
 		e.Ops.StartContainerEngine()
+	case model.FixTakeControl:
+		e.Ops.TakeControl(alert.Target.Key())
+	case model.FixGiveBack:
+		e.Ops.GiveControlBack(alert.Target.Key())
 	case model.FixJoinDockerGroup:
 		e.Ops.GrantContainerAccess()
 	}

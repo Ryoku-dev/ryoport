@@ -20,7 +20,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/version"
 )
 
-const ryoportUsage = "usage: ryoport [--select <id>] [--page home|machines|servers|containers|activity|settings|create] | version | containers | list|create|start|stop|remove|status [args] | <machine>"
+const ryoportUsage = "usage: ryoport [--select <id>] [--page home|machines|servers|containers|activity|settings|create] | version | containers | mcp | list|create|start|stop|remove|status [args] | <machine>"
 
 // Main dispatches one compatibility tool. gui is true only when the Ryoport
 // window should be opened.
@@ -77,6 +77,12 @@ func mainRyoport(args []string, stdout, stderr io.Writer) (int, bool) {
 	}
 	if args[0] == "containers" && len(args) == 1 {
 		return mainContainers(stdout, stderr), false
+	}
+	if args[0] == "guard" && len(args) == 2 {
+		return mainGuard(args[1], stderr), false
+	}
+	if args[0] == "mcp" && len(args) == 1 {
+		return mainMCP(os.Stdin, stdout, stderr), false
 	}
 	ctx := context.Background()
 	switch args[0] {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/build"
+	"github.com/ryoku-dev/ryoport/internal/control"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
@@ -65,4 +66,32 @@ func Traits(r model.Resource) []kit.Mark {
 		marks[i].Attention = false
 	}
 	return marks
+}
+
+// StateMark is the state of r before its words: a flake in its colour, or who
+// drives it.
+func StateMark(e *env.Env, r model.Resource) layout.Widget {
+	if r.Kind == model.KindMachine && r.State == model.StateRunning && e.Snap.Machines[r.ID.Key()] != nil {
+		switch state := e.Snap.Machines[r.ID.Key()].Control; {
+		case state.Holder == control.Person:
+			return appkit.Icon(e.Th, icons.Person, 16, e.Th.R.Stone(appkit.Tone(DriverTone(state))))
+		case state.Holder == control.Agent:
+			return appkit.Icon(e.Th, icons.SmartToy, 16, e.Th.R.Stone(appkit.Tone(DriverTone(state))))
+		}
+	}
+	return func(gtx layout.Context) layout.Dimensions {
+		return kit.Flake(gtx, e.Th, appkit.Tone(r.State.Tone()), 1, 9)
+	}
+}
+
+// DriverTone is the colour of who drives a machine: an agent at work, one that
+// needs help, or the person.
+func DriverTone(state control.State) model.Tone {
+	switch {
+	case state.Holder == control.Person:
+		return model.ToneAlive
+	case state.Ask != "":
+		return model.ToneAttention
+	}
+	return model.ToneBusy
 }

@@ -187,11 +187,14 @@ func (v *View) layoutOverview(gtx layout.Context, e *env.Env, resource model.Res
 	recent := common.Recent(e, resource.ID)
 	width := gtx.Constraints.Max.X
 	screen := func(gtx layout.Context) layout.Dimensions {
-		most := gtx.Dp(420)
+		most, more := gtx.Dp(420), 0
+		if drives(resource, machine) {
+			more = gtx.Dp(batonHigh)
+		}
 		if e.Snap.Screens[resource.ID.Key()] == nil || resource.State.Tone() == model.ToneIdle {
 			most = gtx.Dp(220)
 		}
-		gtx.Constraints = layout.Exact(image.Pt(width, min(width*9/16, most)))
+		gtx.Constraints = layout.Exact(image.Pt(width, min(width*9/16, most)+more))
 		return appkit.Plate{}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions { return v.layoutScreen(gtx, e, resource, machine) })
 	}
 	rest := func(gtx layout.Context) layout.Dimensions { return v.layoutParts(gtx, e, resource, machine, recent) }
@@ -200,6 +203,11 @@ func (v *View) layoutOverview(gtx layout.Context, e *env.Env, resource model.Res
 
 func (v *View) layoutParts(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine, recent layout.Widget) layout.Dimensions {
 	th := e.Th
+	if drives(resource, machine) {
+		if did := steps(e, machine.Control); did != nil {
+			recent = did
+		}
+	}
 	about := common.Section(th, "About", common.Facts(th, aboutFacts(e, resource, machine)))
 	snapshots := common.Section(th, "Snapshots", func(gtx layout.Context) layout.Dimensions {
 		return v.layoutNewest(gtx, e, resource, machine)

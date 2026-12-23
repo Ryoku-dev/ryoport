@@ -150,7 +150,8 @@ func (s *Store) Primary(id model.ID) {
 		machine := snap.Machines[id.Key()]
 		if resource.Primary == model.VerbStart {
 			s.Start(id.Key(), StartDisplay(snap), false)
-		} else if resource.Primary == model.VerbOpen && machine != nil && (machine.Display == string(vm.DisplayHeadless) || machine.Display == "none") && machine.SSH != "" {
+		} else if resource.Primary == model.VerbOpen && machine != nil && machine.Display == "none" && machine.Spice == "" && machine.SSH != "" {
+			// there is no screen to open at all
 			s.OpenSSH(id.Key())
 		} else if resource.Primary == model.VerbOpen {
 			s.OpenViewer(id.Key())

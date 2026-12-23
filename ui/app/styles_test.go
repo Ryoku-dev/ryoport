@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"image"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -21,6 +22,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/build"
 	"github.com/ryoku-dev/ryoport/internal/config"
 	"github.com/ryoku-dev/ryoport/internal/console"
+	"github.com/ryoku-dev/ryoport/internal/control"
 	"github.com/ryoku-dev/ryoport/internal/docker"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/passthrough"
@@ -176,6 +178,13 @@ var stylePages = []struct {
 	{"home", func(w *testWindow) { w.shell.nav.Go(store.PageHome) }},
 	{"machines", func(w *testWindow) { w.shell.nav.Go(store.PageMachines) }},
 	{"machine", func(w *testWindow) { w.shell.nav.Select("machine:ubuntu-24.04") }},
+	{"machine-agent", func(w *testWindow) { driven(w, control.Agent, ""); w.shell.nav.Select("machine:ubuntu-24.04") }},
+	{"machine-asks", func(w *testWindow) {
+		driven(w, control.Agent, "Enter the disk password")
+		w.shell.nav.Select("machine:ubuntu-24.04")
+	}},
+	{"machine-mine", func(w *testWindow) { driven(w, control.Person, ""); w.shell.nav.Select("machine:ubuntu-24.04") }},
+	{"machines-agent", func(w *testWindow) { driven(w, control.Agent, ""); w.shell.nav.Go(store.PageMachines) }},
 	{"machine-hardware", func(w *testWindow) {
 		w.shell.nav.Select("machine:ubuntu-24.04")
 		w.shell.nav.SetTab(model.KindMachine, "Hardware")
@@ -489,4 +498,19 @@ func styleSnapshot() *store.Snapshot {
 		}
 	}
 	return snapshot
+}
+
+// driven has an agent or the person drive the machine that runs.
+func driven(w *testWindow, holder control.Holder, ask string) {
+	ago := func(seconds int) time.Time { return styleNow.Add(-time.Duration(seconds) * time.Second) }
+	machine := *w.snapshot.Machines["ubuntu-24.04"]
+	machine.Control = control.State{
+		PID: 7, Holder: holder, Agent: "Claude Code", Since: ago(400), Last: ago(4), Ask: ask,
+		Steps: []control.Step{{At: ago(390), What: "Started it"}, {At: ago(95), What: "Looked for updates"}, {At: ago(61), What: "Ran pacman"}, {At: ago(24), What: "Pressed Super+Return"}, {At: ago(12), What: "Typed", Count: 14}, {At: ago(4), What: "Clicked"}},
+	}
+	if holder == control.Person {
+		machine.Control.Refused = ago(20)
+	}
+	w.snapshot.Machines = maps.Clone(w.snapshot.Machines)
+	w.snapshot.Machines["ubuntu-24.04"] = &machine
 }

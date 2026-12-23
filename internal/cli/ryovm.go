@@ -15,13 +15,14 @@ import (
 	"syscall"
 
 	"github.com/ryoku-dev/ryoport/internal/build"
+	"github.com/ryoku-dev/ryoport/internal/control"
 	"github.com/ryoku-dev/ryoport/internal/fetch"
 	"github.com/ryoku-dev/ryoport/internal/passthrough"
 	"github.com/ryoku-dev/ryoport/internal/qmp"
 	"github.com/ryoku-dev/ryoport/internal/vm"
 )
 
-const ryovmUsage = "usage: ryovm caps|setup|catalog|cloud-catalog|list|get|create|instant|template|templates|spawn|import|virtio|launch|console|stop|config|rename|resize|snapshot|seal|restore-seal|usb|portfwd|ssh|delete|folder|icon|prefetch|paths|mon|lg"
+const ryovmUsage = "usage: ryovm caps|setup|catalog|cloud-catalog|list|get|create|instant|template|templates|spawn|import|virtio|launch|console|stop|config|rename|resize|snapshot|seal|restore-seal|usb|portfwd|ssh|delete|folder|icon|prefetch|paths|mon|lg|screen|press|type|pointer|run|control"
 
 func mainRYOVM(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -30,9 +31,15 @@ func mainRYOVM(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	manager := vm.New()
+	manager := vm.Guarded()
 	builder := build.New(manager)
 	verb, rest := args[0], args[1:]
+	agent := control.Self()
+	if what := touches(verb, rest); what != "" {
+		if err := manager.Allow(rest[0], agent, what); err != nil {
+			return fail(stderr, "", err)
+		}
+	}
 	switch verb {
 	case "caps":
 		return encodeResult(stdout, stderr, manager.Caps(ctx), nil, "")
@@ -187,11 +194,17 @@ func mainRYOVM(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		display := vm.DisplayWindow
+		if agent != "" {
+			display = vm.DisplayHeadless // the person watches it in Ryoport
+		}
 		if len(rest) > 1 {
 			display = vm.Display(rest[1])
 		}
 		disposable := len(rest) > 2 && rest[2] == "--disposable"
 		if err := manager.Launch(ctx, rest[0], display, disposable); err != nil {
+			return fail(stderr, "", err)
+		}
+		if err := manager.Allow(rest[0], agent, "Started it"); err != nil {
 			return fail(stderr, "", err)
 		}
 		fmt.Fprintf(stdout, "launched %s (%s)\n", rest[0], display)
@@ -342,6 +355,11 @@ func mainRYOVM(args []string, stdout, stderr io.Writer) int {
 		return encodeResult(stdout, stderr, manager.Paths(), nil, "")
 	case "mon":
 		return machineMonitor(ctx, manager, rest, stdout, stderr)
+	case "screen", "press", "type", "pointer", "run", "control":
+		if !need(rest, 1, verb+" needs a VM name", stderr, "") {
+			return 1
+		}
+		return driveCommand(ctx, manager, agent, verb, rest[0], rest[1:], stdout, stderr)
 	case "lg":
 		return lgCommand(ctx, rest, stdout, stderr)
 	default:

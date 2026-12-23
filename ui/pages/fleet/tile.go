@@ -127,9 +127,7 @@ func (t *tile) layoutScreen(gtx layout.Context, e *env.Env, r model.Resource, bi
 			return layout.Inset{Left: inset, Right: inset, Bottom: inset + lift}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				line := func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return kit.Flake(gtx, th, appkit.Tone(r.State.Tone()), 1, 9)
-						}),
+						layout.Rigid(common.StateMark(e, r)),
 						layout.Rigid(kit.Text(th, th.T.Body, quiet, tileLine(e, r))),
 					)
 				}

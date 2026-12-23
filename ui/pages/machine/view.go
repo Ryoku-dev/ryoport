@@ -1,6 +1,8 @@
 package machine
 
 import (
+	"slices"
+
 	"gioui.org/layout"
 	"gioui.org/unit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -84,7 +86,12 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			Outline: outline,
 			Proof:   proof,
 			Acts: func(gtx layout.Context) layout.Dimensions {
-				return v.bar.Layout(gtx, e, acts.Late(acts.For(e, id), "restart"))
+				list := acts.Late(acts.For(e, id), "restart")
+				if selected == 0 && drives(resource, machine) {
+					// the strip under the screen has these
+					list = slices.DeleteFunc(list, func(act env.Act) bool { return act.ID == "take" || act.ID == "give" || act.ID == "open" })
+				}
+				return v.bar.Layout(gtx, e, list)
 			},
 			Below: below,
 		})

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/control"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
@@ -52,6 +53,14 @@ func StateWords(e *env.Env, r model.Resource) (claim, proof string) {
 		switch r.State {
 		case model.StateRunning:
 			machine := s.Machines[r.ID.Key()]
+			if machine != nil && machine.Control.Holder == control.Agent {
+				if machine.Control.Ask != "" {
+					return machine.Control.Agent + " needs you", ""
+				}
+				return machine.Control.Agent + " has control", ""
+			} else if machine != nil && machine.Control.Holder == control.Person {
+				return "You have control", ""
+			}
 			if machine != nil && machine.Stats != nil {
 				if machine.Stats.HostCPUPct != nil {
 					return "Running", wholePercent(*machine.Stats.HostCPUPct)

@@ -295,6 +295,9 @@ const (
 	FixEnableKVM     Fix = "enable-kvm"
 	FixOpenHubGPU    Fix = "open-hub-gpu"
 	FixOpenSettings  Fix = "open-settings"
+	// FixTakeControl and FixGiveBack are for a machine an agent drives.
+	FixTakeControl     Fix = "take-control"
+	FixGiveBack        Fix = "give-back"
 	// FixStartContainers starts the stopped container engine through
 	// ryoku-host; FixJoinDockerGroup adds the user to the docker group.
 	FixStartContainers Fix = "start-containers"
