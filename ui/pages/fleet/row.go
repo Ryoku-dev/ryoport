@@ -97,10 +97,10 @@ func (r *row) layout(gtx layout.Context, e *env.Env, t *Table, look shape, line 
 							layout.Rigid(kit.Text(th, th.T.Row, ink, line.r.Name)),
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 								// sorted by a column the rows leave their groups
-								if t.sort == "" || t.Page == store.PageHome || line.r.Group == "" || gtx.Constraints.Max.X < gtx.Dp(markRoom) {
+								if t.sort == "" || t.Page == store.PageHome || groupOf(line.r) == "" || gtx.Constraints.Max.X < gtx.Dp(markRoom) {
 									return layout.Dimensions{}
 								}
-								return kit.Text(th, th.T.Caption, quiet, line.r.Group)(gtx)
+								return kit.Text(th, th.T.Caption, quiet, groupOf(line.r))(gtx)
 							}),
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 								marks := common.Traits(line.r)

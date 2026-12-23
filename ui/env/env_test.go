@@ -25,3 +25,20 @@ func TestClosingALogGoesBackToWhatWasOpen(t *testing.T) {
 		}
 	}
 }
+
+func TestEscapeFromWhatAServerRunsGoesBackToTheServer(t *testing.T) {
+	n := &Nav{Page: store.PageServers}
+	n.Select("server:nas")
+	n.Select("container-on:nas/docker/web")
+	if n.Page != store.PageContainers {
+		t.Fatalf("page = %s", n.Page)
+	}
+	if n.Back(); n.Page != store.PageServers || n.Selected != "server:nas" {
+		t.Errorf("back to %s %s, want the server", n.Page, n.Selected)
+	}
+	n = &Nav{Page: store.PageContainers}
+	n.Select("container-on:nas/docker/web")
+	if n.Back(); n.Page != store.PageContainers || n.Selected != "" {
+		t.Errorf("back to %s %s, want the list", n.Page, n.Selected)
+	}
+}

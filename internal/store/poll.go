@@ -152,7 +152,7 @@ func machineRowsOnScreen(focus Focus) bool {
 // serverRowsOnScreen reports whether Home or the Servers section shows
 // server rows, whose load, uptime and failed units come from the probes.
 func serverRowsOnScreen(focus Focus) bool {
-	return focus.Visible && (focus.Page == PageHome || focus.Page == PageServers)
+	return focus.Visible && focus.Page != PageActivity && focus.Page != PageSettings && focus.Page != PageCreate
 }
 
 func (s *Store) startPollers() {
@@ -220,9 +220,18 @@ func (s *Store) SetFocus(focus Focus) {
 		return
 	}
 	s.focus = focus
+	var loads []*Server
+	for alias, server := range s.servers {
+		if s.ctx != nil && hostedLoadWanted(focus, alias) && !hostedLoadWanted(previous, alias) {
+			loads = append(loads, server)
+		}
+	}
 	recheckEngine := focus.Focused && !previous.Focused && s.ctx != nil && engineMissing(s.host.Engine)
 	s.mu.Unlock()
 	s.signalPollers()
+	for _, server := range loads {
+		go s.refreshHostedLoads(s.currentContext(), server)
+	}
 	if recheckEngine {
 		go s.refreshEngine()
 	}
@@ -780,7 +789,7 @@ func (s *Store) serverProbeLoop() {
 		var next time.Duration
 		var due []string
 		for _, alias := range aliases {
-			isSelected := selected == model.NewID(model.KindServer, alias)
+			isSelected := selected == model.NewID(model.KindServer, alias) || selected.Host() == alias
 			if !isSelected && !serverRowsOnScreen(focus) {
 				continue
 			}
@@ -882,6 +891,11 @@ func (s *Store) refreshProbe(alias string) {
 			s.servers[alias] = server
 		}
 		metricsChanged := s.pushServerMetricsLocked(alias, server)
+		for _, h := range HostedOn(server) {
+			if h.Guest != nil && h.Up() {
+				s.pushHostedLocked(h.ID, h.Guest.CPU, float64(h.Guest.Mem), float64(h.Guest.MaxMem))
+			}
+		}
 		changed = changed || metricsChanged
 		if changed {
 			s.publishLocked()
@@ -892,6 +906,7 @@ func (s *Store) refreshProbe(alias string) {
 		s.o.Invalidate()
 	}
 	if server != nil {
+		s.refreshHostedLoads(ctx, server)
 		if slug := build.DistroSlug(probe.Distro); slug != "" {
 			s.resolveLogos([]string{slug})
 		}

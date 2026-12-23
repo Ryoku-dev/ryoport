@@ -3,7 +3,6 @@ package server
 import (
 	"image"
 	"slices"
-	"strconv"
 	"strings"
 
 	"gioui.org/layout"
@@ -20,6 +19,7 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/acts"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -58,6 +58,8 @@ type runItem struct {
 	name, state, detail string
 	icon                *widget.Icon
 	press               func()
+	// menu is what the other button does, where press opens a page.
+	menu func()
 	// share fills the block that far, for one that has no state but is full
 	// to some point.
 	share float32
@@ -66,15 +68,15 @@ type runItem struct {
 // sorts are what runs on server, by sort, with the services watched last.
 func (u *runs) sorts(gtx layout.Context, e *env.Env, server *store.Server) []runSort {
 	var out []runSort
-	menu := func(name string, acts []env.Act) { e.Nav.Menu = &env.Menu{Title: name, Acts: acts} }
-	for _, machines := range []bool{false, true} {
-		guests := hosted(server, machines)
+	menu := func(name string, list []env.Act) { e.Nav.Menu = &env.Menu{Title: name, Acts: list} }
+	for _, kind := range []model.Kind{model.KindHostedContainer, model.KindHostedMachine} {
+		guests := hosted(server, kind)
 		if len(guests) == 0 {
 			continue
 		}
-		sort := runSort{title: map[bool]string{false: "Containers", true: "Machines"}[machines], count: running(guests)}
+		sort := runSort{title: map[model.Kind]string{model.KindHostedContainer: "Containers", model.KindHostedMachine: "Machines"}[kind], count: running(guests)}
 		// what broke is the first one looks for
-		slices.SortStableFunc(guests, func(a, b remote.Hosted) int {
+		slices.SortStableFunc(guests, func(a, b store.Hosted) int {
 			if (a.State == "failed") == (b.State == "failed") {
 				return 0
 			}
@@ -85,21 +87,8 @@ func (u *runs) sorts(gtx layout.Context, e *env.Env, server *store.Server) []run
 		})
 		for _, guest := range guests {
 			sort.items = append(sort.items, runItem{name: guest.Name, state: guest.State, detail: guest.Detail, icon: icons.MoreHoriz,
-				press: func() { menu(guest.Name, HostedActs(e, server.Alias, guest)) }})
+				press: func() { e.Nav.Select(guest.ID) }, menu: func() { menu(guest.Name, acts.For(e, guest.ID)) }})
 		}
-		out = append(out, sort)
-	}
-	if len(server.Guests) > 0 {
-		sort, up := runSort{title: "Proxmox guests"}, 0
-		for _, guest := range server.Guests {
-			act := env.Act{ID: "start", Label: "Start", Icon: icons.PlayArrow, Run: func() { e.Ops.PVEAction(server.Alias, guest.Node, guest.Type, guest.VMID, "start") }}
-			if strings.EqualFold(guest.Status, "running") {
-				up++
-				act = env.Act{ID: "stop", Label: "Shut down", Icon: icons.Stop, Run: func() { e.Ops.PVEAction(server.Alias, guest.Node, guest.Type, guest.VMID, "shutdown") }}
-			}
-			sort.items = append(sort.items, runItem{name: guest.Name, state: guest.Status, detail: format.Bytes(guest.Mem), icon: icons.MoreHoriz, press: func() { menu(guest.Name, []env.Act{act}) }})
-		}
-		sort.count = strconv.Itoa(up) + " of " + strconv.Itoa(len(server.Guests)) + " running"
 		out = append(out, sort)
 	}
 	if len(server.Apps) > 0 {
@@ -132,11 +121,11 @@ func (u *runs) sorts(gtx layout.Context, e *env.Env, server *store.Server) []run
 		return u.watch.Layout(gtx, e.Th)
 	}}
 	for _, name := range watched(server.Probe) {
-		acts := []env.Act{
+		todo := []env.Act{
 			{ID: "logs", Label: "Log", Icon: icons.Description, Run: func() { UnitLog(e, server, name) }},
 			{ID: "restart", Label: "Restart", Icon: icons.RestartAlt, Run: func() { RestartUnit(e, server, name) }},
 		}
-		services.items = append(services.items, runItem{name: name, state: server.Probe.Services[name], icon: icons.MoreHoriz, press: func() { menu(name, acts) }})
+		services.items = append(services.items, runItem{name: name, state: server.Probe.Services[name], icon: icons.MoreHoriz, press: func() { menu(name, todo) }})
 	}
 	return append(out, services)
 }
@@ -209,9 +198,15 @@ func (u *runs) block(gtx layout.Context, e *env.Env, key string, item runItem) l
 		b = new(runBlock)
 		u.blocks[key] = b
 	}
-	// the other button opens the menu too; a web app only opens
-	if b.Clicked(gtx) || b.other.Asked(gtx) && item.icon == icons.MoreHoriz {
+	if b.Clicked(gtx) {
 		item.press()
+	}
+	if b.other.Asked(gtx) {
+		if item.menu != nil {
+			item.menu()
+		} else if item.icon == icons.MoreHoriz { // a web app only opens
+			item.press()
+		}
 	}
 	size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(runHigh))
 	gtx.Constraints = layout.Exact(size)

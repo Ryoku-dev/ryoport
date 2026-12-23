@@ -68,7 +68,7 @@ func deckOf(e *env.Env) deck {
 	d := deck{needs: homeAttention(e), stacks: stacksOf(e.Snap.Resources)}
 	for _, r := range e.Snap.Resources {
 		switch r.Kind {
-		case model.KindMachine, model.KindPassthrough:
+		case model.KindMachine, model.KindPassthrough, model.KindHostedMachine:
 			d.machines = append(d.machines, r)
 		case model.KindServer:
 			d.servers = append(d.servers, r)
@@ -458,7 +458,7 @@ func (h *Home) layoutStacks(gtx layout.Context, e *env.Env, stacks []stack, at i
 			break
 		}
 		h.place(gtx, e, 5+i, image.Rect(x, 0, x+width, low), func(gtx layout.Context) layout.Dimensions {
-			y := h.stacks.layout(gtx, e, s.project).Size.Y
+			y := h.stacks.layout(gtx, e, s.project, s.host).Size.Y
 			fit := max(1, (low-y+between)/(block+between))
 			for j, r := range s.rows {
 				bounds := image.Rect(0, y, width, y+block)
@@ -565,7 +565,7 @@ func (h *Home) layoutPage(gtx layout.Context, e *env.Env, d deck) layout.Dimensi
 
 // layoutStack is a whole project as a column of blocks.
 func (h *Home) layoutStack(gtx layout.Context, e *env.Env, s stack) layout.Dimensions {
-	parts := []layout.Widget{func(gtx layout.Context) layout.Dimensions { return h.stacks.layout(gtx, e, s.project) }}
+	parts := []layout.Widget{func(gtx layout.Context) layout.Dimensions { return h.stacks.layout(gtx, e, s.project, s.host) }}
 	for _, r := range s.rows {
 		parts = append(parts, func(gtx layout.Context) layout.Dimensions {
 			one := h.tiles.of(r.ID)
@@ -611,7 +611,8 @@ func homeAttention(e *env.Env) []model.Alert {
 		named[alert.Target] = true
 	}
 	for _, r := range e.Snap.Resources {
-		if !IsProblem(r) || named[r.ID] {
+		// what a server runs is that server's problem, which has its own line
+		if !IsProblem(r) || named[r.ID] || r.Host != "" {
 			continue
 		}
 		out = append(out, problemAlert(e, r))

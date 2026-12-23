@@ -29,7 +29,7 @@ type Hosted struct {
 // Up reports whether it can be stopped.
 func (h Hosted) Up() bool {
 	switch h.State {
-	case "running", "paused", "restarting", "stopping":
+	case "running", "unhealthy", "paused", "restarting", "stopping":
 		return true
 	}
 	return false
@@ -74,6 +74,9 @@ func hostedOf(values map[string]string) []Hosted {
 		}
 		if guest.State == "exited" && brokeOff(parts[3]) {
 			guest.State = "failed"
+		}
+		if guest.State == "running" && strings.Contains(parts[3], "(unhealthy)") {
+			guest.State = "unhealthy"
 		}
 		if guest.Name != "" {
 			out = append(out, guest)
@@ -142,11 +145,19 @@ func HostedCommand(engine, name, action string) (string, error) {
 			return engine + " logs --timestamps --tail " + strconv.Itoa(logMost) + " " + quoted, nil
 		case "follow":
 			return engine + " logs --follow --tail " + strconv.Itoa(hostedMost) + " " + quoted, nil
+		case "shell":
+			return engine + " exec -it " + quoted + " sh -c 'command -v bash >/dev/null && exec bash || exec sh'", nil
 		}
 	case Libvirt:
 		verb, ok := map[string]string{"start": "start", "stop": "shutdown", "restart": "reboot"}[action]
 		if ok {
 			return "virsh -c qemu:///system " + verb + " " + quoted, nil
+		}
+		switch action {
+		case "shell":
+			return "virsh -c qemu:///system console " + quoted, nil
+		case "info":
+			return `sh -c 'for what in dominfo domblklist domifaddr snapshot-list; do virsh -r -c qemu:///system $what "$1" 2>/dev/null; done' sh ` + quoted, nil
 		}
 	default:
 		return "", errors.New("unknown engine")
@@ -166,4 +177,62 @@ func (m *Manager) HostedAction(ctx context.Context, alias, engine, name, action 
 	}
 	lines := strings.Split(strings.TrimSpace(output), "\n")
 	return errors.New(lines[len(lines)-1])
+}
+
+// HostedLoad is how busy one container of a server is.
+type HostedLoad struct {
+	Name string
+	// CPU is in percent of one core, as its engine counts it.
+	CPU float64
+	Mem int64
+}
+
+// HostedLoads measures the running containers of engine on a server. It takes
+// the engine about two seconds, so it is no part of the probe.
+func (m *Manager) HostedLoads(ctx context.Context, alias, engine string) ([]HostedLoad, error) {
+	if engine != Docker && engine != Podman {
+		return nil, errors.New("unknown engine")
+	}
+	output, exit, err := m.Run(ctx, alias, "timeout 8 "+engine+` stats --no-stream --format "{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}"`)
+	if err != nil {
+		return nil, err
+	}
+	if exit != 0 {
+		return nil, errors.New(engine + " does not say how busy they are")
+	}
+	return hostedLoads(output), nil
+}
+
+func hostedLoads(output string) []HostedLoad {
+	var out []HostedLoad
+	for line := range strings.Lines(output) {
+		parts := strings.Split(strings.TrimSpace(line), "|")
+		if len(parts) != 3 {
+			continue
+		}
+		cpu, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(parts[1]), "%"), 64)
+		used, _, _ := strings.Cut(parts[2], "/")
+		if mem := engineBytes(used); err == nil && mem >= 0 {
+			out = append(out, HostedLoad{Name: parts[0], CPU: cpu, Mem: mem})
+		}
+	}
+	return out
+}
+
+// engineBytes reads "96.2MiB" and podman's "96.2MB", or is -1.
+func engineBytes(text string) int64 {
+	text = strings.TrimSpace(text)
+	number := strings.TrimRight(text, "kKMGTiB")
+	value, err := strconv.ParseFloat(number, 64)
+	if err != nil {
+		return -1
+	}
+	unit, base := text[len(number):], 1000.0
+	if strings.Contains(unit, "i") {
+		base = 1024
+	}
+	for range strings.Index("BKMGT", strings.ToUpper(unit + "B")[:1]) {
+		value *= base
+	}
+	return int64(value)
 }

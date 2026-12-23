@@ -33,6 +33,19 @@ const (
 
 // For is what can be done to the resource or project id, best first.
 func For(e *env.Env, id model.ID) []env.Act {
+	acts := plain(e, id)
+	if id.Kind().Hosted() {
+		// a slip on a server costs more, so these ask from a button too
+		for i, act := range acts {
+			if act.Ask != "" {
+				acts[i].Ask, acts[i].Run = "", func() { ask(e, act) }
+			}
+		}
+	}
+	return acts
+}
+
+func plain(e *env.Env, id model.ID) []env.Act {
 	if e == nil || e.Snap == nil {
 		return nil
 	}
@@ -54,6 +67,8 @@ func For(e *env.Env, id model.ID) []env.Act {
 		return consoleActs(e, r)
 	case model.KindContainer:
 		return container(e, r)
+	case model.KindHostedContainer, model.KindHostedMachine:
+		return hosted(e, r)
 	}
 	return nil
 }
@@ -138,7 +153,7 @@ func all(e *env.Env, targets []model.ID) []env.Act {
 	runs := make(map[string][]func())
 	names := make(map[string][]string)
 	for _, target := range targets {
-		for _, act := range For(e, target) {
+		for _, act := range plain(e, target) {
 			if act.Off() || !slices.Contains(bulk, act.ID) {
 				continue
 			}
@@ -146,7 +161,7 @@ func all(e *env.Env, targets []model.ID) []env.Act {
 				out = append(out, act)
 			}
 			runs[act.ID] = append(runs[act.ID], act.Run)
-			names[act.ID] = append(names[act.ID], target.Key())
+			names[act.ID] = append(names[act.ID], e.Snap.NameOf(target))
 		}
 	}
 	slices.SortStableFunc(out, func(a, b env.Act) int { return slices.Index(bulk, a.ID) - slices.Index(bulk, b.ID) })
@@ -753,6 +768,10 @@ func Uptime(e *env.Env, r model.Resource) time.Duration {
 	case model.KindServer:
 		if s := e.Snap.Servers[key]; s != nil && s.Probe != nil && s.Probe.OK && r.State != model.StateOffline {
 			return time.Duration(s.Probe.UptimeS) * time.Second
+		}
+	case model.KindHostedContainer, model.KindHostedMachine:
+		if h, ok := e.Snap.Hosted(r.ID); ok && h.Guest != nil {
+			return time.Duration(h.Guest.Uptime) * time.Second
 		}
 	case model.KindContainer:
 		if c := e.Snap.Containers[key]; c != nil && c.State == "running" && !c.StartedAt.IsZero() {

@@ -88,6 +88,7 @@ func deriveResources(snap *Snapshot, machinePending, containerPending map[string
 			Pinned: isPinned(snap.Settings.Pinned, id), Primary: primary, Updated: snap.At,
 		})
 	}
+	resources = append(resources, HostedResources(snap)...)
 	sortResources(resources)
 	return resources
 }
@@ -201,7 +202,7 @@ func ServerClaim(server *Server) string {
 type broken struct{ title, body string }
 
 // brokenOn is what else is wrong on a server: a pool that lost a disk, a
-// container that ended by itself, or a data disk that is full.
+// container that ended by itself or fails its own check, or a full data disk.
 func brokenOn(probe *remote.Probe) broken {
 	for _, volume := range probe.Volumes {
 		if volume.Failing() {
@@ -212,6 +213,11 @@ func brokenOn(probe *remote.Probe) broken {
 		if guest.State == "failed" {
 			_, since, _ := strings.Cut(guest.Detail, ", ")
 			return broken{guest.Name + " failed", sentenceStart(since)}
+		}
+	}
+	for _, guest := range probe.Guests {
+		if guest.State == "unhealthy" {
+			return broken{guest.Name + " is unhealthy", "It runs, but its own check fails."}
 		}
 	}
 	for _, volume := range probe.Volumes {
@@ -316,13 +322,17 @@ func isPinned(pinned []string, id model.ID) bool {
 func sortResources(resources []model.Resource) {
 	rank := map[model.Kind]int{
 		model.KindMachine: 0, model.KindPassthrough: 1, model.KindServer: 2, model.KindConsole: 3, model.KindContainer: 4,
+		model.KindHostedMachine: 5, model.KindHostedContainer: 6,
 	}
 	sort.SliceStable(resources, func(i, j int) bool {
 		left, right := resources[i], resources[j]
 		if rank[left.Kind] != rank[right.Kind] {
 			return rank[left.Kind] < rank[right.Kind]
 		}
-		return strings.ToLower(left.Name) < strings.ToLower(right.Name)
+		if a, b := strings.ToLower(left.Name), strings.ToLower(right.Name); a != b {
+			return a < b
+		}
+		return left.ID < right.ID
 	})
 }
 

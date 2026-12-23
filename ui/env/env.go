@@ -319,6 +319,10 @@ func (n *Nav) Back() bool {
 	case len(n.Marked) > 0:
 		n.Marked = nil
 	case n.Selected != "":
+		// what a server runs may have been opened from the server's page
+		if len(n.past) > 0 && n.past[len(n.past)-1].selected == model.NewID(model.KindServer, n.Selected.Host()) {
+			return n.Return()
+		}
 		n.leave()
 		n.Selected = ""
 	default:

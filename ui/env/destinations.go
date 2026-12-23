@@ -1,8 +1,11 @@
 package env
 
 import (
+	"slices"
+
 	"gioui.org/widget"
 
+	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 )
@@ -30,8 +33,9 @@ var Destinations = [...]Destination{
 }
 
 // Offers reports whether the window offers page at all. Containers needs an
-// engine on this computer, as a passthrough guest needs a GPU it can hand
+// engine here or containers on a server, as a passthrough guest needs a GPU it can hand
 // over; Ctrl 4 and the palette skip it while the rail hides it.
 func Offers(page store.Page, snapshot *store.Snapshot) bool {
-	return page != store.PageContainers || snapshot != nil && snapshot.Host.Containers.Installed
+	return page != store.PageContainers || snapshot != nil && (snapshot.Host.Containers.Installed ||
+		slices.ContainsFunc(snapshot.Resources, func(r model.Resource) bool { return r.Kind == model.KindHostedContainer }))
 }

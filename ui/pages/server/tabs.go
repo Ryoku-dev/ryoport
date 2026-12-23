@@ -307,7 +307,7 @@ func serviceStatusTone(status string) model.Tone {
 		return model.ToneAlive
 	case "failed", "error", "offline", "down":
 		return model.ToneBad
-	case "warn", "warning", "degraded":
+	case "warn", "warning", "degraded", "unhealthy":
 		return model.ToneAttention
 	case "paused":
 		return model.TonePaused

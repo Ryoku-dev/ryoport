@@ -612,14 +612,6 @@ func (s *Store) setHosted(alias string, what remote.Hosted, state string) {
 	s.o.Invalidate()
 }
 
-func (s *Store) HostedAction(alias string, what remote.Hosted, action string) {
-	id := model.NewID(model.KindServer, alias)
-	s.setHosted(alias, what, hostedDoes[action])
-	s.runAction(id, hostedDid[action]+what.Name+" on "+alias, action+" "+what.Name+" on "+alias, func(ctx context.Context) error {
-		return s.o.Remote.HostedAction(ctx, alias, what.Engine, what.Name, action)
-	}, func(bool) { go s.refreshProbe(alias) })
-}
-
 // runsKept is how many commands sent to several servers stay readable.
 const runsKept = 5
 

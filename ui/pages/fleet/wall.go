@@ -44,6 +44,8 @@ const (
 	loadMost   = unit.Dp(280)
 	stackTile  = unit.Dp(250)
 	blockLeast = unit.Dp(46)
+	// blockTwo is where a block has the room for its image under its name
+	blockTwo = unit.Dp(56)
 	// blockLand is where a block has the room to show its load as land
 	blockLand = unit.Dp(96)
 	blockMost = unit.Dp(128)
@@ -62,6 +64,9 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 	}
 	least, count := screenTile, len(rows)
 	switch w.page {
+	case store.PageMachines:
+		// no titles part them here, so what runs is in front wherever it does
+		slices.SortStableFunc(rows, func(a, b model.Resource) int { return machineRank(a) - machineRank(b) })
 	case store.PageServers:
 		least = loadTile
 	case store.PageContainers:
@@ -146,6 +151,18 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 	return dims
 }
 
+func machineRank(r model.Resource) int {
+	switch {
+	case r.Pinned:
+		return 0
+	case IsUp(r):
+		return 1
+	case r.State == model.StateCreating:
+		return 2
+	}
+	return 3
+}
+
 // held keeps the tiles where they were while the pointer is among them: one
 // that starts would jump away from under it.
 func held(rows []model.Resource, before []model.ID) []model.Resource {
@@ -185,7 +202,7 @@ func stacked(groups []Group) []Group {
 	}
 	var out []Group
 	for _, s := range stacksOf(rows) {
-		out = append(out, Group{Title: s.project, Project: s.project, Rows: s.rows})
+		out = append(out, Group{Title: s.project, Project: s.project, Host: s.host, Rows: s.rows})
 	}
 	return out
 }
@@ -259,7 +276,7 @@ func (t *tile) over(gtx layout.Context, e *env.Env, r model.Resource, places [][
 	}
 	inset, high := gtx.Dp(th.Sp.S2), gtx.Dp(slotWidth)
 	// a container's block is too narrow for these beside its name
-	low := r.Kind == model.KindContainer && size.Y > 2*high
+	low := store.PageContainers.Lists(r.Kind) && size.Y > 2*high
 	plane := palette.Mix(appkit.PlateInk(th), th.R.Field, .5)
 	lay := func(at image.Point, share float32, w layout.Widget) {
 		room := gtx
@@ -312,14 +329,17 @@ func blockFor(groups []Group, across int, room unit.Dp) unit.Dp {
 		return blockLeast
 	}
 	high := (room-unit.Dp(lines*around))/unit.Dp(most) - gap
-	if high < blockLand {
+	switch {
+	case high < blockTwo:
 		return blockLeast
+	case high < blockLand:
+		return min(high, blockTwo+6)
 	}
 	return min(high, blockMost)
 }
 
 func (w *wall) layoutStack(gtx layout.Context, e *env.Env, g Group, high unit.Dp) layout.Dimensions {
-	parts := []layout.Widget{func(gtx layout.Context) layout.Dimensions { return w.stacks.layout(gtx, e, g.Project) }}
+	parts := []layout.Widget{func(gtx layout.Context) layout.Dimensions { return w.stacks.layout(gtx, e, g.Project, g.Host) }}
 	for _, r := range g.Rows {
 		parts = append(parts, func(gtx layout.Context) layout.Dimensions {
 			one := w.tiles.of(r.ID)

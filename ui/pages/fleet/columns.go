@@ -116,6 +116,9 @@ func columnsOf(page store.Page) []column {
 				if c := e.Snap.Containers[r.ID.Key()]; c != nil {
 					return words(shortImage(c.Image))
 				}
+				if r.Host != "" {
+					return words(shortImage(r.Detail))
+				}
 				return cell{meter: -1}
 			}},
 			uptimeColumn,
@@ -161,7 +164,22 @@ func columnsOf(page store.Page) []column {
 	}
 }
 
+func hostedMemory(e *env.Env, r model.Resource) cell {
+	h, _ := e.Snap.Hosted(r.ID)
+	if used, total := e.Snap.MemoryOf(h); used > 0 {
+		return figure(format.Progress(used, total), float64(used))
+	}
+	return cell{meter: -1}
+}
+
 func containerMemory(e *env.Env, r model.Resource) cell {
+	if r.Host != "" {
+		out := hostedMemory(e, r)
+		if out.known {
+			out.text = format.Bytes(int64(out.sort)) // the column is narrow
+		}
+		return out
+	}
 	c := e.Snap.Containers[r.ID.Key()]
 	if c == nil || c.Stats == nil || c.State != "running" {
 		return cell{meter: -1}
@@ -233,6 +251,9 @@ func latency(e *env.Env, r model.Resource) (int, bool) {
 func machineMemory(e *env.Env, r model.Resource) cell {
 	if p := e.Snap.Passthrough[r.ID.Key()]; p != nil && r.Kind == model.KindPassthrough {
 		return figure(format.Bytes(int64(p.RAMMB)<<20), float64(p.RAMMB)*(1<<20))
+	}
+	if r.Host != "" {
+		return hostedMemory(e, r)
 	}
 	m := e.Snap.Machines[r.ID.Key()]
 	if m == nil {

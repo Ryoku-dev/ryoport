@@ -42,7 +42,7 @@ func Mark(e *env.Env, r model.Resource, size unit.Dp, ink color.NRGBA) layout.Wi
 
 func KindIcon(k model.Kind) *widget.Icon {
 	switch k {
-	case model.KindMachine:
+	case model.KindMachine, model.KindHostedMachine:
 		return icons.DesktopWindows
 	case model.KindPassthrough:
 		return icons.ScreenShare
@@ -50,7 +50,7 @@ func KindIcon(k model.Kind) *widget.Icon {
 		return icons.SettingsEthernet
 	case model.KindServer:
 		return icons.Dns
-	case model.KindContainer:
+	case model.KindContainer, model.KindHostedContainer:
 		return icons.DeployedCode
 	default:
 		return nil

@@ -108,7 +108,7 @@ func (v *View) layoutBody(gtx layout.Context, e *env.Env, shelves bool, tab stri
 	if sectionCount(v.page, e.Snap.Resources) > 0 {
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutChips(gtx, e, rows) }))
 	}
-	if alerts := engineAlerts(e.Snap); v.page == store.PageMachines && len(alerts) > 0 {
+	if alerts := engineAlerts(e.Snap, v.page); len(alerts) > 0 && (v.page == store.PageMachines || sectionCount(v.page, e.Snap.Resources) > 0) {
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Bottom: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return v.alerts.Layout(gtx, e, alerts) })
 		}))
@@ -117,9 +117,10 @@ func (v *View) layoutBody(gtx layout.Context, e *env.Env, shelves bool, tab stri
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
-// engineAlerts say what keeps machines from starting at all.
-func engineAlerts(s *store.Snapshot) []model.Alert {
-	return slices.DeleteFunc(slices.Clone(s.Alerts), func(a model.Alert) bool { return a.ID != "engine-missing" && a.ID != "kvm-unavailable" })
+// engineAlerts say what keeps machines or containers from running here at all.
+func engineAlerts(s *store.Snapshot, page store.Page) []model.Alert {
+	about := map[store.Page][]string{store.PageMachines: {"engine-missing", "kvm-unavailable"}, store.PageContainers: {"containers-permission", "containers-not-running"}}[page]
+	return slices.DeleteFunc(slices.Clone(s.Alerts), func(a model.Alert) bool { return !slices.Contains(about, a.ID) })
 }
 
 // Beside is the list next to an open page.
@@ -312,7 +313,7 @@ func (v *View) layoutChips(gtx layout.Context, e *env.Env, rows []model.Resource
 		if len(named) < 2 {
 			return layout.Dimensions{}
 		}
-		v.groups.Small, v.groups.Kind, v.groups.Icon, v.groups.Label = true, kit.PlaqueQuiet, icons.ExpandMore, "Every "+groupWord(v.page)
+		v.groups.Small, v.groups.Kind, v.groups.Icon, v.groups.Label = true, kit.PlaqueQuiet, icons.ExpandMore, everyGroup(v.page, named)
 		if v.group != "" {
 			v.groups.Kind, v.groups.Label = kit.PlaqueTonal, v.group
 		}
@@ -373,7 +374,7 @@ func (v *View) found(e *env.Env) []model.Resource {
 		v.group = "" // its last member left
 		return rows
 	}
-	return filterRows(rows, func(r model.Resource) bool { return r.Group == v.group })
+	return filterRows(rows, func(r model.Resource) bool { return groupOf(r) == v.group || v.group == here && r.Host == "" })
 }
 
 // narrowed says what the list is narrowed to.
@@ -383,7 +384,14 @@ func (v *View) narrowed() string {
 		words = append(words, strings.ToLower(chipsOf(v.page)[v.chip].label))
 	}
 	if v.group != "" {
-		words = append(words, "in "+v.group)
+		switch {
+		case v.group == here:
+			words = append(words, "on this computer")
+		case strings.HasPrefix(v.group, "On "):
+			words = append(words, "on "+strings.TrimPrefix(v.group, "On "))
+		default:
+			words = append(words, "in "+v.group)
+		}
 	}
 	return strings.Join(words, " ")
 }
@@ -392,7 +400,7 @@ func (v *View) groupActs(names []string) []env.Act {
 	pick := func(label, group string) env.Act {
 		return env.Act{ID: "group:" + group, Label: label, Run: func() { v.group = group }}
 	}
-	out := []env.Act{pick("Every "+groupWord(v.page), "")}
+	out := []env.Act{pick(everyGroup(v.page, names), "")}
 	for _, name := range names {
 		act := pick(name, name)
 		act.Group = 1
@@ -411,13 +419,14 @@ func sectionCount(page store.Page, resources []model.Resource) int {
 
 func (v *View) layoutTable(gtx layout.Context, e *env.Env, rows []model.Resource) layout.Dimensions {
 	// an engine that does not answer lists nothing: say why
-	if v.page == store.PageContainers && !e.Snap.Host.Containers.Reachable {
+	some := sectionCount(v.page, e.Snap.Resources) > 0
+	if v.page == store.PageContainers && !e.Snap.Host.Containers.Reachable && !some {
 		return v.layoutEmpty(gtx, e)
 	}
-	if !e.Snap.Loaded[sectionSource(v.page)] {
+	if !some && !e.Snap.Loaded[sectionSource(v.page)] {
 		return kit.Skeleton{Active: true, Rows: 6}.Layout(gtx, e.Th)
 	}
-	if sectionCount(v.page, e.Snap.Resources) == 0 {
+	if !some {
 		return v.layoutEmpty(gtx, e)
 	}
 	rows = filterRows(rows, chipsOf(v.page)[v.chip].admits)

@@ -14,7 +14,6 @@ import (
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
-	"github.com/ryoku-dev/ryoport/internal/remote"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
@@ -267,7 +266,7 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 		here = e.Nav.Cursor
 	}
 	if here != "" && query == "" {
-		out = append(out, actEntries(e, here, here.Key(), "")...)
+		out = append(out, actEntries(e, here, e.Snap.NameOf(here), "")...)
 	}
 	elsewhere := hostedNames(e)
 	add := func(id model.ID, name, detail, terms string, icon *widget.Icon) {
@@ -276,6 +275,9 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 			whose := name
 			if kind := id.Kind(); elsewhere[name] && (kind == model.KindMachine || kind == model.KindContainer) {
 				whose += " on this computer"
+			}
+			if id.Kind().Hosted() {
+				whose = e.Snap.NameOf(id)
 			}
 			own := actEntries(e, id, whose, terms)
 			for i := range own {
@@ -287,6 +289,9 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 	projects := make(map[string]int)
 	for _, r := range e.Snap.Resources {
 		detail := kindLabel(r.Kind)
+		if r.Host != "" {
+			detail += " on " + r.Host
+		}
 		if r.Detail != "" {
 			detail += ", " + r.Detail
 		}
@@ -361,19 +366,6 @@ func remoteEntries(e *env.Env) []entry {
 			add("service unit systemd", unit, detail, env.Act{ID: "restart", Label: "Restart", Icon: icons.RestartAlt, Run: func() { server.RestartUnit(e, s, unit) }}, failed)
 			add("service unit systemd", unit, detail, env.Act{ID: "logs", Label: "Log", Icon: icons.Description, Run: func() { server.UnitLog(e, s, unit) }}, failed)
 		}
-		for _, guest := range s.Probe.Guests {
-			kind := "container"
-			if guest.Engine == remote.Libvirt {
-				kind = "machine"
-			}
-			out = append(out, entry{key: "on:" + alias + ":" + kind + ":" + guest.Name, label: guest.Name, detail: "A " + kind + " on " + alias + ", " + guest.State, terms: kind + " " + guest.Engine + " " + alias, icon: icons.Dns, run: func() {
-				e.Nav.Select(model.NewID(model.KindServer, alias))
-				e.Nav.SetTab(model.KindServer, "Overview")
-			}})
-			for _, act := range server.HostedActs(e, alias, guest) {
-				add(kind+" "+guest.Engine, guest.Name, "A "+kind+", "+guest.State, act, false)
-			}
-		}
 	}
 	return out
 }
@@ -381,11 +373,9 @@ func remoteEntries(e *env.Env) []entry {
 // hostedNames are the names of what the servers run.
 func hostedNames(e *env.Env) map[string]bool {
 	names := make(map[string]bool)
-	for _, s := range e.Snap.Servers {
-		if s.Probe != nil {
-			for _, guest := range s.Probe.Guests {
-				names[guest.Name] = true
-			}
+	for _, r := range e.Snap.Resources {
+		if r.Host != "" {
+			names[r.Name] = true
 		}
 	}
 	return names
@@ -429,7 +419,7 @@ func actEntries(e *env.Env, id model.ID, name, terms string) []entry {
 
 func kindLabel(kind model.Kind) string {
 	switch kind {
-	case model.KindMachine:
+	case model.KindMachine, model.KindHostedMachine:
 		return "machine"
 	case model.KindPassthrough:
 		return "passthrough machine"
@@ -437,7 +427,7 @@ func kindLabel(kind model.Kind) string {
 		return "server"
 	case model.KindConsole:
 		return "console"
-	case model.KindContainer:
+	case model.KindContainer, model.KindHostedContainer:
 		return "container"
 	default:
 		return "resource"

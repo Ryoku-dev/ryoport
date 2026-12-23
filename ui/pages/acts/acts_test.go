@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/ryoku-dev/ryoport/internal/model"
+	"github.com/ryoku-dev/ryoport/internal/remote"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/internal/vm"
 	"github.com/ryoku-dev/ryoport/ui/env"
@@ -72,5 +73,33 @@ func TestLateMovesOneActBehindTheRest(t *testing.T) {
 	}
 	if got := order(list); got != "terminal browser-8080 browser-8443 stop " {
 		t.Fatal("changed the list it was given:", got)
+	}
+}
+
+type hostedActions struct {
+	store.Ops
+	did []string
+}
+
+func (h *hostedActions) HostedAction(id model.ID, action string) {
+	h.did = append(h.did, action+" "+string(id))
+}
+
+func TestStoppingWhatAServerRunsAsksOnce(t *testing.T) {
+	up := &remote.Reach{Up: true, SSHUp: true}
+	snap := &store.Snapshot{Servers: map[string]*store.Server{"nas": {Host: remote.Host{Alias: "nas"}, Reach: up, Probe: &remote.Probe{OK: true, Guests: []remote.Hosted{
+		{Engine: remote.Docker, Name: "a", State: "running"}, {Engine: remote.Docker, Name: "b", State: "running"},
+	}}}}}
+	snap.Resources = store.HostedResources(snap)
+	ops := &hostedActions{}
+	e := &env.Env{Ops: ops, Nav: &env.Nav{}, Snap: snap}
+	one, _ := Find(For(e, "container-on:nas/docker/a"), "stop")
+	if one.Run(); len(ops.did) != 0 || e.Nav.Confirm == nil || e.Nav.Confirm.Title != "Stop a on nas?" {
+		t.Fatalf("a button stopped %v, asked %+v", ops.did, e.Nav.Confirm)
+	}
+	e.Nav.Confirm.Run()
+	both, _ := Find(Bulk(e, []model.ID{"container-on:nas/docker/a", "container-on:nas/docker/b"}), "stop")
+	if both.Run(); len(ops.did) != 3 {
+		t.Fatalf("did %v, want one and then both", ops.did)
 	}
 }

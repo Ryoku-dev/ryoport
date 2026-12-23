@@ -38,6 +38,8 @@ const (
 	workConsole
 	workPassthrough
 	workContainer
+	// workGuest is what a server runs.
+	workGuest
 	workServerDraft
 	workRun
 	workContainerDraft
@@ -130,6 +132,8 @@ func chooseWork(nav env.Nav, snapshot *store.Snapshot) workView {
 				return workPassthrough
 			case model.KindContainer:
 				return workContainer
+			case model.KindHostedContainer, model.KindHostedMachine:
+				return workGuest
 			}
 		}
 	}
@@ -263,6 +267,8 @@ func (s *shell) workPage(e *env.Env) layout.Widget {
 			return s.passthrough.Layout(gtx, e)
 		case workContainer:
 			return s.container.Layout(gtx, e)
+		case workGuest:
+			return s.guest.Layout(gtx, e)
 		case workServerDraft:
 			return s.serverDraft.Layout(gtx, e)
 		case workRun:

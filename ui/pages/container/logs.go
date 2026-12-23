@@ -1,6 +1,7 @@
 package container
 
 import (
+	"cmp"
 	"image"
 	"image/color"
 	"slices"
@@ -59,6 +60,9 @@ type logsTab struct {
 	clicks []kit.Click
 	// last is the line copied last; Shift copies from there on.
 	last int
+
+	// find is what the search says where the text is no log.
+	find string
 
 	// polled is what this tab reads, empty while the tab is off screen, so
 	// coming back reads at once.
@@ -195,7 +199,7 @@ func (l *logsTab) layoutTools(gtx layout.Context, e *env.Env, single bool) layou
 	}
 	search := func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(300))
-		l.search.Placeholder = "Find in the log"
+		l.search.Placeholder = cmp.Or(l.find, "Find in the log")
 		return appkit.Search(gtx, th, &l.search)
 	}
 	chips := func(gtx layout.Context) layout.Dimensions {

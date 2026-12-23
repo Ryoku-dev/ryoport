@@ -17,7 +17,9 @@ import (
 type Group struct {
 	Title   string
 	Project string
-	Rows    []model.Resource
+	// Host is set when they run on a server and not here.
+	Host string
+	Rows []model.Resource
 }
 
 // chip narrows a section to some of its rows.
@@ -59,15 +61,35 @@ func chipsOf(page store.Page) []chip {
 	return []chip{everything, {"Running", IsUp}, {"Stopped", func(r model.Resource) bool { return !IsUp(r) && r.State != model.StateCreating }}, problems}
 }
 
-// groupsOf names the reader's own groups in a section, or its projects.
+// here is the group of what runs on this computer, where servers run some too.
+const here = "This computer"
+
+// groupOf is the group r is shown under.
+func groupOf(r model.Resource) string {
+	if r.Host != "" {
+		return "On " + r.Host
+	}
+	return r.Group
+}
+
+// groupsOf names the reader's own groups in a section, or its projects, and
+// the servers that run some of it.
 func groupsOf(page store.Page, resources []model.Resource) []string {
 	var out []string
+	apart, local := false, false
 	for _, r := range resources {
-		if page.Lists(r.Kind) && r.Group != "" && !slices.Contains(out, r.Group) {
-			out = append(out, r.Group)
+		if !page.Lists(r.Kind) {
+			continue
+		}
+		apart, local = apart || r.Host != "", local || r.Host == ""
+		if name := groupOf(r); name != "" && !slices.Contains(out, name) {
+			out = append(out, name)
 		}
 	}
 	slices.SortFunc(out, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	if apart && local {
+		out = append([]string{here}, out...)
+	}
 	return out
 }
 
@@ -76,6 +98,14 @@ func groupWord(page store.Page) string {
 		return "project"
 	}
 	return "group"
+}
+
+// everyGroup is what showing all of names is called.
+func everyGroup(page store.Page, names []string) string {
+	if slices.Contains(names, here) {
+		return "Everywhere"
+	}
+	return "Every " + groupWord(page)
 }
 
 // rowsOf are the section's rows that the search finds.
@@ -136,10 +166,10 @@ func (s *sentence) need(n int) {
 // sectionSentence says how a section is. Servers and consoles are counted
 // apart, and every number names what it counts.
 func sectionSentence(page store.Page, snapshot *store.Snapshot) sentence {
-	if page == store.PageContainers && !snapshot.Host.Containers.Reachable {
+	rows := rowsOf(snapshot.Resources, page, "")
+	if page == store.PageContainers && !snapshot.Host.Containers.Reachable && len(rows) == 0 {
 		return sentence{alarm: "The engine isn't answering."}
 	}
-	rows := rowsOf(snapshot.Resources, page, "")
 	if len(rows) == 0 {
 		return sentence{}
 	}
@@ -174,7 +204,7 @@ func queryMatches(resource model.Resource, needle []rune) bool {
 	if len(needle) == 0 {
 		return true
 	}
-	if containsFold(resource.Name, needle) || containsFold(resource.Detail, needle) || containsFold(resource.Group, needle) {
+	if containsFold(resource.Name, needle) || containsFold(resource.Detail, needle) || containsFold(groupOf(resource), needle) {
 		return true
 	}
 	for _, tag := range resource.Tags {
@@ -203,8 +233,30 @@ func byName(a, b model.Resource) int {
 
 // groupRows parts the rows the way each section is thought of, by name within
 // a group. A row keeps its place whatever its state does, except that a
-// machine moves between running and stopped.
+// machine moves between running and stopped. What servers run comes after what
+// runs here, server by server.
 func groupRows(page store.Page, rows []model.Resource) []Group {
+	groups := localGroups(page, filterRows(rows, func(r model.Resource) bool { return r.Host == "" }))
+	return append(groups, hostGroups(rows)...)
+}
+
+func hostGroups(rows []model.Resource) []Group {
+	var groups []Group
+	for _, r := range rows {
+		if r.Host == "" {
+			continue
+		}
+		i := slices.IndexFunc(groups, func(g Group) bool { return g.Host == r.Host })
+		if i < 0 {
+			i, groups = len(groups), append(groups, Group{Title: groupOf(r), Host: r.Host})
+		}
+		groups[i].Rows = append(groups[i].Rows, r)
+	}
+	slices.SortFunc(groups, func(a, b Group) int { return strings.Compare(a.Host, b.Host) })
+	return tidy(groups)
+}
+
+func localGroups(page store.Page, rows []model.Resource) []Group {
 	pinned := Group{Title: "Pinned"}
 	last := Group{}
 	named := make(map[string]*Group)

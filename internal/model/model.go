@@ -18,7 +18,14 @@ const (
 	// KindProject is a compose project: a group of containers with its own
 	// page and actions. It is never a row of Snapshot.Resources.
 	KindProject Kind = "project"
+	// These run on a server and not here. Their key is
+	// "<server>/<engine>/<name>".
+	KindHostedContainer Kind = "container-on"
+	KindHostedMachine   Kind = "machine-on"
 )
+
+// Hosted reports a kind that runs on a server.
+func (k Kind) Hosted() bool { return k == KindHostedContainer || k == KindHostedMachine }
 
 // ID is "<kind>:<key>", for example "machine:ubuntu-24.04" or "server:ally".
 // The key is the machine name, the SSH alias, the console profile id or the
@@ -35,6 +42,15 @@ func (id ID) Kind() Kind {
 func (id ID) Key() string {
 	_, key, _ := strings.Cut(string(id), ":")
 	return key
+}
+
+// Host is the server that runs it, empty for what is here.
+func (id ID) Host() string {
+	if !id.Kind().Hosted() {
+		return ""
+	}
+	host, _, _ := strings.Cut(id.Key(), "/")
+	return host
 }
 
 type State string
@@ -132,13 +148,15 @@ const (
 // Resource is one row of the fleet list, built by the store from whatever
 // backend owns the thing.
 type Resource struct {
-	ID      ID
-	Kind    Kind
-	Name    string
-	State   State
-	Detail  string // the row's one line of facts
-	Icon    string // an OS slug for machines ("ubuntu"), otherwise "server", "serial", "telnet", "rdp", "vnc", "container"
-	Group   string
+	ID     ID
+	Kind   Kind
+	Name   string
+	State  State
+	Detail string // the row's one line of facts
+	Icon   string // an OS slug for machines ("ubuntu"), otherwise "server", "serial", "telnet", "rdp", "vnc", "container"
+	Group  string
+	// Host is the server it runs on, empty for what is here.
+	Host    string
 	Tags    []string
 	Pinned  bool
 	Primary Verb

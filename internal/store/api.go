@@ -37,7 +37,7 @@ func PageFor(k model.Kind) Page {
 	switch k {
 	case model.KindServer, model.KindConsole:
 		return PageServers
-	case model.KindContainer, model.KindProject:
+	case model.KindContainer, model.KindProject, model.KindHostedContainer:
 		return PageContainers
 	}
 	return PageMachines
@@ -321,7 +321,7 @@ type Ops interface {
 	// history says nothing of.
 	ReadOn(alias, command string)
 	// HostedAction starts, stops or restarts what a server runs.
-	HostedAction(alias string, what remote.Hosted, action string)
+	HostedAction(id model.ID, action string)
 	SaveServer(input remote.HostInput, previous string)
 	RemoveServer(alias string)
 	SetPassword(alias, password string)

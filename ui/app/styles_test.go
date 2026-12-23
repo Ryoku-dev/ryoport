@@ -213,6 +213,15 @@ var stylePages = []struct {
 	}},
 	{"console", func(w *testWindow) { w.shell.nav.Select("console:router") }},
 	{"containers", func(w *testWindow) { w.shell.nav.Go(store.PageContainers) }},
+	{"hosted-container", func(w *testWindow) {
+		w.shell.nav.Select("container-on:atlas/docker/paperless")
+		log := "docker logs --timestamps --tail 1000 'paperless'"
+		w.snapshot.Runs = append(w.snapshot.Runs, store.Run{ID: 9, Command: log, Started: styleNow, Results: []store.RunResult{{Alias: "atlas", Done: true, Output: "2026-12-10T11:58:02Z starting\n2026-12-10T11:58:04Z ERROR no space left on device\n"}}})
+	}},
+	{"hosted-machine", func(w *testWindow) {
+		w.shell.nav.Select("machine-on:atlas/proxmox/104")
+		w.snapshot.Runs = append(w.snapshot.Runs, store.Run{ID: 8, Command: "qm config 104", Started: styleNow, Results: []store.RunResult{{Alias: "atlas", Done: true, Output: "cores: 4\nmemory: 16384\nname: win-build\nscsi0: local-zfs:vm-104-disk-0,size=64G\n"}}})
+	}},
 	{"container", func(w *testWindow) { w.shell.nav.Select("container:shop-web-1") }},
 	{"container-draft", func(w *testWindow) { w.shell.nav.Open(env.Draft{Kind: env.DraftContainer}) }},
 	{"container-failed", func(w *testWindow) { w.shell.nav.Select("container:shop-worker-1") }},
@@ -338,7 +347,7 @@ func styleSnapshot() *store.Snapshot {
 		machine("windows-11", "windows", "8", "16 GB", model.StateStopped, false),
 		machine("a-machine-with-a-very-long-name-for-testing", "arch", "4", "8 GB", model.StateStopped, false),
 		{ID: "passthrough:gaming", Kind: model.KindPassthrough, Name: "gaming", State: model.StateRunning, Detail: "12 cores, 32 GB", Icon: "windows", Primary: model.VerbOpen},
-		server("atlas", "sam@192.0.2.10", model.StateOnline, model.VerbConnect),
+		server("atlas", "sam@192.0.2.10", model.StateDegraded, model.VerbConnect),
 		server("borealis", "root@192.0.2.20", model.StateNeedsAuth, model.VerbSetPass),
 		server("cirrus", "deploy@198.51.100.7", model.StateDegraded, model.VerbConnect),
 		server("dune", "sam@203.0.113.9", model.StateOffline, model.VerbConnect),
@@ -389,7 +398,7 @@ func styleSnapshot() *store.Snapshot {
 					{Engine: "docker", Name: "immich", State: "running", Detail: "immich-server:v2.3, up 3 days (healthy)"}, {Engine: "docker", Name: "paperless", State: "failed", Detail: "paperless-ngx:2.20, exited (1) 4 hours ago"},
 					{Engine: "libvirt", Name: "debian-build", State: "running"}, {Engine: "libvirt", Name: "win-licence", State: "off"},
 				}, Volumes: []remote.Volume{{Name: "/", TotalKb: 900 << 20, UsedKb: 540 << 20, Pct: 60}, {Name: "tank", TotalKb: 22 << 30, UsedKb: 21 << 30, Pct: 95, Health: "ONLINE"}}},
-				Apps: []remote.AppCheck{{Alias: "atlas", Name: "Photos", URL: "https://photos.example.org", State: "up", Ms: 84, Code: 200}}, Guests: nil,
+				Apps: []remote.AppCheck{{Alias: "atlas", Name: "Photos", URL: "https://photos.example.org", State: "up", Ms: 84, Code: 200}}, Guests: []remote.Guest{{VMID: 104, Name: "win-build", Status: "running", Node: "pve", Type: "qemu", CPU: .21, Mem: 6 << 30, MaxMem: 16 << 30, Uptime: 5 * 86400}},
 				Tunnels: []remote.Tunnel{{ID: "t1", Alias: "atlas", Kind: "local", Spec: "8443:localhost:443", Opened: ago(time.Hour).Unix()}},
 			},
 			"borealis": {Host: remote.Host{Alias: "borealis", HostName: "192.0.2.20", User: "root", Port: 22}, Reach: &remote.Reach{Up: true, RTTMs: 68}, Probe: &remote.Probe{Alias: "borealis", NeedAuth: true}},
@@ -449,12 +458,13 @@ func styleSnapshot() *store.Snapshot {
 		Loaded:  map[store.Source]bool{},
 		Metrics: map[model.ID]map[model.Metric]*model.Series{},
 	}
+	snapshot.Resources = append(snapshot.Resources, store.HostedResources(snapshot)...)
 	snapshot.Update.Current, snapshot.Update.Latest, snapshot.Update.Available, snapshot.Update.CanInstall = "2.0.3", "2.0.4", true, true
 	snapshot.Update.Notes = "- Faster start\n- Fixes a missing icon"
 	for _, source := range []store.Source{store.SourceMachines, store.SourcePassthrough, store.SourceServers, store.SourceConsoles, store.SourceKeys, store.SourceCatalog, store.SourceUpdate, store.SourceContainers} {
 		snapshot.Loaded[source] = true
 	}
-	for i, resource := range resources {
+	for i, resource := range snapshot.Resources {
 		if resource.State == model.StateRunning || resource.State == model.StateOnline || resource.State == model.StateDegraded {
 			snapshot.Metrics[resource.ID] = map[model.Metric]*model.Series{
 				model.MetricCPU: wave(i, .3, .2), model.MetricMem: wave(i+1, .5, .1),

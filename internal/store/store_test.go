@@ -104,9 +104,10 @@ func TestRowsPollOnlyWhereTheyShow(t *testing.T) {
 		machines, servers, containers bool
 	}{
 		{PageHome, true, true, true},
-		{PageMachines, true, false, false},
+		// these two list what the servers run as well
+		{PageMachines, true, true, false},
 		{PageServers, false, true, false},
-		{PageContainers, false, false, true},
+		{PageContainers, false, true, true},
 		{PageActivity, false, false, false},
 		{PageSettings, false, false, false},
 	} {
@@ -656,6 +657,7 @@ func TestEveryServerTroubleIsAProblemState(t *testing.T) {
 		"borg failed":           {Reach: up, Probe: &remote.Probe{OK: true, Guests: []remote.Hosted{{Name: "web", State: "exited"}, {Name: "borg", State: "failed", Detail: "borg:1, exited (2) 3 days ago"}}}},
 		"Pool tank is degraded": {Reach: up, Probe: &remote.Probe{OK: true, Volumes: []remote.Volume{{Name: "tank", Health: "DEGRADED"}}}},
 		"backup is 95% full":    {Reach: up, Probe: &remote.Probe{OK: true, Volumes: []remote.Volume{{Name: "tank", Pct: diskFull - 1}, {Name: "backup", Pct: 95, Health: "ONLINE"}}}},
+		"web is unhealthy":      {Reach: up, Probe: &remote.Probe{OK: true, Guests: []remote.Hosted{{Name: "web", State: "unhealthy"}}}},
 		"Photos doesn't answer": {Reach: up, Probe: &remote.Probe{OK: true}, Apps: []remote.AppCheck{{Name: "Photos", State: "down"}}},
 	} {
 		title, _ := serverTrouble(server)

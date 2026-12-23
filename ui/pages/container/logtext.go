@@ -14,6 +14,8 @@ import (
 // LogText is the log pane for a log that came as text, such as one read on a
 // server: the same search, filters and copying as a container's here.
 type LogText struct {
+	// Find is what its search says, for a text that is no log.
+	Find string
 	logs logsTab
 	from store.Container
 }
@@ -22,9 +24,10 @@ type LogText struct {
 func (t *LogText) Layout(gtx layout.Context, e *env.Env, key, text string, at time.Time) layout.Dimensions {
 	l := &t.logs
 	if l.read != key {
-		*t = LogText{}
+		*t = LogText{Find: t.Find}
 		l.read, l.polled, l.tail = key, key, logMost
 	}
+	l.find = t.Find
 	if !t.from.LogsAt.Equal(at) {
 		t.from.LogsAt, t.from.Logs = at, logLines(text)
 		l.list.Position = layout.Position{}

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ryoku-dev/ryoport/internal/model"
@@ -79,9 +80,35 @@ func StateWords(e *env.Env, r model.Resource) (claim, proof string) {
 		return "Stopped", ""
 	case model.KindContainer:
 		return containerWords(s.Containers[r.ID.Key()], s.Series(r.ID, model.MetricCPU), r.State)
+	case model.KindHostedMachine:
+		claim, _ := hostedWords(s, r)
+		return claim, "on " + r.Host
+	case model.KindHostedContainer:
+		return hostedWords(s, r)
 	default:
 		return r.State.Label(), ""
 	}
+}
+
+// hostedWords is how something on a server is, and since when as far as its
+// engine says.
+func hostedWords(s *store.Snapshot, r model.Resource) (claim, proof string) {
+	h, ok := s.Hosted(r.ID)
+	if !ok {
+		return r.State.Label(), ""
+	}
+	claim = r.State.Label()
+	if h.State == "unhealthy" {
+		claim = "Unhealthy"
+	}
+	return claim, lowerFirst(h.Since())
+}
+
+func lowerFirst(s string) string {
+	if s == "" {
+		return ""
+	}
+	return strings.ToLower(s[:1]) + s[1:]
 }
 
 // containerWords is a container's claim and its proof: its share of this

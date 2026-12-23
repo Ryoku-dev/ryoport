@@ -95,3 +95,11 @@ func TestHostedCommandKeepsNamesWhole(t *testing.T) {
 		}
 	}
 }
+
+func TestHostedLoadsReadsBothEngines(t *testing.T) {
+	got := hostedLoads("web|12.50%|96.5MiB / 15.6GiB\nregistry|0.40%|48.2MB / 8.1GB\nidle|0.00%|0B / 0B\nbroken line\nodd|--|-- / --\n")
+	want := []HostedLoad{{"web", 12.5, 101187584}, {"registry", .4, 48200000}, {"idle", 0, 0}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("hostedLoads() = %+v, want %+v", got, want)
+	}
+}

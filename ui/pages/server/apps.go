@@ -1,7 +1,6 @@
 package server
 
 import (
-	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -11,6 +10,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/unit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/remote"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
@@ -20,10 +20,9 @@ import (
 )
 
 type appsTab struct {
-	open  []kit.Plaque
-	guest []kit.Plaque
+	open []kit.Plaque
 
-	apps, guests         common.Group
+	apps                 common.Group
 	containers, machines hostedList
 
 	remove    map[string]*kit.IconPlaque
@@ -36,9 +35,6 @@ func (a *appsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server) l
 	th := e.Th
 	if len(a.open) < len(server.Apps) {
 		a.open = append(a.open, make([]kit.Plaque, len(server.Apps)-len(a.open))...)
-	}
-	if len(a.guest) < len(server.Guests) {
-		a.guest = append(a.guest, make([]kit.Plaque, len(server.Guests)-len(a.guest))...)
 	}
 	if a.remove == nil {
 		a.remove = make(map[string]*kit.IconPlaque)
@@ -86,34 +82,14 @@ func (a *appsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server) l
 	var parts []layout.Widget
 	for _, sort := range []struct {
 		title string
+		kind  model.Kind
 		list  *hostedList
-	}{{"Containers", &a.containers}, {"Machines", &a.machines}} {
-		if guests := hosted(server, sort.list == &a.machines); len(guests) > 0 {
+	}{{"Containers", model.KindHostedContainer, &a.containers}, {"Machines", model.KindHostedMachine, &a.machines}} {
+		if guests := hosted(server, sort.kind); len(guests) > 0 {
 			parts = append(parts, common.Section(th, sort.title, func(gtx layout.Context) layout.Dimensions {
-				return sort.list.Layout(gtx, e, server.Alias, guests)
+				return sort.list.Layout(gtx, e, guests)
 			}))
 		}
-	}
-	if server.Pve != nil {
-		guests := make([]common.Row, len(server.Guests))
-		for i, guest := range server.Guests {
-			icon, label, action := icons.PlayArrow, "Start", "start"
-			if strings.EqualFold(guest.Status, "running") {
-				icon, label, action = icons.Stop, "Shut down", "shutdown"
-			}
-			if a.guest[i].Clicked(gtx) {
-				e.Ops.PVEAction(server.Alias, guest.Node, guest.Type, guest.VMID, action)
-			}
-			guests[i] = guestRow(e, guest, func(gtx layout.Context) layout.Dimensions {
-				a.guest[i].Small, a.guest[i].Kind, a.guest[i].Icon, a.guest[i].Label = true, kit.PlaqueTonal, icon, label
-				return a.guest[i].Layout(gtx, th)
-			})
-		}
-		list := common.OnCard(th, common.Quiet(th, th.T.Body, "This Proxmox host has no guests."))
-		if len(guests) > 0 {
-			list = func(gtx layout.Context) layout.Dimensions { return a.guests.Layout(gtx, th, guests...) }
-		}
-		parts = append(parts, common.Section(th, "Proxmox guests", list))
 	}
 	return common.Stack(gtx, th.Sp.S5, append(parts, common.Section(th, "Web apps", apps))...)
 }
@@ -175,10 +151,6 @@ func appRow(e *env.Env, app remote.AppCheck, action layout.Widget) common.Row {
 		detail = format.Latency(int(app.Ms))
 	}
 	return stateRow(e, app.Name, app.State, detail, action)
-}
-
-func guestRow(e *env.Env, guest remote.Guest, action layout.Widget) common.Row {
-	return stateRow(e, guest.Name, guest.Status, fmt.Sprintf("%s, VM %d", format.Bytes(guest.Mem), guest.VMID), action)
 }
 
 // stateRow is something a server runs, its state and the action on it.

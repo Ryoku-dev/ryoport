@@ -325,6 +325,10 @@ func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, nam
 		kit.FillPart(gtx, th, bounds, corner, palette.Mix(th.R.Field, common.LandInk(th, th.R.Field), .5))
 		done.Pop()
 	}
+	if r.Host != "" && r.State == model.StateRunning && reading == "" {
+		_, reading = common.StateWords(e, r) // since when, until its load is read
+	}
+	two := high >= blockTwo
 	if land {
 		return t.layoutTall(gtx, e, r, corner, ink, quiet, name, reading)
 	}
@@ -333,14 +337,25 @@ func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, nam
 			gtx.Constraints.Min.Y = 0
 			return layout.Inset{Left: th.Sp.S3, Right: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-					layout.Rigid(kit.Text(th, th.T.Row, ink, name)),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						if two {
+							return layout.Dimensions{}
+						}
+						return kit.Text(th, th.T.Row, ink, name)(gtx)
+					}),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 						if high <= blockHeight {
 							return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)}
 						}
 						gtx.Constraints.Min.X = gtx.Constraints.Max.X
 						picture, _, _ := strings.Cut(r.Detail, ",")
-						return kit.Label{Style: th.T.Caption, Color: quiet, MaxLines: 1}.Layout(gtx, th, shortImage(picture))
+						image := func(gtx layout.Context) layout.Dimensions {
+							return kit.Label{Style: th.T.Caption, Color: quiet, MaxLines: 1}.Layout(gtx, th, shortImage(picture))
+						}
+						if two {
+							return common.Stack(gtx, 0, kit.Text(th, th.T.Row, ink, name), image)
+						}
+						return image(gtx)
 					}),
 					layout.Rigid(kit.Text(th, th.T.Caption, quiet, reading)),
 				)
@@ -360,7 +375,8 @@ func (t *tile) layoutTall(gtx layout.Context, e *env.Env, r model.Resource, corn
 		field = th.R.MineralField(appkit.Tone(r.State.Tone()))
 	}
 	c := e.Snap.Containers[r.ID.Key()]
-	running := c != nil && c.State == "running"
+	h, hosted := e.Snap.Hosted(r.ID)
+	running := c != nil && c.State == "running" || hosted && IsUp(r)
 	if cpu := e.Snap.Series(r.ID, model.MetricCPU); running && cpu != nil {
 		land := common.LandInk(th, field)
 		if IsProblem(r) {
@@ -390,6 +406,9 @@ func (t *tile) layoutTall(gtx layout.Context, e *env.Env, r model.Resource, corn
 			return kit.Label{Style: th.T.Caption, Color: ink, MaxLines: 2}.Layout(gtx, th, proof)
 		}
 	}
+	if hosted && !running {
+		why = kit.Text(th, th.T.Caption, ink, h.Since())
+	}
 	return t.button(gtx, e, r, corner, func(gtx layout.Context) layout.Dimensions {
 		return layout.UniformInset(th.Sp.S3).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.Y = 0
@@ -418,23 +437,26 @@ func lastReading(e *env.Env, r model.Resource) (value float64, series *model.Ser
 // stack is a compose project, or what belongs to none.
 type stack struct {
 	project string
-	rows    []model.Resource
+	// host is the server they run on, where that is not this computer
+	host string
+	rows []model.Resource
 }
 
 // stacksOf groups containers by project, those with a problem first, and what
-// belongs to no project last.
+// belongs to no project after them. What servers run is a stack for each, last.
 func stacksOf(rows []model.Resource) []stack {
 	var out []stack
 	at := make(map[string]int)
 	for _, r := range rows {
-		if r.Kind != model.KindContainer {
+		if !store.PageContainers.Lists(r.Kind) {
 			continue
 		}
-		i, ok := at[r.Group]
+		key := r.Host + "/" + r.Group
+		i, ok := at[key]
 		if !ok {
 			i = len(out)
-			at[r.Group] = i
-			out = append(out, stack{project: r.Group})
+			at[key] = i
+			out = append(out, stack{project: r.Group, host: r.Host})
 		}
 		out[i].rows = append(out[i].rows, r)
 	}
@@ -442,6 +464,9 @@ func stacksOf(rows []model.Resource) []stack {
 		slices.SortStableFunc(out[i].rows, byNeed)
 	}
 	slices.SortStableFunc(out, func(a, b stack) int {
+		if a.host != b.host {
+			return strings.Compare(a.host, b.host)
+		}
 		if (a.project == "") != (b.project == "") {
 			if a.project == "" {
 				return 1
@@ -479,25 +504,26 @@ func blockName(e *env.Env, r model.Resource) string {
 // stackHeads name the projects over their blocks, and open them.
 type stackHeads map[string]*row
 
-func (s *stackHeads) layout(gtx layout.Context, e *env.Env, project string) layout.Dimensions {
-	th, name := e.Th, project
-	if name == "" {
-		name = "On their own"
+func (s *stackHeads) layout(gtx layout.Context, e *env.Env, project, host string) layout.Dimensions {
+	th, name, says := e.Th, cmp.Or(project, "On their own"), "Project "+project
+	id := model.NewID(model.KindProject, project)
+	if host != "" {
+		name, says, id = "On "+host, "Server "+host, model.NewID(model.KindServer, host)
 	}
 	gtx.Constraints.Min = image.Point{}
 	words := func(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Left: th.Sp.S1, Right: th.Sp.S1, Top: 2, Bottom: th.Sp.S2}.Layout(gtx, kit.Text(th, th.T.Body, th.R.Fg2, name))
 	}
-	if project == "" {
+	if project == "" && host == "" {
 		return words(gtx)
 	}
 	if *s == nil {
 		*s = make(stackHeads)
 	}
-	head, id := (*s)[project], model.NewID(model.KindProject, project)
+	head := (*s)[string(id)]
 	if head == nil {
 		head = new(row)
-		(*s)[project] = head
+		(*s)[string(id)] = head
 	}
 	if head.Clicked(gtx) {
 		e.Nav.Select(id)
@@ -506,7 +532,7 @@ func (s *stackHeads) layout(gtx layout.Context, e *env.Env, project string) layo
 		e.Nav.OpenMenu(acts.For(e, id))
 	}
 	gtx.Constraints.Min.X = min(gtx.Constraints.Max.X, gtx.Dp(48))
-	dims := head.Press.Layout(gtx, th, "Project "+project, th.Spec().Corner.Nav, false, false, words)
+	dims := head.Press.Layout(gtx, th, says, th.Spec().Corner.Nav, false, false, words)
 	head.menuArea(gtx, dims.Size)
 	return dims
 }
