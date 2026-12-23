@@ -527,6 +527,9 @@ func (s *stackHeads) layout(gtx layout.Context, e *env.Env, project, host string
 	where := ""
 	if host == "" && Apart(e.Snap, store.PageContainers) {
 		where = strings.ToLower(here)
+		if project == "" {
+			name, where = "On this computer", ""
+		}
 	}
 	id := model.NewID(model.KindProject, project)
 	if host != "" {
