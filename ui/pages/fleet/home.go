@@ -129,7 +129,7 @@ func (h *Home) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	d := deckOf(e)
 	e.Nav.Rows = d.order()
-	if size.X >= gtx.Dp(deckWide) && size.Y+e.Under >= gtx.Dp(deckHigh) && len(d.machines) > 0 {
+	if size.X >= gtx.Dp(deckWide) && size.Y+e.Under >= gtx.Dp(deckHigh) && len(d.machines)+len(d.servers)+len(d.stacks) > 0 {
 		e.Sheet.Own = true
 		size.Y += e.Under
 		gtx.Constraints = layout.Exact(size)
@@ -224,12 +224,15 @@ func (h *Home) layoutDeck(gtx layout.Context, e *env.Env, d deck) {
 
 	// what needs the reader stands first: a line or two over the machine in
 	// front, or more of them at the head of a column of their own
-	front, others := d.machines[0], d.machines[1:min(3, len(d.machines))]
+	others, pictured := d.machines, len(d.machines) > 0
+	if pictured {
+		others = d.machines[1:min(3, len(d.machines))]
+	}
 	picture, needs := image.Rect(0, top, left, hero), image.Rectangle{}
 	computer := image.Rect(left+gap, top, size.X, high)
 	switch n := len(d.needs); {
-	case n == 0:
-	case n <= 2 || low.Empty():
+	case pictured && n == 0:
+	case pictured && (n <= 2 || low.Empty()):
 		needs = picture
 		needs.Max.Y = min(hero-gtx.Dp(260), top+gtx.Dp(50)+n*gtx.Dp(needRow))
 		picture.Min.Y = needs.Max.Y + gap
@@ -239,11 +242,17 @@ func (h *Home) layoutDeck(gtx layout.Context, e *env.Env, d deck) {
 			under, beside = &stacks, &servers
 		}
 		foot := size.Y - room
-		needs = image.Rect(0, top, left, min(foot-gtx.Dp(230), top+gtx.Dp(50)+n*gtx.Dp(needRow)))
-		*under = image.Rect(0, needs.Max.Y+gap, left, foot)
+		*under = image.Rect(0, top, left, foot)
+		if n > 0 {
+			needs = image.Rect(0, top, left, min(foot-gtx.Dp(230), top+gtx.Dp(50)+n*gtx.Dp(needRow)))
+			under.Min.Y = needs.Max.Y + gap
+		}
 		e.Sheet.Column = image.Pt(0, left)
 		picture = image.Rect(left+gap, top, size.X, top+(size.X-left-gap)*10/16)
 		computer = image.Rect(left+gap, picture.Max.Y+gap, size.X, size.Y)
+		if !pictured {
+			picture, computer.Min.Y = image.Rectangle{}, top
+		}
 		if !beside.Empty() {
 			computer.Max.Y = computer.Min.Y + gtx.Dp(144)
 			*beside = image.Rect(left+gap, computer.Max.Y+gap, size.X, size.Y)
@@ -258,10 +267,14 @@ func (h *Home) layoutDeck(gtx layout.Context, e *env.Env, d deck) {
 	if picture.Dy() < gtx.Dp(260) {
 		others = nil
 	}
-	h.place(gtx, e, 1, picture, func(gtx layout.Context) layout.Dimensions { return h.layoutFront(gtx, e, front, others, picture.Min) })
+	if pictured {
+		h.place(gtx, e, 1, picture, func(gtx layout.Context) layout.Dimensions {
+			return h.layoutFront(gtx, e, d.machines[0], others, picture.Min)
+		})
+	}
 	h.share.brief = computer.Dy() < gtx.Dp(208)
 	// with nothing else to show there is room to make another
-	if marks := gtx.Dp(moreHigh); len(d.servers)+len(d.stacks) == 0 && computer.Dy() >= gtx.Dp(200)+gap+marks {
+	if marks := gtx.Dp(moreHigh); (servers.Empty() && stacks.Empty() || !pictured) && computer.Dy() >= gtx.Dp(200)+gap+marks {
 		more := computer
 		computer.Max.Y = more.Max.Y - min(gtx.Dp(420), more.Dy()-gtx.Dp(200)-gap) - gap
 		more.Min.Y = computer.Max.Y + gap
@@ -290,7 +303,11 @@ func (h *Home) layoutMore(gtx layout.Context, e *env.Env) layout.Dimensions {
 	offset := op.Offset(image.Pt(pad, pad)).Push(gtx.Ops)
 	words := gtx
 	words.Constraints = layout.Constraints{Max: size}
-	title := kit.Text(th, th.T.Title, th.R.Fg, "Make another machine")(words).Size.Y
+	what := "Make another machine"
+	if !slices.ContainsFunc(e.Snap.Resources, func(r model.Resource) bool { return store.PageMachines.Lists(r.Kind) }) {
+		what = "Make a machine"
+	}
+	title := kit.Text(th, th.T.Title, th.R.Fg, what)(words).Size.Y
 	offset.Pop()
 	h.layoutMarks(gtx, e, image.Rect(pad, pad+title+gtx.Dp(th.Sp.S3), size.X-pad, size.Y-pad), gtx.Dp(th.Sp.S2), 28)
 	return layout.Dimensions{Size: size}
@@ -450,12 +467,20 @@ func (h *Home) layoutStacks(gtx layout.Context, e *env.Env, stacks []stack, at i
 	across := max(1, (size.X+gap)/(gtx.Dp(160)+gap))
 	across = min(across, max(len(stacks), min(2, across)))
 	width := (size.X - (across-1)*gap) / across
-	block, between := gtx.Dp(blockHeight), gtx.Dp(4)
+	// with room to spare they stand as tall as on their own page
+	high, shown := blockHeight, make([]Group, min(across, len(stacks)))
+	for i := range shown {
+		shown[i].Rows = stacks[i].rows
+	}
+	if room := h.clear(gtx, e, at.X, at.X+size.X, at.Y+size.Y) - at.Y; blockFor(shown, across, gtx.Metric.PxToDp(room)) >= blockTwo {
+		high = blockFor(shown, across, gtx.Metric.PxToDp(room))
+	}
+	block, between := gtx.Dp(high), gtx.Dp(4)
 	for i, s := range stacks[:min(across, len(stacks))] {
 		x := i * (width + gap)
 		low := h.clear(gtx, e, at.X+x, at.X+x+width, at.Y+size.Y) - at.Y
 		if left := len(stacks) - i; i == across-1 && left > 1 {
-			h.place(gtx, e, 5+i, image.Rect(x, 0, x+width, min(low, 2*block)), func(gtx layout.Context) layout.Dimensions { return h.rest(gtx, e, 2, left) })
+			h.place(gtx, e, 5+i, image.Rect(x, 0, x+width, min(low, 2*gtx.Dp(blockHeight))), func(gtx layout.Context) layout.Dimensions { return h.rest(gtx, e, 2, left) })
 			break
 		}
 		h.place(gtx, e, 5+i, image.Rect(x, 0, x+width, low), func(gtx layout.Context) layout.Dimensions {
@@ -470,7 +495,7 @@ func (h *Home) layoutStacks(gtx layout.Context, e *env.Env, stacks []stack, at i
 				one := h.tiles.of(r.ID)
 				one.follow(gtx, e, r.ID, bounds.Add(at).Add(image.Pt(x, 0)).Add(e.At))
 				h.place(gtx, e, 5+i+j, bounds, func(gtx layout.Context) layout.Dimensions {
-					return one.layoutBlock(gtx, e, r, blockName(e, r), blockHeight)
+					return one.layoutBlock(gtx, e, r, blockName(e, r), high)
 				})
 				y += block + between
 			}

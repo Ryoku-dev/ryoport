@@ -320,7 +320,7 @@ func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, nam
 	if value, _, ok := lastReading(e, r); ok && IsUp(r) {
 		busy = float32(value)
 		reading = percent(t.load.To(gtx, th, value))
-		if held := containerMemory(e, r).text; held != "" && high > blockHeight {
+		if held := containerMemory(e, r).text; held != "" && high > blockHeight && size.X >= gtx.Dp(200) {
 			reading = held + ", " + reading
 		}
 	}

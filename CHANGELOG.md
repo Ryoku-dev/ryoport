@@ -5,6 +5,7 @@
 - **One list for everything, wherever it runs.** Containers and Machines show what your servers run beside what runs here, with a column for the computer, the same filters, keys and buttons, and one question before several are stopped.
 - **What a server runs has a page of its own.** A container leads with its log, its load and why it ended. A libvirt machine leads with its live screen, and opens in a window over SSH.
 - **Home starts with what needs you.** Every trouble has its own line and its reason: a container out of memory, a pool that is nearly full, a service that failed. Look goes straight to it. Servers, containers and this computer stand beside it.
+- Home looks as good with servers or containers only, and shows their load as large as there is room for.
 - **Nothing runs that you did not press.** The buttons over a container stay clear of where you open it, go away with the pointer, and nothing changes places while you point at it.
 - Machines that are off are short lines, so those that run have the room.
 - A container's page shows its log under its load, and says the day of older lines.

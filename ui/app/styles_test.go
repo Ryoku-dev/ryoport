@@ -298,6 +298,17 @@ var stylePages = []struct {
 	{"home-one", func(w *testWindow) {
 		w.snapshot.Resources = slices.DeleteFunc(slices.Clone(w.snapshot.Resources), func(r model.Resource) bool { return r.ID != "machine:windows-11" })
 	}},
+	{"home-hosts", func(w *testWindow) {
+		w.snapshot.Resources = slices.DeleteFunc(slices.Clone(w.snapshot.Resources), func(r model.Resource) bool { return store.PageMachines.Lists(r.Kind) })
+	}},
+	{"home-containers", func(w *testWindow) {
+		w.snapshot.Alerts = nil
+		w.snapshot.Resources = slices.DeleteFunc(slices.Clone(w.snapshot.Resources), func(r model.Resource) bool { return r.Kind != model.KindContainer || r.Name == "shop-worker-1" })
+	}},
+	{"home-server", func(w *testWindow) {
+		w.snapshot.Alerts = nil
+		w.snapshot.Resources = slices.DeleteFunc(slices.Clone(w.snapshot.Resources), func(r model.Resource) bool { return r.ID != "server:atlas" })
+	}},
 	{"loading", func(w *testWindow) {
 		w.snapshot.Loaded = nil
 		w.shell.nav.Go(store.PageMachines)
