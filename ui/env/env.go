@@ -45,6 +45,9 @@ const (
 	DraftInstant     DraftKind = "instant"
 	DraftPassthrough DraftKind = "passthrough"
 	DraftSpawn       DraftKind = "spawn"
+	// DraftRun sends one command to the servers chosen, and shows what each
+	// of them answers.
+	DraftRun DraftKind = "run"
 )
 
 // Draft is a form shown in the detail pane in place of a resource. Target is
@@ -54,6 +57,9 @@ type Draft struct {
 	Kind   DraftKind
 	Target model.ID
 	Seed   string
+	// Targets are the aliases a command goes to, one a line: a Draft stays
+	// comparable that way.
+	Targets string
 }
 
 // Confirm is a destructive action waiting for an answer. When TypeToConfirm
@@ -70,7 +76,7 @@ type Confirm struct {
 // Servers, every machine flow under Machines.
 func (d DraftKind) Section() store.Page {
 	switch d {
-	case DraftServer, DraftConsole:
+	case DraftServer, DraftConsole, DraftRun:
 		return store.PageServers
 	}
 	return store.PageMachines
@@ -87,6 +93,17 @@ type Nav struct {
 	Draft    Draft
 	Palette  bool
 	Confirm  *Confirm
+	Prompt   *Prompt
+	Menu     *Menu
+	// Help is the sheet of keys.
+	Help bool
+
+	// Cursor is the current row of the list on screen: the arrow keys move
+	// it and the letter keys act on it. Rows are the list's rows in order, as
+	// it last drew them, and Marked are the ones chosen together.
+	Cursor model.ID
+	Rows   []model.ID
+	Marked map[model.ID]bool
 
 	// kept is each section's selection while another page shows, so going
 	// back to a section returns to what it had open.
@@ -95,6 +112,10 @@ type Nav struct {
 	focusSearch        bool
 	focusPassword      bool
 	draftFromCatalogue bool
+	copied             [2]string
+	reveal             bool
+	scroll             float32
+	opened             model.ID
 }
 
 // enter moves to page p, keeping the section being left and restoring the
@@ -111,9 +132,11 @@ func (n *Nav) enter(p store.Page) {
 	if p.Section() {
 		n.Selected = n.kept[p]
 	}
+	n.Cursor = n.Selected
+	n.Rows, n.Marked = nil, nil
 	n.Draft = Draft{}
 	n.draftFromCatalogue = false
-	n.Palette = false
+	n.Palette, n.Help, n.Menu = false, false, nil
 }
 
 // Go changes page. Going to the section already shown returns it to its
@@ -145,11 +168,15 @@ func (n *Nav) TakeFocusPassword() bool {
 
 // Select opens a resource in its section's work pane, closing any draft.
 func (n *Nav) Select(id model.ID) {
-	n.enter(store.PageFor(id.Kind()))
-	n.Selected = id
+	if page := store.PageFor(id.Kind()); page != n.Page {
+		n.enter(page)
+	} else {
+		n.Draft, n.draftFromCatalogue, n.Palette = Draft{}, false, false
+	}
+	n.Selected, n.Cursor = id, id
 }
 
-// Clear leaves the section's work pane on its overview.
+// Clear closes what the section has open, back to its full list.
 func (n *Nav) Clear() {
 	n.Selected = ""
 	n.Draft = Draft{}
@@ -190,6 +217,12 @@ func (n *Nav) Back() bool {
 	switch {
 	case n.Confirm != nil:
 		n.Confirm = nil
+	case n.Prompt != nil:
+		n.Prompt = nil
+	case n.Menu != nil:
+		n.Menu = nil
+	case n.Help:
+		n.Help = false
 	case n.Palette:
 		n.Palette = false
 	case n.Draft.Kind != DraftNone:
@@ -198,6 +231,8 @@ func (n *Nav) Back() bool {
 		n.enter(store.PageMachines)
 	case n.Page == store.PageActivity || n.Page == store.PageSettings:
 		n.enter(store.PageHome)
+	case len(n.Marked) > 0:
+		n.Marked = nil
 	case n.Selected != "":
 		n.Selected = ""
 	default:

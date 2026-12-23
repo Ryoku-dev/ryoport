@@ -2,9 +2,10 @@ package palette
 
 import (
 	"image"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -21,12 +22,12 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/acts"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
-	"github.com/ryoku-dev/ryoport/ui/pages/create"
 )
 
-const maxVisibleResults = 6
-const resultHeight = 44
+const maxVisibleResults = 9
+const resultHeight = 42
 
 type Palette struct {
 	search   kit.Search
@@ -42,10 +43,10 @@ type entry struct {
 	label    string
 	detail   string
 	shortcut string
-	search   string
-	icon     *widget.Icon
-	resource bool
-	run      func()
+	// terms are found too, but count for less than the label.
+	terms string
+	icon  *widget.Icon
+	run   func()
 }
 
 func New() *Palette {
@@ -54,19 +55,21 @@ func New() *Palette {
 
 func (p *Palette) Open(gtx layout.Context) {
 	p.search.Focus(gtx)
+	// what was looked for last time is there to use again, or to type over
+	p.search.SetCaret(p.search.Len(), 0)
 }
 
 func (p *Palette) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
-	if e == nil || e.Nav == nil || !e.Nav.Palette {
+	if e == nil || e.Nav == nil || e.Snap == nil || e.Ops == nil || !e.Nav.Palette {
 		return layout.Dimensions{}
 	}
 
-	entries := p.entries(e)
+	query := strings.TrimSpace(p.search.Text())
+	entries := p.entries(e, query)
 	items := make([]rankItem, len(entries))
 	for i, item := range entries {
-		items[i] = rankItem{Text: item.search, Resource: item.resource}
+		items[i] = rankItem{Label: item.label, Terms: item.terms}
 	}
-	query := p.search.Text()
 	results := rank(query, items)
 	if query != p.query {
 		p.query = query
@@ -179,7 +182,7 @@ func (p *Palette) overlay(gtx layout.Context, e *env.Env, entries []entry, resul
 	layout.UniformInset(e.Th.Sp.S3).Layout(slabGTX, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				p.search.Placeholder, p.search.Hint = "Find a machine or action", "Esc"
+				p.search.Placeholder, p.search.Hint = "Find anything, or say what to do", "Esc"
 				return appkit.Search(gtx, e.Th, &p.search)
 			}),
 			layout.Rigid(layout.Spacer{Height: e.Th.Sp.S2}.Layout),
@@ -231,7 +234,12 @@ func (p *Palette) resultRow(gtx layout.Context, e *env.Env, item entry, selected
 			children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(kit.Text(e.Th, e.Th.T.Row, ink, item.label)),
-					layout.Rigid(kit.Text(e.Th, e.Th.T.Caption, quiet, item.detail)),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						if item.detail == "" {
+							return layout.Dimensions{}
+						}
+						return kit.Text(e.Th, e.Th.T.Caption, quiet, item.detail)(gtx)
+					}),
 				)
 			}))
 			if item.shortcut != "" {
@@ -252,9 +260,9 @@ func (p *Palette) resultRow(gtx layout.Context, e *env.Env, item entry, selected
 func (p *Palette) empty(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(kit.Text(e.Th, e.Th.T.Row, e.Th.R.Fg, "No matching commands")),
+			layout.Rigid(kit.Text(e.Th, e.Th.T.Row, e.Th.R.Fg, "Nothing matches")),
 			layout.Rigid(layout.Spacer{Height: 4}.Layout),
-			layout.Rigid(kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, "Try a machine name or an action.")),
+			layout.Rigid(kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, "Try a name, or a word like start, clone or logs.")),
 		)
 	})
 }
@@ -289,162 +297,65 @@ func (p *Palette) prepareClicks(entries []entry) {
 	}
 }
 
-func (p *Palette) entries(e *env.Env) []entry {
-	resourceCount := 0
-	if e.Snap != nil {
-		resourceCount = len(e.Snap.Resources)
+// entries are what the palette can find. Without a query that is where to go
+// and what can be done here; with one it is every act on everything.
+func (p *Palette) entries(e *env.Env, query string) []entry {
+	var out []entry
+	here := e.Nav.Selected
+	if here == "" {
+		here = e.Nav.Cursor
 	}
-	entries := make([]entry, 0, resourceCount*2+12)
-	if e.Snap != nil {
-		for _, resource := range e.Snap.Resources {
-			r := resource
-			kind := kindLabel(r.Kind)
-			detail := kind
-			if r.Detail != "" {
-				detail += ", " + r.Detail
-			}
-			terms := strings.Join(append([]string{r.Name, detail, r.Group, string(r.Kind)}, r.Tags...), " ")
-			entries = append(entries, entry{
-				key:      "resource:" + string(r.ID),
-				label:    r.Name,
-				detail:   detail,
-				search:   terms,
-				icon:     common.KindIcon(r.Kind),
-				resource: true,
-				run:      func() { e.Nav.Select(r.ID) },
-			})
-			if r.Primary != model.VerbNone {
-				label, icon := common.PrimaryLabel(r)
-				entries = append(entries, entry{
-					key:      "primary:" + string(r.ID),
-					label:    label + " " + r.Name,
-					detail:   "Run the primary action for this " + kind,
-					search:   label + " " + terms,
-					icon:     icon,
-					resource: true,
-					run:      func() { e.Ops.Primary(r.ID) },
-				})
-			}
-			if r.Kind == model.KindContainer {
-				entries = append(entries, containerEntries(e, r)...)
-			}
+	if here != "" && query == "" {
+		out = append(out, actEntries(e, here, here.Key(), "")...)
+	}
+	add := func(id model.ID, name, detail, terms string, icon *widget.Icon) {
+		out = append(out, entry{key: "resource:" + string(id), label: name, detail: detail, terms: terms, icon: icon, run: func() { e.Nav.Select(id) }})
+		if query != "" {
+			out = append(out, actEntries(e, id, name, terms)...)
 		}
 	}
-
-	for i, item := range create.Items(e) {
-		item := item
-		entries = append(entries, entry{
-			key:    "new:" + item.Label + ":" + strconv.Itoa(i),
-			label:  item.Label,
-			detail: item.Detail,
-			search: "new create make " + item.Label + " " + item.Detail,
-			icon:   item.Icon,
-			run:    func() { item.Do(e) },
-		})
+	projects := make(map[string]int)
+	for _, r := range e.Snap.Resources {
+		detail := kindLabel(r.Kind)
+		if r.Detail != "" {
+			detail += ", " + r.Detail
+		}
+		add(r.ID, r.Name, detail, strings.Join(append([]string{detail, r.Group}, r.Tags...), " "), common.KindIcon(r.Kind))
+		if r.Kind == model.KindContainer && r.Group != "" {
+			projects[r.Group]++
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(projects)) {
+		add(model.NewID(model.KindProject, name), name, "Compose project, "+strconv.Itoa(projects[name])+" containers", "compose project stack", icons.Hub)
+	}
+	for _, act := range acts.New(e, "") {
+		out = append(out, entry{key: "new:" + act.ID, label: act.Label, terms: "create make vm virtual", icon: act.Icon, run: act.Run})
 	}
 	for _, d := range env.Destinations {
-		if !env.Offers(d.Page, e.Snap) {
-			continue
+		if env.Offers(d.Page, e.Snap) {
+			out = append(out, entry{key: "page:" + string(d.Page), label: "Go to " + d.Label, detail: d.Detail, shortcut: d.Shortcut, terms: d.Detail, icon: d.Icon, run: func() { e.Nav.Go(d.Page) }})
 		}
-		page := d.Page
-		entries = append(entries, entry{
-			key: "page:" + string(page), label: "Go to " + d.Label, detail: d.Detail, shortcut: d.Shortcut,
-			search: "go " + d.Label + " " + d.Detail, icon: d.Icon, run: func() { e.Nav.Go(page) },
-		})
 	}
-	entries = append(entries,
-		entry{
-			key: "action:refresh", label: "Refresh now", detail: "Refresh machines, servers, consoles and containers", shortcut: "Ctrl R",
-			search: "refresh reload update fleet", icon: icons.Refresh, run: e.Ops.Refresh,
-		},
-		entry{
-			key: "action:check-update", label: "Check for updates", detail: "Look for a newer Ryoport release",
-			search: "check updates release version", icon: icons.Update, run: e.Ops.CheckUpdate,
-		},
+	return append(out,
+		entry{key: "action:refresh", label: "Check everything again", detail: "Machines, servers, consoles and containers", shortcut: "Ctrl R", terms: "refresh reload", icon: icons.Refresh, run: e.Ops.Refresh},
+		entry{key: "action:keys", label: "Show the keys", detail: "Every key and what it does", shortcut: "?", terms: "help shortcuts keyboard", icon: icons.Description, run: func() { e.Nav.Help = true }},
+		entry{key: "action:check-update", label: "Check for updates", detail: "Look for a newer Ryoport", terms: "release version", icon: icons.Update, run: e.Ops.CheckUpdate},
 	)
-
-	if e.Snap != nil && e.Nav.Selected != "" {
-		if selected, ok := e.Snap.Resource(e.Nav.Selected); ok {
-			entries = append(entries, selectedEntries(e, selected)...)
-		}
-	}
-	return entries
 }
 
-// containerStopGrace is how long a container gets to stop before the engine
-// kills it, the same ten seconds docker stop gives.
-const containerStopGrace = 10 * time.Second
-
-// containerEntries are the actions on a container worth reaching from
-// anywhere: its primary entry already opens a terminal into a running one
-// or starts a stopped one, so these are the rest.
-func containerEntries(e *env.Env, r model.Resource) []entry {
-	name := r.ID.Key()
-	add := func(key, label, detail string, icon *widget.Icon, run func()) entry {
-		return entry{
-			key: "container:" + string(r.ID) + ":" + key, label: label + " " + r.Name, detail: detail,
-			search: label + " " + r.Name + " " + r.Group + " container", icon: icon, resource: true, run: run,
+// actEntries are the acts on one thing, named with it. One that cannot run now
+// is left out: the page and its menu say why.
+func actEntries(e *env.Env, id model.ID, name, terms string) []entry {
+	var out []entry
+	for _, act := range acts.For(e, id) {
+		if !act.Off() {
+			out = append(out, entry{
+				key: "act:" + string(id) + ":" + act.ID, label: strings.TrimSuffix(act.Label, "…") + ": " + name,
+				terms: terms, shortcut: act.Key, icon: act.Icon, run: act.Run,
+			})
 		}
 	}
-	logs := add("logs", "Follow logs of", "Open the container's log in a terminal", icons.History, func() { e.Ops.OpenContainerLogs(name) })
-	switch r.State {
-	case model.StateRunning, model.StateDegraded, model.StateStarting:
-		return []entry{
-			add("stop", "Stop", "Stop this container", icons.Stop, func() { e.Ops.StopContainer(name, containerStopGrace) }),
-			add("restart", "Restart", "Stop and start this container", icons.RestartAlt, func() { e.Ops.RestartContainer(name) }),
-			logs,
-		}
-	}
-	return []entry{logs}
-}
-
-func selectedEntries(e *env.Env, r model.Resource) []entry {
-	selected := make([]entry, 0, 4)
-	add := func(key, label, detail string, icon *widget.Icon, run func()) {
-		selected = append(selected, entry{
-			key:    "selected:" + string(r.ID) + ":" + key,
-			label:  label,
-			detail: detail,
-			search: label + " " + detail + " " + r.Name,
-			icon:   icon,
-			run:    run,
-		})
-	}
-	switch r.Kind {
-	case model.KindMachine:
-		if r.State == model.StateRunning || r.State == model.StatePaused {
-			add("terminal", "Open terminal on "+r.Name, "Connect to the guest over SSH", icons.Terminal, func() { e.Ops.OpenSSH(r.ID.Key()) })
-			add("stop", "Stop "+r.Name, "Shut down this machine", icons.Stop, func() { e.Ops.Stop(r.ID.Key(), false) })
-		}
-		add("snapshots", "Show snapshots for "+r.Name, "Open the machine's snapshots", icons.Backup, func() {
-			e.Nav.Select(r.ID)
-			e.Nav.SetTab(r.Kind, "Snapshots")
-		})
-		add("hardware", "Show settings for "+r.Name, "Open the machine's hardware settings", icons.Settings, func() {
-			e.Nav.Select(r.ID)
-			e.Nav.SetTab(r.Kind, "Hardware")
-		})
-	case model.KindServer:
-		add("files", "Open files on "+r.Name, "Browse this server's files", icons.FolderOpen, func() { e.Ops.OpenFiles(r.ID.Key()) })
-		add("access", "Show access for "+r.Name, "Open keys and connection details", icons.Key, func() {
-			e.Nav.Select(r.ID)
-			e.Nav.SetTab(r.Kind, "Access")
-		})
-		add("tunnels", "Show tunnels for "+r.Name, "Open this server's tunnels", icons.SwapHoriz, func() {
-			e.Nav.Select(r.ID)
-			e.Nav.SetTab(r.Kind, "Tunnels")
-		})
-	case model.KindPassthrough:
-		if r.State == model.StateRunning || r.State == model.StateStarting {
-			add("stop", "Stop "+r.Name, "Shut down the passthrough guest", icons.Stop, func() { e.Ops.StopPassthrough(r.ID.Key()) })
-		}
-		add("gpu", "Open GPU settings", "Review passthrough readiness in Ryoku Hub", icons.Settings, e.Ops.OpenHubGPU)
-	case model.KindConsole:
-		add("edit", "Edit "+r.Name, "Change this console's connection", icons.Edit, func() {
-			e.Nav.Open(env.Draft{Kind: env.DraftConsole, Target: r.ID})
-		})
-	}
-	return selected
+	return out
 }
 
 func kindLabel(kind model.Kind) string {

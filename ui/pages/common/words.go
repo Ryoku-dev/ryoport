@@ -29,7 +29,7 @@ func StateWords(e *env.Env, r model.Resource) (claim, proof string) {
 			}
 			return "Online", ""
 		case model.StateNeedsAuth:
-			return "Needs you", format.Ago(r.Updated, e.Now)
+			return "Needs password", ""
 		case model.StateDegraded:
 			failed := 0
 			if server != nil && server.Probe != nil {
@@ -43,8 +43,13 @@ func StateWords(e *env.Env, r model.Resource) (claim, proof string) {
 				return "1 failed unit", proof
 			}
 			return strconv.Itoa(failed) + " failed units", proof
+		case model.StateConnecting:
+			return r.State.Label(), ""
 		default:
-			return "Offline", ""
+			if server != nil && !server.DownSince.IsZero() {
+				return "No answer", format.Duration(e.Now.Sub(server.DownSince))
+			}
+			return "No answer", ""
 		}
 	case model.KindMachine:
 		if _, claim, proof, _, _, ok := BecomingWords(e, r); ok {
@@ -73,7 +78,7 @@ func StateWords(e *env.Env, r model.Resource) (claim, proof string) {
 		if r.State == model.StateOnline {
 			return "Ready", ""
 		}
-		return "Offline", ""
+		return "No answer", ""
 	case model.KindPassthrough:
 		if r.State == model.StateRunning {
 			return "Running", ""

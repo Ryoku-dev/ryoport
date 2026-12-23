@@ -12,93 +12,11 @@ import (
 	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
-	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/internal/xdg"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
-	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 )
-
-// Item is one way to add something to the fleet.
-type Item struct {
-	Icon          *widget.Icon
-	Label, Detail string
-	Do            func(e *env.Env)
-}
-
-type itemKind uint8
-
-const (
-	itemCatalog itemKind = iota
-	itemInstant
-	itemImport
-	itemSpawn
-	itemPassthrough
-	itemServer
-	itemConsole
-)
-
-func availableItemKinds(host store.Host, hasTemplates bool) []itemKind {
-	kinds := []itemKind{itemCatalog, itemInstant, itemImport}
-	if hasTemplates {
-		kinds = append(kinds, itemSpawn)
-	}
-	if host.Passthrough {
-		kinds = append(kinds, itemPassthrough)
-	}
-	return append(kinds, itemServer, itemConsole)
-}
-
-// Items returns the actions the New menu can offer on this host.
-func Items(e *env.Env) []Item {
-	hasTemplates := len(e.Snap.Catalog.Templates) > 0
-	kinds := availableItemKinds(e.Snap.Host, hasTemplates)
-	items := make([]Item, 0, len(kinds))
-	for _, kind := range kinds {
-		switch kind {
-		case itemCatalog:
-			items = append(items, Item{
-				Icon: icons.DesktopWindows, Label: "From the catalogue", Detail: "Choose an operating system and release",
-				Do: func(e *env.Env) {
-					e.Nav.Go(store.PageCreate)
-					e.Ops.LoadCatalog(false)
-				},
-			})
-		case itemInstant:
-			items = append(items, Item{
-				Icon: icons.Cloud, Label: "Instant cloud machine", Detail: "Start from a ready cloud image",
-				Do: func(e *env.Env) { e.Nav.Open(env.Draft{Kind: env.DraftInstant}) },
-			})
-		case itemImport:
-			items = append(items, Item{
-				Icon: icons.Album, Label: "From an ISO", Detail: "Install from local media",
-				Do: func(e *env.Env) { e.Nav.Open(env.Draft{Kind: env.DraftImport}) },
-			})
-		case itemSpawn:
-			items = append(items, Item{
-				Icon: icons.ContentCopy, Label: "From a template", Detail: "Copy a prepared machine",
-				Do: func(e *env.Env) { e.Nav.Open(env.Draft{Kind: env.DraftSpawn}) },
-			})
-		case itemPassthrough:
-			items = append(items, Item{
-				Icon: icons.Computer, Label: "Passthrough machine", Detail: "Give a guest direct access to the GPU",
-				Do: func(e *env.Env) { e.Nav.Open(env.Draft{Kind: env.DraftPassthrough}) },
-			})
-		case itemServer:
-			items = append(items, Item{
-				Icon: icons.Dns, Label: "Server", Detail: "Add a machine reached over SSH",
-				Do: func(e *env.Env) { e.Nav.Open(env.Draft{Kind: env.DraftServer}) },
-			})
-		case itemConsole:
-			items = append(items, Item{
-				Icon: icons.SettingsEthernet, Label: "Console", Detail: "Add serial, Telnet, RDP or VNC access",
-				Do: func(e *env.Env) { e.Nav.Open(env.Draft{Kind: env.DraftConsole}) },
-			})
-		}
-	}
-	return items
-}
 
 func pageLayout(gtx layout.Context, e *env.Env, list *appkit.List, title string, body layout.Widget) layout.Dimensions {
 	return list.Layout(gtx, e.Th, 1, func(gtx layout.Context, _ int) layout.Dimensions {

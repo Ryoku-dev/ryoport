@@ -1,13 +1,10 @@
 package machine
 
 import (
-	"image"
 	"strconv"
 	"strings"
 
 	"gioui.org/layout"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
@@ -163,32 +160,7 @@ func (h *hardwareState) apply(gtx layout.Context, e *env.Env, name string, befor
 }
 
 func hardwareRow(e *env.Env, label, detail string, control layout.Widget) common.Row {
-	return common.Row{Title: label, Detail: detail, Control: control, Ruled: func(gtx layout.Context) layout.Dimensions {
-		content := func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg, label)),
-				layout.Rigid(kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, detail)),
-			)
-		}
-		var dims layout.Dimensions
-		if gtx.Constraints.Max.X < gtx.Dp(480) {
-			dims = layout.Inset{Top: 13, Bottom: 13}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(8)}.Layout(gtx,
-					layout.Rigid(content),
-					layout.Rigid(control),
-				)
-			})
-		} else {
-			dims = layout.Inset{Top: 13, Bottom: 13}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-					layout.Flexed(1, content),
-					layout.Rigid(control),
-				)
-			})
-		}
-		paint.FillShape(gtx.Ops, e.Th.R.Vein, clip.Rect{Min: image.Pt(0, dims.Size.Y-1), Max: image.Pt(dims.Size.X, dims.Size.Y)}.Op())
-		return dims
-	}}
+	return common.Row{Title: label, Detail: detail, Control: control}
 }
 
 func displayConfig(value string) string {

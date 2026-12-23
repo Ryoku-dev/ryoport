@@ -14,6 +14,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
@@ -201,7 +202,7 @@ func leadingInt(value string) int {
 }
 
 func sizeGB(value string) int {
-	bytes := sizeBytes(value)
+	bytes := format.ParseSize(value)
 	if bytes <= 0 {
 		return 0
 	}

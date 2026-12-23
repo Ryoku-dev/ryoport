@@ -1,85 +1,75 @@
 package fleet
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
+	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
-type groupKind uint8
-
-const (
-	groupNeeds groupKind = iota
-	groupPinned
-	groupRunning
-	groupBecoming
-	groupStopped
-)
-
-type resourceGroup struct {
-	Kind      groupKind
-	Title     string
-	Resources []model.Resource
+// Group is a run of rows under one title. Project is set when the rows are
+// the services of a compose project, which can be acted on as one.
+type Group struct {
+	Title   string
+	Project string
+	Rows    []model.Resource
 }
 
-var groupTitles = [...]string{"Needs you", "Pinned", "Running", "Becoming", "Stopped"}
+// chip narrows a section to some of its rows.
+type chip struct {
+	label  string
+	admits func(model.Resource) bool
+}
 
-// serverShow narrows the Servers section to one of its two kinds.
-type serverShow uint8
-
-const (
-	showAll serverShow = iota
-	showSSH
-	showConsoles
-)
-
-var serverShowLabels = [...]string{"All", "SSH", "Consoles"}
-
-func (s serverShow) admits(k model.Kind) bool {
-	switch s {
-	case showSSH:
-		return k == model.KindServer
-	case showConsoles:
-		return k == model.KindConsole
+// IsUp reports a row that runs, answers or is on its way there.
+func IsUp(r model.Resource) bool {
+	switch r.State.Tone() {
+	case model.ToneAlive, model.ToneBusy:
+		return true
 	}
-	return true
+	return r.State == model.StateDegraded || r.State == model.StatePaused
 }
 
-func filterResources(resources []model.Resource, page store.Page, show serverShow, query string) []model.Resource {
+// IsProblem reports a row that needs somebody to look at it.
+func IsProblem(r model.Resource) bool {
+	if r.Kind == model.KindServer && r.State == model.StateOffline {
+		return true
+	}
+	return r.State.Tone() == model.ToneBad || r.State.Tone() == model.ToneAttention && r.State != model.StatePaused
+}
+
+func chipsOf(page store.Page) []chip {
+	everything := chip{"All", func(model.Resource) bool { return true }}
+	problems := chip{"Problems", IsProblem}
+	kind := func(k model.Kind) func(model.Resource) bool {
+		return func(r model.Resource) bool { return r.Kind == k }
+	}
+	if page == store.PageServers {
+		return []chip{everything, {"Servers", kind(model.KindServer)}, {"Consoles", kind(model.KindConsole)}, problems}
+	}
+	return []chip{everything, {"Running", IsUp}, {"Stopped", func(r model.Resource) bool { return !IsUp(r) }}, problems}
+}
+
+// rowsOf are the section's rows that the search finds.
+func rowsOf(resources []model.Resource, page store.Page, query string) []model.Resource {
 	needle := foldedRunes(strings.TrimSpace(query))
-	filtered := make([]model.Resource, 0, len(resources))
-	for _, resource := range resources {
-		if page.Lists(resource.Kind) && show.admits(resource.Kind) && queryMatches(resource, needle) {
-			filtered = append(filtered, resource)
+	rows := make([]model.Resource, 0, len(resources))
+	for _, r := range resources {
+		if page.Lists(r.Kind) && queryMatches(r, needle) {
+			rows = append(rows, r)
 		}
 	}
-	return filtered
+	return rows
 }
 
-// hasServersAndConsoles reports whether the Servers section holds both of
-// its kinds, the only time narrowing to one of them helps.
-func hasServersAndConsoles(resources []model.Resource) bool {
-	var servers, consoles bool
-	for _, resource := range resources {
-		servers = servers || resource.Kind == model.KindServer
-		consoles = consoles || resource.Kind == model.KindConsole
-	}
-	return servers && consoles
-}
-
-func sectionCount(page store.Page, resources []model.Resource) int {
-	count := 0
-	for _, resource := range resources {
-		if page.Lists(resource.Kind) {
-			count++
-		}
-	}
-	return count
+func filterRows(rows []model.Resource, keep func(model.Resource) bool) []model.Resource {
+	return slices.DeleteFunc(slices.Clone(rows), func(r model.Resource) bool { return !keep(r) })
 }
 
 // sectionSource is the load a section's list waits for before it can say
@@ -104,56 +94,51 @@ func sectionTitle(page store.Page) string {
 	return "Machines"
 }
 
-func searchPlaceholder(page store.Page) string {
-	switch page {
-	case store.PageServers:
-		return "Search servers and consoles"
-	case store.PageContainers:
-		return "Search containers and projects"
-	}
-	return "Search machines"
-}
-
-// sectionSentence says how a section is in one line: how many run, then
-// how many need you (the span at attention, drawn amber) or else how many
-// are stopped.
+// sectionSentence says how a section is in one line. Servers and consoles are
+// counted apart, and every number names what it counts. The span at attention
+// is drawn amber.
 func sectionSentence(page store.Page, snapshot *store.Snapshot) (spans []common.Span, attention int) {
-	var total, running, needs, stopped int
-	for _, resource := range snapshot.Resources {
-		if !page.Lists(resource.Kind) {
-			continue
-		}
-		total++
-		switch groupOf(model.Resource{State: resource.State}) {
-		case groupRunning:
-			running++
-		case groupNeeds:
-			needs++
-		case groupStopped:
-			stopped++
-		}
-	}
 	if page == store.PageContainers && !snapshot.Host.Containers.Reachable {
 		return []common.Span{{Text: "The engine isn't answering."}}, 0
 	}
-	if total == 0 {
-		return []common.Span{{Text: "None yet."}}, -1
+	rows := rowsOf(snapshot.Resources, page, "")
+	if len(rows) == 0 {
+		return nil, -1
 	}
-	verb, rest := " running", " stopped."
+	up, problems, consoles := 0, 0, 0
+	for _, r := range rows {
+		if IsProblem(r) {
+			problems++
+		}
+		switch {
+		case r.Kind == model.KindConsole:
+			consoles++
+		case IsUp(r):
+			up++
+		}
+	}
+	text := strconv.Itoa(up) + " of " + strconv.Itoa(len(rows)-consoles) + " running"
 	if page == store.PageServers {
-		verb, rest = " answering", " offline."
+		text = strconv.Itoa(up) + " of " + counted(len(rows)-consoles, "server") + " up"
+		if consoles > 0 {
+			text += ", " + counted(consoles, "console")
+		}
 	}
-	first := "Nothing" + verb
-	if running > 0 {
-		first = strconv.Itoa(running) + verb
+	if problems == 0 {
+		return []common.Span{{Text: text}}, -1
 	}
-	if needs > 0 {
-		return []common.Span{{Text: first + ", "}, {Text: strconv.Itoa(needs) + " needs you"}, {Text: "."}}, 1
+	verb := " need you"
+	if problems == 1 {
+		verb = " needs you"
 	}
-	if stopped > 0 && running > 0 {
-		return []common.Span{{Text: first + ", " + strconv.Itoa(stopped) + rest}}, -1
+	return []common.Span{{Text: text + ", "}, {Text: strconv.Itoa(problems) + verb}}, 1
+}
+
+func counted(n int, noun string) string {
+	if n != 1 {
+		noun += "s"
 	}
-	return []common.Span{{Text: first + "."}}, -1
+	return strconv.Itoa(n) + " " + noun
 }
 
 func queryMatches(resource model.Resource, needle []rune) bool {
@@ -180,133 +165,117 @@ func foldedRunes(s string) []rune {
 }
 
 func containsFold(value string, needle []rune) bool {
-	if len(needle) == 0 {
-		return true
-	}
-	for start := range value {
-		matched := 0
-		for _, r := range value[start:] {
-			if unicode.ToLower(r) != needle[matched] {
-				break
-			}
-			matched++
-			if matched == len(needle) {
-				return true
-			}
-		}
-	}
-	return false
+	return strings.Contains(string(foldedRunes(value)), string(needle))
 }
 
-func groupResources(resources []model.Resource) []resourceGroup {
-	var counts [len(groupTitles)]int
-	for _, resource := range resources {
-		counts[groupOf(resource)]++
-	}
-
-	groups := make([]resourceGroup, 0, len(counts))
-	for kind, count := range counts {
-		if count == 0 {
-			continue
-		}
-		groups = append(groups, resourceGroup{
-			Kind:      groupKind(kind),
-			Title:     groupTitles[kind],
-			Resources: make([]model.Resource, 0, count),
-		})
-	}
-	for _, resource := range resources {
-		kind := groupOf(resource)
-		for i := range groups {
-			if groups[i].Kind == kind {
-				groups[i].Resources = append(groups[i].Resources, resource)
-				break
-			}
-		}
-	}
-	return groups
+func byName(a, b model.Resource) int {
+	return cmp.Or(strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(string(a.ID), string(b.ID)))
 }
 
-func groupOf(resource model.Resource) groupKind {
-	// A server with a failed unit is still up and answering; it reads as
-	// running with an amber word rather than waiting on the person.
-	var kind groupKind
-	if resource.State == model.StateDegraded {
-		kind = groupRunning
-	} else {
-		switch resource.State.Tone() {
-		case model.ToneAttention, model.ToneBad:
-			kind = groupNeeds
-		case model.ToneAlive:
-			kind = groupRunning
-		case model.ToneBusy:
-			kind = groupBecoming
+// groupRows parts the rows the way each section is thought of, by name within
+// a group. A row keeps its place whatever its state does, except that a
+// machine moves between running and stopped.
+func groupRows(page store.Page, rows []model.Resource) []Group {
+	rows = slices.SortedFunc(slices.Values(rows), byName)
+	pinned := Group{Title: "Pinned"}
+	last := Group{}
+	named := make(map[string]*Group)
+	var order []string
+	add := func(key string, r model.Resource) {
+		if named[key] == nil {
+			named[key] = &Group{Title: key}
+			order = append(order, key)
+		}
+		named[key].Rows = append(named[key].Rows, r)
+	}
+	for _, r := range rows {
+		switch {
+		case r.Pinned:
+			pinned.Rows = append(pinned.Rows, r)
+		case page == store.PageMachines && IsUp(r):
+			add("Running", r)
+		case page == store.PageMachines:
+			last.Title = "Stopped"
+			last.Rows = append(last.Rows, r)
+		case r.Group != "":
+			add(r.Group, r)
+			if r.Kind == model.KindContainer {
+				named[r.Group].Project = r.Group
+			}
+		case r.Kind == model.KindConsole:
+			add("Consoles", r)
 		default:
-			kind = groupStopped
+			last.Title = "Servers"
+			if page == store.PageContainers {
+				last.Title = "Not in a project"
+			}
+			last.Rows = append(last.Rows, r)
 		}
 	}
-	if resource.Pinned && kind != groupNeeds {
-		return groupPinned
+	slices.SortFunc(order, func(a, b string) int {
+		// consoles nobody grouped come after every group of the reader's own
+		if (a == "Consoles") != (b == "Consoles") {
+			if a == "Consoles" {
+				return 1
+			}
+			return -1
+		}
+		return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+	})
+	groups := []Group{pinned}
+	for _, key := range order {
+		if key == "Consoles" {
+			groups = append(groups, last)
+			last = Group{}
+		}
+		groups = append(groups, *named[key])
 	}
-	return kind
+	groups = append(groups, last)
+	return slices.DeleteFunc(groups, func(g Group) bool { return len(g.Rows) == 0 })
 }
 
-// groupByProject groups containers the way compose runs them: what needs
-// you and what is pinned first, as in every section, then one group per
-// compose project with its running containers first, then the containers
-// no project started. A stack stays together, so one half down shows.
-func groupByProject(resources []model.Resource) []resourceGroup {
-	var needs, pinned, loose []model.Resource
-	projects := make(map[string][]model.Resource)
-	var names []string
-	for _, resource := range resources {
-		switch groupOf(resource) {
-		case groupNeeds:
-			needs = append(needs, resource)
-			continue
-		case groupPinned:
-			pinned = append(pinned, resource)
-			continue
-		}
-		if resource.Group == "" {
-			loose = append(loose, resource)
-			continue
-		}
-		if _, ok := projects[resource.Group]; !ok {
-			names = append(names, resource.Group)
-		}
-		projects[resource.Group] = append(projects[resource.Group], resource)
+// sortRows orders rows by a column across every group. What is not known goes
+// last either way.
+func sortRows(e *env.Env, rows []model.Resource, by column, down bool) []model.Resource {
+	type keyed struct {
+		r model.Resource
+		c cell
 	}
-	sort.Strings(names)
-	groups := make([]resourceGroup, 0, len(names)+3)
-	add := func(kind groupKind, title string, members []model.Resource) {
-		if len(members) == 0 {
-			return
+	all := make([]keyed, len(rows))
+	for i, r := range rows {
+		all[i] = keyed{r, by.of(e, r)}
+	}
+	slices.SortStableFunc(all, func(a, b keyed) int {
+		if a.c.known != b.c.known {
+			if a.c.known {
+				return -1
+			}
+			return 1
 		}
-		sort.SliceStable(members, func(i, j int) bool { return groupOf(members[i]) < groupOf(members[j]) })
-		groups = append(groups, resourceGroup{Kind: kind, Title: title, Resources: members})
+		order := cmp.Or(cmp.Compare(a.c.sort, b.c.sort), strings.Compare(a.c.text, b.c.text))
+		if down {
+			order = -order
+		}
+		return cmp.Or(order, byName(a.r, b.r))
+	})
+	out := make([]model.Resource, len(all))
+	for i, k := range all {
+		out[i] = k.r
 	}
-	add(groupNeeds, groupTitles[groupNeeds], needs)
-	add(groupPinned, groupTitles[groupPinned], pinned)
-	for _, name := range names {
-		add(groupRunning, name, projects[name])
-	}
-	add(groupStopped, "Not in a project", loose)
-	return groups
+	return out
 }
 
 // engineProblem is why the Containers list is empty while the engine does
-// not answer, in the words of the alert the store raised for it, which the
-// work pane and Home show too.
-func engineProblem(snapshot *store.Snapshot) (title, body string) {
+// not answer, in the words of the alert the store raised for it.
+func engineProblem(snapshot *store.Snapshot) (title, body string, alert model.Alert) {
 	for _, alert := range snapshot.Alerts {
 		if alert.ID == "containers-permission" || alert.ID == "containers-not-running" {
-			return alert.Title, alert.Body
+			return alert.Title, alert.Body, alert
 		}
 	}
 	caps := snapshot.Host.Containers
 	if !caps.Installed {
-		return "No container engine", "Install Docker or Podman to manage containers here."
+		return "No container engine", "Install Docker or Podman to manage containers here.", model.Alert{}
 	}
-	return caps.Engine.Label() + " isn't answering", "Ryoport keeps asking and lists its containers once it answers."
+	return caps.Engine.Label() + " isn't answering", "Ryoport keeps asking and lists its containers once it answers.", model.Alert{}
 }

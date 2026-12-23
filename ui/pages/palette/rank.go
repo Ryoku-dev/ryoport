@@ -1,141 +1,79 @@
 package palette
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 	"unicode"
 )
 
-type rankItem struct {
-	Text     string
-	Resource bool
-}
+type rankItem struct{ Label, Terms string }
 
-type rankedItem struct {
-	index int
-	score int
-}
-
+// rank orders the items a query finds, best first. Every word of the query has
+// to be somewhere in an item, so more words always find less.
 func rank(query string, items []rankItem) []int {
-	query = strings.TrimSpace(query)
-	if query == "" {
-		indices := make([]int, 0, len(items))
-		for i := range items {
-			if items[i].Resource {
-				indices = append(indices, i)
-			}
-		}
-		for i := range items {
-			if !items[i].Resource {
-				indices = append(indices, i)
-			}
-		}
-		return indices
-	}
-
-	matches := make([]rankedItem, 0, len(items))
+	words := strings.Fields(strings.ToLower(query))
+	type hit struct{ index, score int }
+	hits := make([]hit, 0, len(items))
 	for i, item := range items {
-		if score, ok := fuzzyScore(query, item.Text); ok {
-			matches = append(matches, rankedItem{index: i, score: score})
+		if score, ok := scoreItem(words, item); ok {
+			hits = append(hits, hit{i, score})
 		}
 	}
-	sort.SliceStable(matches, func(i, j int) bool {
-		return matches[i].score > matches[j].score
-	})
-	indices := make([]int, len(matches))
-	for i, match := range matches {
-		indices[i] = match.index
+	slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(b.score, a.score) })
+	out := make([]int, len(hits))
+	for i, h := range hits {
+		out[i] = h.index
 	}
-	return indices
+	return out
 }
 
-func fuzzyScore(query, text string) (int, bool) {
-	needle := []rune(strings.ToLower(strings.TrimSpace(query)))
-	haystack := []rune(strings.ToLower(text))
-	if len(needle) == 0 {
-		return 0, true
-	}
-	if len(needle) > len(haystack) {
-		return 0, false
-	}
-
-	if equalRunes(needle, haystack) {
-		return 5000, true
-	}
-	contiguous := -1
-	for start := 0; start+len(needle) <= len(haystack); start++ {
-		if !equalRunes(needle, haystack[start:start+len(needle)]) {
-			continue
+func scoreItem(words []string, item rankItem) (int, bool) {
+	label, terms := strings.ToLower(item.Label), strings.ToLower(item.Terms)
+	total := 0
+	for i, word := range words {
+		score := max(10*scoreWord(word, label), scoreWord(word, terms))
+		if score == 0 {
+			return 0, false
 		}
-		extra := len(haystack) - len(needle)
-		score := 2000 - min(start+extra, 500)
+		// what a reader types first is what they want done, or its name
+		if i == 0 && strings.HasPrefix(label, word) {
+			score += 300
+		}
+		total += score
+	}
+	if len(words) > 0 {
+		// of two that match alike the shorter says less that was not asked for
+		total -= min(len(label), 99)
+	}
+	return total, true
+}
+
+// scoreWord is 0 when text does not hold word. A whole word beats the start of
+// one, which beats a piece; letters of one word in order come last.
+func scoreWord(word, text string) int {
+	best := 0
+	for _, have := range strings.FieldsFunc(text, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(",:()", r) }) {
 		switch {
-		case start == 0:
-			score = 4000 - min(extra, 500)
-		case wordStart(haystack, start):
-			score = 3000 - min(start+extra, 500)
-		}
-		contiguous = max(contiguous, score)
-	}
-	if contiguous >= 0 {
-		return contiguous, true
-	}
-
-	best := -1
-	for start, r := range haystack {
-		if r != needle[0] {
-			continue
-		}
-		at := start
-		adjacent, boundaries, gaps := 0, 0, 0
-		if wordStart(haystack, start) {
-			boundaries++
-		}
-		matched := true
-		for _, want := range needle[1:] {
-			next := at + 1
-			for next < len(haystack) && haystack[next] != want {
-				next++
-			}
-			if next == len(haystack) {
-				matched = false
-				break
-			}
-			if next == at+1 {
-				adjacent++
-			} else {
-				gaps += next - at - 1
-			}
-			if wordStart(haystack, next) {
-				boundaries++
-			}
-			at = next
-		}
-		if !matched {
-			continue
-		}
-		bonus := min(adjacent*12+boundaries*18, 400)
-		penalty := min(start+gaps*4, 700)
-		score := 1000 + bonus - penalty
-		if score > best {
-			best = score
+		case have == word:
+			return 100
+		case strings.HasPrefix(have, word):
+			best = max(best, 80)
+		case strings.Contains(have, word):
+			best = max(best, 50)
+		case len(word) >= 3 && inOrder(word, have):
+			best = max(best, 10)
 		}
 	}
-	return best, best >= 0
+	return best
 }
 
-func equalRunes(a, b []rune) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
+func inOrder(word, have string) bool {
+	rest := []rune(word)
+	for _, r := range have {
+		if len(rest) > 0 && r == rest[0] {
+			rest = rest[1:]
 		}
 	}
-	return true
-}
-
-func wordStart(text []rune, at int) bool {
-	return at == 0 || !unicode.IsLetter(text[at-1]) && !unicode.IsNumber(text[at-1])
+	return len(rest) == 0
 }

@@ -158,18 +158,5 @@ func (a *accessTab) layoutKeys(gtx layout.Context, e *env.Env, alias string) lay
 }
 
 func keyRow(e *env.Env, label, fingerprint string, action layout.Widget) common.Row {
-	return common.Row{Title: label, Detail: fingerprint, Control: action, Ruled: func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Top: e.Th.Sp.S2, Bottom: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			children := []layout.FlexChild{layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg, label)),
-					layout.Rigid(kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, fingerprint)),
-				)
-			})}
-			if action != nil {
-				children = append(children, layout.Rigid(action))
-			}
-			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx, children...)
-		})
-	}}
+	return common.Row{Title: label, Detail: fingerprint, Control: action}
 }

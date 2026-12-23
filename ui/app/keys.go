@@ -9,6 +9,8 @@ import (
 
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/acts"
 )
 
 type shortcutAction uint8
@@ -21,6 +23,7 @@ const (
 	shortcutRefresh
 	shortcutBack
 	shortcutQuit
+	shortcutHelp
 )
 
 type shortcut struct {
@@ -44,6 +47,10 @@ var shortcuts = [...]shortcut{
 	{Name: "R", Mods: key.ModShortcut, Action: shortcutRefresh},
 	{Name: key.NameEscape, Action: shortcutBack},
 	{Name: "Q", Mods: key.ModShortcut, Action: shortcutQuit},
+	{Name: "?", Mods: key.ModShift, Action: shortcutHelp},
+	{Name: "?", Action: shortcutHelp},
+	{Name: "/", Mods: key.ModShift, Action: shortcutHelp},
+	{Name: key.NameF1, Action: shortcutHelp},
 }
 
 var shortcutFilters = func() []event.Filter {
@@ -63,7 +70,7 @@ type keys struct{}
 
 func (keys) Layout(gtx layout.Context, e *env.Env, shell *shell) {
 	filters := shortcutFilters
-	if e.Nav.Confirm != nil {
+	if modal(e.Nav) {
 		filters = modalShortcutFilters
 	}
 	for {
@@ -80,15 +87,17 @@ func (keys) Layout(gtx layout.Context, e *env.Env, shell *shell) {
 			continue
 		}
 		action := found.Action
-		if e.Nav.Confirm != nil && action != shortcutBack && action != shortcutQuit {
+		if modal(e.Nav) && action != shortcutBack && action != shortcutQuit {
+			continue
+		}
+		// a bare character is text while a field has the keyboard
+		if len(found.Name) == 1 && !found.Mods.Contain(key.ModShortcut) && appkit.Typing(gtx, shell) {
 			continue
 		}
 		switch action {
 		case shortcutPalette:
 			e.Nav.Palette = true
-			shell.rail.CloseNew()
 		case shortcutSearch:
-			shell.rail.CloseNew()
 			if e.Nav.Page == store.PageCreate || e.Nav.Draft.Kind == env.DraftInstant {
 				e.Nav.FocusSearch()
 				gtx.Execute(op.InvalidateCmd{})
@@ -100,20 +109,19 @@ func (keys) Layout(gtx layout.Context, e *env.Env, shell *shell) {
 				e.Nav.Palette = true
 				break
 			}
-			if e.Class == env.Compact {
+			if e.Class == env.Compact || e.Nav.Draft.Kind != env.DraftNone {
 				e.Nav.Clear()
 			}
 			e.Nav.FocusSearch()
 			e.Nav.Palette = false
 			gtx.Execute(op.InvalidateCmd{})
 		case shortcutNew:
-			shell.rail.ToggleNew()
+			e.Nav.Menu = &env.Menu{Acts: acts.New(e, ""), FromKey: true}
 			e.Nav.Palette = false
 			gtx.Execute(op.InvalidateCmd{})
 		case shortcutDestination:
 			if page := env.Destinations[found.Index].Page; env.Offers(page, e.Snap) {
 				e.Nav.Go(page)
-				shell.rail.CloseNew()
 			}
 		case shortcutRefresh:
 			e.Ops.Refresh()
@@ -121,18 +129,127 @@ func (keys) Layout(gtx layout.Context, e *env.Env, shell *shell) {
 				shell.catalog.Refresh(e.Ops)
 			}
 		case shortcutBack:
-			if shell.rail.CloseNew() {
-				break
-			}
 			if e.Nav.Page == store.PageCreate && e.Nav.Confirm == nil && !e.Nav.Palette && shell.catalog.Back() {
 				gtx.Execute(op.InvalidateCmd{})
 			} else {
 				e.Nav.Back()
 			}
+		case shortcutHelp:
+			e.Nav.Help = !e.Nav.Help
+			gtx.Execute(op.InvalidateCmd{})
 		case shortcutQuit:
 			shell.window.Perform(system.ActionClose)
 		}
 	}
+	if !modal(e.Nav) && !e.Nav.Palette {
+		listKeys(gtx, e, shell)
+	}
+}
+
+// modal reports whether a question or a menu is over the window.
+func modal(n *env.Nav) bool {
+	return n.Confirm != nil || n.Prompt != nil || n.Menu != nil || n.Help
+}
+
+var listFilters = func() []event.Filter {
+	filters := []event.Filter{
+		key.Filter{Name: key.NameUpArrow}, key.Filter{Name: key.NameDownArrow},
+		key.Filter{Name: key.NameHome}, key.Filter{Name: key.NameEnd},
+		key.Filter{Name: key.NamePageUp}, key.Filter{Name: key.NamePageDown},
+		key.Filter{Name: key.NameReturn, Optional: key.ModShortcut}, key.Filter{Name: key.NameEnter, Optional: key.ModShortcut},
+		key.Filter{Name: key.NameDeleteForward}, key.Filter{Name: "A", Required: key.ModShortcut},
+	}
+	for _, letter := range "JKXMSRPTOLFEC" {
+		filters = append(filters, key.Filter{Name: key.Name(letter)})
+	}
+	return filters
+}()
+
+// listKeys moves through the list on screen and acts on its current row. The
+// list itself needs no focus for it, so the keys go on working after a click
+// on a button.
+func listKeys(gtx layout.Context, e *env.Env, shell *shell) {
+	for {
+		got, ok := gtx.Event(listFilters...)
+		if !ok {
+			return
+		}
+		press, ok := got.(key.Event)
+		if !ok || press.State != key.Press || e.Nav.Page == store.PageCreate || e.Nav.Draft.Kind != env.DraftNone {
+			continue
+		}
+		letter := len(press.Name) == 1 && press.Modifiers == 0 || press.Name == key.NameDeleteForward
+		if letter && appkit.Typing(gtx, shell) {
+			continue
+		}
+		pageRows := 10
+		switch press.Name {
+		case key.NameUpArrow, "K":
+			move(gtx, e.Nav, -1)
+		case key.NameDownArrow, "J":
+			move(gtx, e.Nav, 1)
+		case key.NameHome:
+			move(gtx, e.Nav, -farAway)
+		case key.NameEnd:
+			move(gtx, e.Nav, farAway)
+		case key.NamePageUp, key.NamePageDown:
+			way := 1
+			if press.Name == key.NamePageUp {
+				way = -1
+			}
+			if e.Nav.Selected == "" && len(e.Nav.Rows) > 0 {
+				move(gtx, e.Nav, way*pageRows)
+			} else {
+				e.Nav.ScrollBy(.85 * float32(way))
+			}
+		case key.NameReturn, key.NameEnter:
+			id := e.Nav.Cursor
+			switch {
+			case id == "":
+				move(gtx, e.Nav, 1)
+			case press.Modifiers != 0 || e.Nav.Shows(id):
+				acts.Main(e, id)
+			default:
+				e.Nav.Select(id)
+			}
+		case "A":
+			for _, id := range e.Nav.Rows {
+				if !e.Nav.Marked[id] {
+					e.Nav.Mark(id)
+				}
+			}
+		case "X":
+			if e.Nav.Cursor != "" {
+				e.Nav.Mark(e.Nav.Cursor)
+				e.Nav.Move(1)
+			}
+		case "M":
+			if targets := e.Nav.Targets(); len(targets) == 1 {
+				e.Nav.Menu = &env.Menu{Acts: acts.For(e, targets[0]), FromKey: true}
+			} else if len(targets) > 1 {
+				e.Nav.Menu = &env.Menu{Acts: acts.Bulk(e, targets), FromKey: true}
+			}
+		case key.NameDeleteForward:
+			acts.Key(e, "Del", e.Nav.Targets())
+		default:
+			acts.Key(e, string(press.Name), e.Nav.Targets())
+		}
+		gtx.Execute(op.InvalidateCmd{})
+	}
+}
+
+// farAway is further than any list or page is long.
+const farAway = 10000
+
+// move goes to another row, or scrolls a page that has no rows.
+func move(gtx layout.Context, n *env.Nav, delta int) {
+	if len(n.Rows) == 0 {
+		n.ScrollBy(.15 * float32(delta))
+		return
+	}
+	n.Move(delta)
+	// a clicked row keeps the focus, and Enter would press that one again
+	gtx.Execute(key.FocusCmd{})
 }
 
 func shortcutFor(event key.Event) (shortcut, bool) {

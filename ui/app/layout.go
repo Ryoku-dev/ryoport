@@ -18,13 +18,19 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/pages/fleet"
 )
 
+const (
+	// paneGap stands the panes clear of the window's edge and of each other.
+	paneGap      = unit.Dp(8)
+	listMedium   = unit.Dp(280)
+	listExpanded = unit.Dp(320)
+)
+
 type workView uint8
 
 const (
 	workHome workView = iota
-	workMachinesOverview
-	workServersOverview
-	workContainersOverview
+	// workSection is the section's own table, with nothing open.
+	workSection
 	workServer
 	workMachine
 	workConsole
@@ -68,10 +74,10 @@ func windowClass(width unit.Dp) env.Class {
 	return env.ClassFor(width)
 }
 
-// fullWindow reports whether page takes the whole window beside the rail,
-// with no list pane: Home, the catalogue, Activity and Settings.
-func fullWindow(page store.Page) bool {
-	return !page.Section()
+// besideList reports whether the work pane shares the window with its
+// section's list: something in the section is open.
+func besideList(nav env.Nav, snapshot *store.Snapshot) bool {
+	return nav.Page.Section() && chooseWork(nav, snapshot) != workSection
 }
 
 func chooseWork(nav env.Nav, snapshot *store.Snapshot) workView {
@@ -116,13 +122,7 @@ func chooseWork(nav env.Nav, snapshot *store.Snapshot) workView {
 			}
 		}
 	}
-	switch nav.Page {
-	case store.PageServers:
-		return workServersOverview
-	case store.PageContainers:
-		return workContainersOverview
-	}
-	return workMachinesOverview
+	return workSection
 }
 
 func (s *shell) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
@@ -143,42 +143,31 @@ func (s *shell) sectionList(page store.Page) *fleet.View {
 }
 
 func (s *shell) layoutWide(gtx layout.Context, e *env.Env) layout.Dimensions {
-	width := gtx.Constraints.Max.X
-	height := gtx.Constraints.Max.Y
-	frame := e.Th.Spec().Size
-	railWidth := gtx.Dp(unit.Dp(frame.RailMedium))
-	listWidth := gtx.Dp(unit.Dp(frame.ListMedium))
-	if e.Class == env.Expanded {
-		railWidth = gtx.Dp(unit.Dp(frame.RailExpanded))
-		listWidth = gtx.Dp(unit.Dp(frame.ListExpanded))
-	}
-	gap := gtx.Dp(unit.Dp(frame.PaneGap))
-	top := gtx.Dp(unit.Dp(frame.PaneTop))
-	paneHeight := height - top
-
-	layoutAt(gtx, image.Point{}, image.Pt(railWidth, height), func(gtx layout.Context) layout.Dimensions {
-		return s.rail.Layout(gtx, e)
+	size := gtx.Constraints.Max
+	gap := gtx.Dp(paneGap)
+	side := gtx.Dp(sidebarWidth(e.Class))
+	layoutAt(gtx, image.Point{}, image.Pt(side, size.Y), func(gtx layout.Context) layout.Dimensions {
+		return s.sidebar.Layout(gtx, e)
 	})
 
-	contentX := railWidth + gap
-	if fullWindow(e.Nav.Page) {
-		layoutAt(gtx, image.Pt(contentX, top), image.Pt(width-contentX, paneHeight), func(gtx layout.Context) layout.Dimensions {
-			return s.layoutPane(gtx, e, true, s.workPage(e))
+	x, height := side, size.Y-2*gap
+	if besideList(*e.Nav, e.Snap) {
+		width := gtx.Dp(listMedium)
+		if e.Class == env.Expanded {
+			width = gtx.Dp(listExpanded)
+		}
+		list := s.sectionList(e.Nav.Page)
+		layoutAt(gtx, image.Pt(x, gap), image.Pt(width, height), func(gtx layout.Context) layout.Dimensions {
+			return s.layoutPane(gtx, e, false, func(gtx layout.Context) layout.Dimensions {
+				return list.Beside(gtx, e)
+			})
 		})
-		return layout.Dimensions{Size: image.Pt(width, height)}
+		x += width + gap
 	}
-
-	list := s.sectionList(e.Nav.Page)
-	layoutAt(gtx, image.Pt(contentX, top), image.Pt(listWidth, paneHeight), func(gtx layout.Context) layout.Dimensions {
-		return s.layoutPane(gtx, e, false, func(gtx layout.Context) layout.Dimensions {
-			return list.Layout(gtx, e)
-		})
-	})
-	workX := contentX + listWidth + gap
-	layoutAt(gtx, image.Pt(workX, top), image.Pt(width-workX, paneHeight), func(gtx layout.Context) layout.Dimensions {
+	layoutAt(gtx, image.Pt(x, gap), image.Pt(size.X-gap-x, height), func(gtx layout.Context) layout.Dimensions {
 		return s.layoutPane(gtx, e, true, s.workPage(e))
 	})
-	return layout.Dimensions{Size: image.Pt(width, height)}
+	return layout.Dimensions{Size: size}
 }
 
 func (s *shell) layoutCompact(gtx layout.Context, e *env.Env) layout.Dimensions {
@@ -190,40 +179,17 @@ func (s *shell) layoutCompact(gtx layout.Context, e *env.Env) layout.Dimensions 
 	top := gtx.Dp(unit.Dp(frame.PaneTop))
 	paneHeight := max(0, height-bottomHeight-gap-top)
 
-	work := compactShowsWork(*e.Nav, e.Snap)
-	var body layout.Widget
-	switch {
-	case fullWindow(e.Nav.Page):
-		body = s.workPage(e)
-	case work:
+	body := s.workPage(e)
+	if besideList(*e.Nav, e.Snap) {
 		body = s.compactWorkPage(e)
-	default:
-		list := s.sectionList(e.Nav.Page)
-		body = func(gtx layout.Context) layout.Dimensions { return list.Layout(gtx, e) }
 	}
 	layoutAt(gtx, image.Pt(0, top), image.Pt(width, paneHeight), func(gtx layout.Context) layout.Dimensions {
-		return s.layoutPane(gtx, e, work || fullWindow(e.Nav.Page), body)
+		return s.layoutPane(gtx, e, true, body)
 	})
 	layoutAt(gtx, image.Pt(0, height-bottomHeight), image.Pt(width, bottomHeight), func(gtx layout.Context) layout.Dimensions {
 		return s.rail.LayoutBottom(gtx, e)
 	})
 	return layout.Dimensions{Size: image.Pt(width, height)}
-}
-
-// compactShowsWork reports whether a compact section shows its work pane in
-// place of its list: a draft, or a resource the section lists.
-func compactShowsWork(nav env.Nav, snapshot *store.Snapshot) bool {
-	if !nav.Page.Section() {
-		return false
-	}
-	if nav.Draft.Kind != env.DraftNone {
-		return true
-	}
-	if snapshot == nil || nav.Selected == "" {
-		return false
-	}
-	resource, ok := snapshot.Resource(nav.Selected)
-	return ok && nav.Page.Lists(resource.Kind)
 }
 
 func (s *shell) workPage(e *env.Env) layout.Widget {
@@ -234,12 +200,8 @@ func (s *shell) workPage(e *env.Env) layout.Widget {
 			return s.activity.Layout(gtx, e)
 		case workSettings:
 			return s.settings.Layout(gtx, e)
-		case workMachinesOverview:
-			return s.machinesOverview.Layout(gtx, e)
-		case workServersOverview:
-			return s.serversOverview.Layout(gtx, e)
-		case workContainersOverview:
-			return s.containersOverview.Layout(gtx, e)
+		case workSection:
+			return s.sectionList(e.Nav.Page).Layout(gtx, e)
 		case workServer:
 			return s.server.Layout(gtx, e)
 		case workMachine:
@@ -291,20 +253,22 @@ func (s *shell) compactWorkPage(e *env.Env) layout.Widget {
 }
 
 func (s *shell) layoutPane(gtx layout.Context, e *env.Env, work bool, body layout.Widget) layout.Dimensions {
-	size := gtx.Constraints.Max
-	corner := gtx.Dp(unit.Dp(e.Th.Spec().Corner.Pane))
-	path := clip.RRect{Rect: image.Rectangle{Max: size}, NW: corner, NE: corner}.Path(gtx.Ops)
-	if !e.Th.Spec().Round {
-		path = kit.Shape(gtx, e.Th, image.Rectangle{Max: size}, corner, corner, 0, 0)
+	th, size := e.Th, gtx.Constraints.Max
+	bounds := image.Rectangle{Max: size}
+	corner, ink := th.Spec().Corner.Pane, th.Planes().Pane
+	if corner == 0 {
+		corner = th.Spec().Corner.Card
+	}
+	if th.Spec().Look.Engraved {
+		ink = th.R.Stone2
+	}
+	kit.FillPart(gtx, th, bounds, corner, ink)
+	path := clip.UniformRRect(bounds, gtx.Dp(unit.Dp(corner))).Path(gtx.Ops)
+	if !th.Spec().Round {
+		cut := gtx.Dp(unit.Dp(corner))
+		path = kit.Shape(gtx, th, bounds, cut, cut, cut, cut)
 	}
 	stack := clip.Outline{Path: path}.Op().Push(gtx.Ops)
-	pane := kit.Pane{Kind: kit.PaneList}
-	if work {
-		pane.Kind = kit.PaneWork
-	}
-	pane.Layout(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
-		return layout.Dimensions{Size: size}
-	})
 
 	strip := 0
 	if s.customDecorations() {

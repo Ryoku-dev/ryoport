@@ -85,20 +85,7 @@ func (t *tunnelsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server
 }
 
 func tunnelRow(e *env.Env, kind, spec, opened string, action layout.Widget) common.Row {
-	return common.Row{Title: spec, Detail: kind + ", " + strings.ToLower(opened[:1]) + opened[1:], Control: action, Ruled: func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Top: e.Th.Sp.S2, Bottom: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
-				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg, kind)),
-						layout.Rigid(kit.Text(e.Th, e.Th.T.Mono, e.Th.R.Fg2, spec)),
-						layout.Rigid(kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, opened)),
-					)
-				}),
-				layout.Rigid(action),
-			)
-		})
-	}}
+	return common.Row{Title: spec, Detail: kind + ", " + strings.ToLower(opened[:1]) + opened[1:], Control: action}
 }
 
 func validateTunnelSpec(value string) string {

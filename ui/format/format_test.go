@@ -70,3 +70,13 @@ func TestAgo(t *testing.T) {
 		}
 	}
 }
+
+func TestParseSize(t *testing.T) {
+	for in, want := range map[string]int64{
+		"8G": 8 << 30, "512 MiB": 512 << 20, "1.5T": 3 << 39, "2048": 2 << 30, "64gb": 64 << 30, "auto": 0, "": 0, "-4G": 0,
+	} {
+		if got := ParseSize(in); got != want {
+			t.Errorf("ParseSize(%q) = %d, want %d", in, got, want)
+		}
+	}
+}

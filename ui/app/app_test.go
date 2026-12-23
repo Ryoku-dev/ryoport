@@ -53,16 +53,16 @@ func TestChooseWork(t *testing.T) {
 		want workView
 	}{
 		{name: "home", nav: env.Nav{Page: store.PageHome}, want: workHome},
-		{name: "machines overview", nav: env.Nav{Page: store.PageMachines}, want: workMachinesOverview},
-		{name: "servers overview", nav: env.Nav{Page: store.PageServers}, want: workServersOverview},
-		{name: "containers overview", nav: env.Nav{Page: store.PageContainers}, want: workContainersOverview},
+		{name: "machines", nav: env.Nav{Page: store.PageMachines}, want: workSection},
+		{name: "servers", nav: env.Nav{Page: store.PageServers}, want: workSection},
+		{name: "containers", nav: env.Nav{Page: store.PageContainers}, want: workSection},
 		{name: "server", nav: env.Nav{Page: store.PageServers, Selected: serverID}, want: workServer},
 		{name: "console", nav: env.Nav{Page: store.PageServers, Selected: consoleID}, want: workConsole},
 		{name: "machine", nav: env.Nav{Page: store.PageMachines, Selected: machineID}, want: workMachine},
 		{name: "passthrough", nav: env.Nav{Page: store.PageMachines, Selected: passthroughID}, want: workPassthrough},
 		{name: "container", nav: env.Nav{Page: store.PageContainers, Selected: containerID}, want: workContainer},
-		{name: "selection of another section", nav: env.Nav{Page: store.PageServers, Selected: machineID}, want: workServersOverview},
-		{name: "missing selection", nav: env.Nav{Page: store.PageServers, Selected: "server:missing"}, want: workServersOverview},
+		{name: "selection of another section", nav: env.Nav{Page: store.PageServers, Selected: machineID}, want: workSection},
+		{name: "missing selection", nav: env.Nav{Page: store.PageServers, Selected: "server:missing"}, want: workSection},
 		{name: "catalog", nav: env.Nav{Page: store.PageCreate}, want: workCatalog},
 		{name: "activity", nav: env.Nav{Page: store.PageActivity, Draft: env.Draft{Kind: env.DraftServer}}, want: workActivity},
 		{name: "settings", nav: env.Nav{Page: store.PageSettings}, want: workSettings},
@@ -82,7 +82,7 @@ func TestChooseWork(t *testing.T) {
 	}
 }
 
-func TestCompactShowsWork(t *testing.T) {
+func TestTheListStandsBesideWhatIsOpen(t *testing.T) {
 	machineID := model.NewID(model.KindMachine, "debian")
 	snapshot := &store.Snapshot{Resources: []model.Resource{
 		{ID: machineID, Kind: model.KindMachine},
@@ -100,8 +100,8 @@ func TestCompactShowsWork(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := compactShowsWork(test.nav, snapshot); got != test.want {
-				t.Fatalf("compactShowsWork() = %v, want %v", got, test.want)
+			if got := besideList(test.nav, snapshot); got != test.want {
+				t.Fatalf("besideList() = %v, want %v", got, test.want)
 			}
 		})
 	}

@@ -25,7 +25,11 @@ type Press struct {
 	lithic.Click
 	// Listed is a row of a RowList, which glides the selection in Lithic.
 	Listed bool
-	plane  lithic.PressPlane
+	// Lead and Trail stand at the ends of a Row, on its plane but outside the
+	// button: Gio hands a press to every area under it, so a control inside the
+	// button would also press the row.
+	Lead, Trail layout.Widget
+	plane       lithic.PressPlane
 	// a segment's inner corner, in dp, and how far it has turned to the chosen plane
 	inner, chosen anim.Tween
 }
@@ -69,10 +73,12 @@ func (p *Press) Card(gtx layout.Context, th *theme.Theme, label string, cut unit
 func (p *Press) Row(gtx layout.Context, th *theme.Theme, label string, first, last, selected bool, body layout.Widget) layout.Dimensions {
 	spec := th.Spec()
 	if !segmented(th) {
-		return p.Layout(gtx, th, label, RowCorner(th), selected, false, body)
+		return p.over(gtx, th, RowCorner(th), selected, false, func(gtx layout.Context) layout.Dimensions {
+			return p.rowButton(gtx, label, selected, body)
+		})
 	}
 	record := op.Record(gtx.Ops)
-	dims := p.button(gtx, label, selected, body)
+	dims := p.rowButton(gtx, label, selected, body)
 	call := record.Stop()
 	bounds := image.Rectangle{Max: dims.Size}
 
@@ -123,6 +129,22 @@ func segmentCorners(gtx layout.Context, th *theme.Theme, bounds image.Rectangle,
 		bottom = px(th.Spec().Corner.Row)
 	}
 	return [4]int{top, top, bottom, bottom}
+}
+
+func (p *Press) rowButton(gtx layout.Context, label string, selected bool, body layout.Widget) layout.Dimensions {
+	button := func(gtx layout.Context) layout.Dimensions { return p.button(gtx, label, selected, body) }
+	if p.Lead == nil && p.Trail == nil {
+		return button(gtx)
+	}
+	children := make([]layout.FlexChild, 0, 3)
+	if p.Lead != nil {
+		children = append(children, layout.Rigid(p.Lead))
+	}
+	children = append(children, layout.Flexed(1, button))
+	if p.Trail != nil {
+		children = append(children, layout.Rigid(p.Trail))
+	}
+	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, children...)
 }
 
 func (p *Press) button(gtx layout.Context, label string, selected bool, body layout.Widget) layout.Dimensions {

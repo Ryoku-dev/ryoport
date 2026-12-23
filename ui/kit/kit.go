@@ -110,6 +110,8 @@ func CardSurface(gtx layout.Context, th *theme.Theme, bounds image.Rectangle, cu
 	if spec := th.Spec(); spec.Look.Layer {
 		for cut = 1; cut < 99 && th.Design.Corner(float32(cut), 999, 999) < spec.Corner.Card; cut++ {
 		}
+	} else {
+		lithic.Fill(gtx, th, bounds, gtx.Dp(cut), th.R.Stone4)
 	}
 	lithic.SlabSurface(gtx, th, bounds, gtx.Dp(cut), th.R.Slab)
 }

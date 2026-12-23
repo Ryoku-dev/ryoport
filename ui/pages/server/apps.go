@@ -7,7 +7,6 @@ import (
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 
 	"gioui.org/layout"
-	"gioui.org/unit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/remote"
 	"github.com/ryoku-dev/ryoport/internal/store"
@@ -96,26 +95,7 @@ func stateRow(e *env.Env, name, state, detail string, action layout.Widget) comm
 			layout.Rigid(action),
 		)
 	}
-	return common.Row{Title: name, Detail: detail, Control: control, Wide: true, Ruled: func(gtx layout.Context) layout.Dimensions {
-		proof := word
-		if detail != "" {
-			proof += ", " + detail
-		}
-		return layout.Inset{Top: e.Th.Sp.S2, Bottom: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return kit.Flake(gtx, e.Th, tone, -1, unit.Dp(10))
-				}),
-				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg, name)),
-						layout.Rigid(kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, proof)),
-					)
-				}),
-				layout.Rigid(action),
-			)
-		})
-	}}
+	return common.Row{Title: name, Detail: detail, Control: control, Wide: true}
 }
 
 func displayWord(value string) string {

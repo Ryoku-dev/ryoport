@@ -54,16 +54,7 @@ func mountRow(th *theme.Theme, mount docker.Mount) common.Row {
 	if mount.ReadOnly {
 		access = kit.Text(th, th.T.Caption, th.R.Fg2, "Read only")
 	}
-	return common.Row{Title: title, Detail: where, Control: access, Ruled: lineRow(th, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S1)}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return kit.Label{Style: th.T.Mono, Color: th.R.Fg}.Layout(gtx, th, title)
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return kit.Label{Style: th.T.Caption, Color: th.R.Fg3, MaxLines: 2}.Layout(gtx, th, where)
-			}),
-		)
-	}, access)}
+	return common.Row{Title: title, Detail: where, Control: access}
 }
 
 func mountKind(kind string) string {

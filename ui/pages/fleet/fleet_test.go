@@ -2,10 +2,12 @@ package fleet
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
+	"github.com/ryoku-dev/ryoport/ui/env"
 )
 
 func TestQueryMatches(t *testing.T) {
@@ -40,209 +42,122 @@ func TestQueryMatches(t *testing.T) {
 	}
 }
 
-func TestFilterResources(t *testing.T) {
+func TestRowsOf(t *testing.T) {
 	resources := []model.Resource{
-		{ID: "machine:ubuntu", Kind: model.KindMachine, Name: "Ubuntu", Detail: "4 cores", Tags: []string{"work"}},
-		{ID: "passthrough:gpu", Kind: model.KindPassthrough, Name: "win11-gpu", Detail: "Looking Glass"},
+		{ID: "machine:ubuntu", Kind: model.KindMachine, Name: "Ubuntu", Tags: []string{"work"}},
+		{ID: "passthrough:gpu", Kind: model.KindPassthrough, Name: "win11-gpu"},
 		{ID: "server:ally", Kind: model.KindServer, Name: "ally", Detail: "root@host", Tags: []string{"production"}},
-		{ID: "console:router", Kind: model.KindConsole, Name: "router", Detail: "/dev/ttyUSB0"},
-		{ID: "container:shop-web-1", Kind: model.KindContainer, Name: "shop-web-1", Detail: "nginx:1.27", Group: "shop"},
+		{ID: "console:router", Kind: model.KindConsole, Name: "router"},
+		{ID: "container:shop-web-1", Kind: model.KindContainer, Name: "shop-web-1", Group: "shop"},
 	}
-	tests := []struct {
+	for _, test := range []struct {
 		name  string
 		page  store.Page
-		show  serverShow
 		query string
 		want  []model.ID
 	}{
-		{name: "machines include passthrough", page: store.PageMachines, want: []model.ID{"machine:ubuntu", "passthrough:gpu"}},
-		{name: "servers include consoles", page: store.PageServers, want: []model.ID{"server:ally", "console:router"}},
-		{name: "servers narrowed to SSH", page: store.PageServers, show: showSSH, want: []model.ID{"server:ally"}},
-		{name: "servers narrowed to consoles", page: store.PageServers, show: showConsoles, want: []model.ID{"console:router"}},
-		{name: "server facts query", page: store.PageServers, query: "ROOT@H", want: []model.ID{"server:ally"}},
-		{name: "containers by project", page: store.PageContainers, query: "SHOP", want: []model.ID{"container:shop-web-1"}},
-		{name: "query never leaks across sections", page: store.PageMachines, query: "production", want: nil},
-		{name: "Home lists nothing", page: store.PageHome, want: nil},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			got := resourceIDs(filterResources(resources, test.page, test.show, test.query))
-			if !reflect.DeepEqual(got, test.want) {
-				t.Fatalf("filterResources() = %v, want %v", got, test.want)
-			}
-		})
+		{"machines include passthrough", store.PageMachines, "", []model.ID{"machine:ubuntu", "passthrough:gpu"}},
+		{"servers include consoles", store.PageServers, "", []model.ID{"server:ally", "console:router"}},
+		{"by address", store.PageServers, "ROOT@H", []model.ID{"server:ally"}},
+		{"by project", store.PageContainers, "SHOP", []model.ID{"container:shop-web-1"}},
+		{"never across sections", store.PageMachines, "production", nil},
+		{"Home lists nothing", store.PageHome, "", nil},
+	} {
+		if got := ids(rowsOf(resources, test.page, test.query)); !slices.Equal(got, test.want) {
+			t.Errorf("%s: rowsOf() = %v, want %v", test.name, got, test.want)
+		}
 	}
 }
 
-func TestGroupByProjectKeepsAStackTogether(t *testing.T) {
-	groups := groupByProject([]model.Resource{
-		{ID: "container:shop-worker", State: model.StateError, Group: "shop"},
-		{ID: "container:shop-db", State: model.StateStopped, Group: "shop"},
-		{ID: "container:shop-web", State: model.StateRunning, Group: "shop"},
-		{ID: "container:redis", State: model.StateRunning},
-		{ID: "container:blog-web", State: model.StateRunning, Group: "blog", Pinned: true},
-	})
-	var titles []string
-	var ids [][]model.ID
-	for _, group := range groups {
-		titles = append(titles, group.Title)
-		ids = append(ids, resourceIDs(group.Resources))
+func titlesAndIDs(groups []Group) (titles []string, all [][]model.ID) {
+	for _, g := range groups {
+		titles = append(titles, g.Title)
+		all = append(all, ids(g.Rows))
 	}
-	if want := []string{"Needs you", "Pinned", "shop", "Not in a project"}; !reflect.DeepEqual(titles, want) {
+	return titles, all
+}
+
+// A stack stays together, in the same order, whatever each of its containers
+// does: a row that jumps away while it restarts cannot be clicked.
+func TestContainersKeepTheirPlace(t *testing.T) {
+	rows := []model.Resource{
+		{ID: "container:shop-worker", Name: "shop-worker", Kind: model.KindContainer, State: model.StateRunning, Group: "shop"},
+		{ID: "container:shop-db", Name: "shop-db", Kind: model.KindContainer, State: model.StateStopped, Group: "shop"},
+		{ID: "container:redis", Name: "redis", Kind: model.KindContainer, State: model.StateRunning},
+		{ID: "container:blog-web", Name: "blog-web", Kind: model.KindContainer, State: model.StateRunning, Group: "blog", Pinned: true},
+	}
+	before := groupRows(store.PageContainers, rows)
+	titles, all := titlesAndIDs(before)
+	if want := []string{"Pinned", "shop", "Not in a project"}; !slices.Equal(titles, want) {
 		t.Fatalf("titles = %v, want %v", titles, want)
 	}
-	want := [][]model.ID{{"container:shop-worker"}, {"container:blog-web"}, {"container:shop-web", "container:shop-db"}, {"container:redis"}}
-	if !reflect.DeepEqual(ids, want) {
-		t.Fatalf("groups = %v, want %v", ids, want)
+	if want := []model.ID{"container:shop-db", "container:shop-worker"}; !slices.Equal(all[1], want) || before[1].Project != "shop" {
+		t.Fatalf("shop = %v (project %q), want %v", all[1], before[1].Project, want)
+	}
+	rows[0].State = model.StateError
+	if _, after := titlesAndIDs(groupRows(store.PageContainers, rows)); !reflect.DeepEqual(after, all) {
+		t.Fatalf("rows moved from %v to %v when a container failed", all, after)
+	}
+}
+
+func TestMachinesAndServersGroups(t *testing.T) {
+	titles, _ := titlesAndIDs(groupRows(store.PageMachines, []model.Resource{
+		{ID: "machine:a", State: model.StateStopped, Kind: model.KindMachine}, {ID: "machine:b", State: model.StateRunning, Kind: model.KindMachine},
+	}))
+	if want := []string{"Running", "Stopped"}; !slices.Equal(titles, want) {
+		t.Errorf("machines = %v, want %v", titles, want)
+	}
+	titles, _ = titlesAndIDs(groupRows(store.PageServers, []model.Resource{
+		{ID: "console:r", Kind: model.KindConsole}, {ID: "server:z", Kind: model.KindServer}, {ID: "server:y", Kind: model.KindServer, Group: "Work"},
+	}))
+	if want := []string{"Work", "Servers", "Consoles"}; !slices.Equal(titles, want) {
+		t.Errorf("servers = %v, want %v", titles, want)
+	}
+}
+
+func TestSortRowsPutsUnknownLast(t *testing.T) {
+	load := map[model.ID]float64{"server:a": .2, "server:c": .9}
+	by := column{of: func(_ *env.Env, r model.Resource) cell {
+		if v, ok := load[r.ID]; ok {
+			return share(v)
+		}
+		return cell{meter: -1}
+	}}
+	rows := []model.Resource{{ID: "server:a", Name: "a"}, {ID: "server:b", Name: "b"}, {ID: "server:c", Name: "c"}}
+	if got, want := ids(sortRows(nil, rows, by, true)), []model.ID{"server:c", "server:a", "server:b"}; !slices.Equal(got, want) {
+		t.Errorf("most first = %v, want %v", got, want)
+	}
+	if got, want := ids(sortRows(nil, rows, by, false)), []model.ID{"server:a", "server:c", "server:b"}; !slices.Equal(got, want) {
+		t.Errorf("least first = %v, want %v", got, want)
 	}
 }
 
 func TestSectionSentence(t *testing.T) {
 	snapshot := &store.Snapshot{Resources: []model.Resource{
-		{Kind: model.KindMachine, State: model.StateRunning},
-		{Kind: model.KindMachine, State: model.StateRunning},
+		{Kind: model.KindMachine, State: model.StateRunning}, {Kind: model.KindMachine, State: model.StateStopped},
 		{Kind: model.KindPassthrough, State: model.StateError},
-		{Kind: model.KindServer, State: model.StateOnline},
-		{Kind: model.KindServer, State: model.StateOffline},
+		{Kind: model.KindServer, State: model.StateOnline}, {Kind: model.KindServer, State: model.StateOnline},
+		{Kind: model.KindConsole, State: model.StateOffline},
 	}}
-	text := func(page store.Page) (string, string) {
-		spans, attention := sectionSentence(page, snapshot)
-		var whole, amber string
-		for i, span := range spans {
-			whole += span.Text
-			if i == attention {
-				amber = span.Text
-			}
+	for page, want := range map[store.Page]string{
+		store.PageMachines: "1 of 3 running, 1 needs you",
+		store.PageServers:  "2 of 2 servers up, 1 console",
+	} {
+		spans, _ := sectionSentence(page, snapshot)
+		got := ""
+		for _, span := range spans {
+			got += span.Text
 		}
-		return whole, amber
-	}
-	if whole, amber := text(store.PageMachines); whole != "2 running, 1 needs you." || amber != "1 needs you" {
-		t.Fatalf("machines = %q, amber %q", whole, amber)
-	}
-	if whole, amber := text(store.PageServers); whole != "1 answering, 1 offline." || amber != "" {
-		t.Fatalf("servers = %q, amber %q", whole, amber)
-	}
-}
-
-func TestGroupResources(t *testing.T) {
-	resources := []model.Resource{
-		{ID: "machine:stopped", State: model.StateStopped},
-		{ID: "machine:running", State: model.StateRunning},
-		{ID: "server:failed", State: model.StateError},
-		{ID: "machine:creating", State: model.StateCreating},
-		{ID: "machine:pinned-running", State: model.StateRunning, Pinned: true},
-	}
-	tests := []struct {
-		name      string
-		resources []model.Resource
-		wantKinds []groupKind
-		wantIDs   [][]model.ID
-	}{
-		{
-			name:      "fixed group order",
-			resources: resources,
-			wantKinds: []groupKind{groupNeeds, groupPinned, groupRunning, groupBecoming, groupStopped},
-			wantIDs: [][]model.ID{
-				{"server:failed"},
-				{"machine:pinned-running"},
-				{"machine:running"},
-				{"machine:creating"},
-				{"machine:stopped"},
-			},
-		},
-		{
-			name:      "empty groups hidden",
-			resources: resources[1:2],
-			wantKinds: []groupKind{groupRunning},
-			wantIDs:   [][]model.ID{{"machine:running"}},
-		},
-		{name: "empty fleet", wantKinds: []groupKind{}, wantIDs: [][]model.ID{}},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			groups := groupResources(test.resources)
-			gotKinds := make([]groupKind, len(groups))
-			gotIDs := make([][]model.ID, len(groups))
-			for i, group := range groups {
-				gotKinds[i] = group.Kind
-				gotIDs[i] = resourceIDs(group.Resources)
-			}
-			if !reflect.DeepEqual(gotKinds, test.wantKinds) {
-				t.Fatalf("group kinds = %v, want %v", gotKinds, test.wantKinds)
-			}
-			if !reflect.DeepEqual(gotIDs, test.wantIDs) {
-				t.Fatalf("group resources = %v, want %v", gotIDs, test.wantIDs)
-			}
-		})
-	}
-}
-
-func TestPinnedNeedsYouStaysAheadOfPinnedStopped(t *testing.T) {
-	groups := groupResources([]model.Resource{
-		{ID: "server:auth", State: model.StateNeedsAuth, Pinned: true},
-		{ID: "console:stopped", State: model.StateStopped, Pinned: true},
-	})
-	gotKinds := make([]groupKind, len(groups))
-	gotIDs := make([][]model.ID, len(groups))
-	for i, group := range groups {
-		gotKinds[i] = group.Kind
-		gotIDs[i] = resourceIDs(group.Resources)
-	}
-	if want := []groupKind{groupNeeds, groupPinned}; !reflect.DeepEqual(gotKinds, want) {
-		t.Fatalf("group kinds = %v, want %v", gotKinds, want)
-	}
-	if want := [][]model.ID{{"server:auth"}, {"console:stopped"}}; !reflect.DeepEqual(gotIDs, want) {
-		t.Fatalf("group resources = %v, want %v", gotIDs, want)
-	}
-}
-
-func TestMoveSelection(t *testing.T) {
-	resources := []model.Resource{{ID: "machine:a"}, {ID: "server:b"}, {ID: "console:c"}}
-	tests := []struct {
-		name    string
-		rows    []model.Resource
-		current model.ID
-		delta   int
-		want    model.ID
-	}{
-		{name: "down from none starts first", rows: resources, delta: 1, want: "machine:a"},
-		{name: "up from none starts last", rows: resources, delta: -1, want: "console:c"},
-		{name: "down", rows: resources, current: "machine:a", delta: 1, want: "server:b"},
-		{name: "up", rows: resources, current: "console:c", delta: -1, want: "server:b"},
-		{name: "top clamps", rows: resources, current: "machine:a", delta: -1, want: "machine:a"},
-		{name: "bottom clamps", rows: resources, current: "console:c", delta: 1, want: "console:c"},
-		{name: "missing current starts first", rows: resources, current: "server:gone", delta: 1, want: "machine:a"},
-		{name: "empty", current: "server:b", delta: 1, want: ""},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			if got := moveSelection(test.rows, test.current, test.delta); got != test.want {
-				t.Fatalf("moveSelection() = %q, want %q", got, test.want)
-			}
-		})
-	}
-}
-
-func resourceIDs(resources []model.Resource) []model.ID {
-	if len(resources) == 0 {
-		return nil
-	}
-	ids := make([]model.ID, len(resources))
-	for i := range resources {
-		ids[i] = resources[i].ID
-	}
-	return ids
-}
-
-// A group's rows join one another and a header starts a new run, so in Material each group of
-// the list is one segmented run.
-func TestJoinsFollowTheGroups(t *testing.T) {
-	head, row := listEntry{kind: entryHeader}, listEntry{kind: entryResource}
-	entries := []listEntry{head, row, row, row, head, row}
-	want := map[int][2]bool{1: {false, true}, 2: {true, true}, 3: {true, false}, 5: {false, false}}
-	for i, w := range want {
-		if above, below := joins(entries, i); above != w[0] || below != w[1] {
-			t.Errorf("entry %d joins above %v below %v, want %v %v", i, above, below, w[0], w[1])
+		if got != want {
+			t.Errorf("%s = %q, want %q", page, got, want)
 		}
 	}
+}
+
+func ids(resources []model.Resource) []model.ID {
+	var out []model.ID
+	for _, r := range resources {
+		out = append(out, r.ID)
+	}
+	return out
 }

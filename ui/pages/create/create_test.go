@@ -184,43 +184,6 @@ func TestCloudSearchChangesOnlyDefaultName(t *testing.T) {
 	}
 }
 
-func TestAvailableItemKindsForHost(t *testing.T) {
-	tests := []struct {
-		name         string
-		host         store.Host
-		hasTemplates bool
-		want         []itemKind
-	}{
-		{
-			name: "base host",
-			want: []itemKind{itemCatalog, itemInstant, itemImport, itemServer, itemConsole},
-		},
-		{
-			name:         "templates available",
-			hasTemplates: true,
-			want:         []itemKind{itemCatalog, itemInstant, itemImport, itemSpawn, itemServer, itemConsole},
-		},
-		{
-			name: "passthrough available",
-			host: store.Host{Passthrough: true},
-			want: []itemKind{itemCatalog, itemInstant, itemImport, itemPassthrough, itemServer, itemConsole},
-		},
-		{
-			name:         "full host",
-			host:         store.Host{Passthrough: true},
-			hasTemplates: true,
-			want:         []itemKind{itemCatalog, itemInstant, itemImport, itemSpawn, itemPassthrough, itemServer, itemConsole},
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			if got := availableItemKinds(test.host, test.hasTemplates); !reflect.DeepEqual(got, test.want) {
-				t.Fatalf("availableItemKinds() = %v, want %v", got, test.want)
-			}
-		})
-	}
-}
-
 func TestNameErrorUsesVMNameRules(t *testing.T) {
 	tests := []struct {
 		name string

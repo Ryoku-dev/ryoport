@@ -32,6 +32,7 @@ func (p *Pane) Layout(gtx layout.Context, e *env.Env, header layout.Widget, tabs
 		if body == nil {
 			return layout.Dimensions{Size: gtx.Constraints.Min}
 		}
+		p.List.ScrollPages(gtx, e.Nav.TakeScroll())
 		return p.List.Layout(gtx, th, 1, func(gtx layout.Context, _ int) layout.Dimensions {
 			return layout.Inset{Top: th.Sp.S4, Right: th.Sp.S5, Bottom: th.Sp.S4, Left: th.Sp.S5}.Layout(gtx, body)
 		})

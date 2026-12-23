@@ -186,9 +186,7 @@ func (o *overviewTab) layoutPorts(gtx layout.Context, e *env.Env, c *store.Conta
 			button.Kind, button.Icon, button.Label = kit.PlaqueLine, icons.OpenInNew, "Open"
 			return button.Layout(gtx, th)
 		}
-		rows[i] = common.Row{Title: portLabel(port), Control: control, Ruled: lineRow(th, func(gtx layout.Context) layout.Dimensions {
-			return kit.Label{Style: th.T.Mono, Color: th.R.Fg, MaxLines: 1}.Layout(gtx, th, portLabel(port))
-		}, control)}
+		rows[i] = common.Row{Title: portLabel(port), Control: control}
 	}
 	return o.rows.Layout(gtx, th, rows...)
 }

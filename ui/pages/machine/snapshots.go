@@ -1,12 +1,9 @@
 package machine
 
 import (
-	"image"
 	"strings"
 
 	"gioui.org/layout"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
@@ -143,22 +140,7 @@ func snapshotRow(e *env.Env, name, date string, restore, remove *kit.Plaque, edi
 			}),
 		)
 	}
-	return common.Row{Title: name, Detail: date, Control: actions, Wide: true, Ruled: func(gtx layout.Context) layout.Dimensions {
-		dims := layout.Inset{Top: 10, Bottom: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			copy := func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg, name)),
-					layout.Rigid(kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, date)),
-				)
-			}
-			if gtx.Constraints.Max.X < gtx.Dp(460) {
-				return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(8)}.Layout(gtx, layout.Rigid(copy), layout.Rigid(actions))
-			}
-			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, layout.Flexed(1, copy), layout.Rigid(actions))
-		})
-		paint.FillShape(gtx.Ops, e.Th.R.Vein, clip.Rect{Min: image.Pt(0, dims.Size.Y-1), Max: image.Pt(dims.Size.X, dims.Size.Y)}.Op())
-		return dims
-	}}
+	return common.Row{Title: name, Detail: date, Control: actions, Wide: true}
 }
 
 func userSnapshots(snapshots []vm.Snapshot) []vm.Snapshot {

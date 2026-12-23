@@ -37,8 +37,7 @@ func TestStateWords(t *testing.T) {
 			name:      "server needs attention",
 			resource:  model.Resource{ID: model.NewID(model.KindServer, "mika"), Kind: model.KindServer, State: model.StateNeedsAuth, Updated: now.Add(-2 * time.Minute)},
 			snapshot:  &store.Snapshot{Servers: map[string]*store.Server{"mika": {}}},
-			wantClaim: "Needs you",
-			wantProof: "2 min ago",
+			wantClaim: "Needs password",
 		},
 		{
 			name:      "running machine CPU",

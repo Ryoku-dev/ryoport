@@ -1,0 +1,434 @@
+package fleet
+
+import (
+	"image"
+	"slices"
+	"strconv"
+	"strings"
+
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/io/semantic"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoport/internal/model"
+	"github.com/ryoku-dev/ryoport/internal/store"
+	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/ui/icons"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/acts"
+)
+
+// Table is a run of resources a reader compares and acts on: figures in
+// columns, the acts of each row at its end, and groups that act as one.
+type Table struct {
+	// Page picks the columns and which acts stand in a row.
+	Page store.Page
+	// Narrow is the plain list beside an open page: a row is a name and its
+	// state, and one click shows it.
+	Narrow bool
+	// Fixed keeps the caller's order, with no sorting by a column.
+	Fixed bool
+
+	list    appkit.RowList
+	rows    map[model.ID]*row
+	titles  map[string]*kit.Click
+	sort    string
+	down    bool
+	entries []entry
+	order   []model.ID
+	rev     uint64
+}
+
+// entry is a line of the list: a group's title, or a row.
+type entry struct {
+	group *Group
+	r     model.Resource
+	first bool
+	last  bool
+}
+
+const (
+	rowHeight = unit.Dp(40)
+	// besideHeight holds a name over its state in the list beside a page.
+	besideHeight = unit.Dp(52)
+	leadWidth    = unit.Dp(38)
+	markSize     = unit.Dp(22)
+	stateWidth   = unit.Dp(148)
+	nameMinimum  = unit.Dp(150)
+	slotWidth    = unit.Dp(34)
+)
+
+// slotsOf are the acts that stand in every row, each always in the same
+// place, so a column of them can be run down with the pointer.
+func slotsOf(page store.Page) [][]string {
+	switch page {
+	case store.PageServers:
+		return [][]string{{"connect", "password"}, {"files"}, {"run"}}
+	case store.PageContainers:
+		return [][]string{{"start", "stop"}, {"restart"}, {"logs"}, {"terminal"}, {"browser"}}
+	case store.PageHome:
+		return [][]string{{"start", "stop"}, {"open", "browser"}, {"terminal", "connect", "password"}}
+	}
+	return [][]string{{"start", "stop", "cancel"}, {"restart"}, {"terminal"}, {"open"}}
+}
+
+// shape is how much a table of some width shows.
+type shape struct {
+	columns []column
+	slots   [][]string
+	extra   int
+}
+
+func (t *Table) shape(gtx layout.Context) shape {
+	slots := slotsOf(t.Page)
+	if t.Narrow {
+		return shape{slots: slots[:1]}
+	}
+	width := unit.Dp(gtx.Metric.PxToDp(gtx.Constraints.Max.X))
+	left := width - leadWidth - markSize - stateWidth - nameMinimum - slotWidth - 36
+	fit := max(1, min(len(slots), int(left/slotWidth)))
+	slots = slots[:fit]
+	left -= slotWidth * unit.Dp(fit)
+
+	columns := columnsOf(t.Page)
+	keep := make([]bool, len(columns))
+	kept := 0
+	for rank := range 8 {
+		for i, c := range columns {
+			if c.rank == rank && left >= c.width {
+				left -= c.width
+				keep[i] = true
+				kept++
+			} else if c.rank == rank {
+				left = 0
+			}
+		}
+	}
+	out := shape{slots: slots}
+	for i, c := range columns {
+		if keep[i] {
+			out.columns = append(out.columns, c)
+		}
+	}
+	// what a wide window has left goes to the name first, then between columns
+	if left > 170 && kept > 0 {
+		out.extra = gtx.Dp(min(48, (left-170)/unit.Dp(kept)))
+	}
+	return out
+}
+
+func (t *Table) prune(s *store.Snapshot) {
+	if t.rev == s.Rev && t.rows != nil {
+		return
+	}
+	t.rev = s.Rev
+	if t.rows == nil {
+		t.rows, t.titles = make(map[model.ID]*row), make(map[string]*kit.Click)
+	}
+	for id := range t.rows {
+		if _, ok := s.Resource(id); !ok && id.Kind() != model.KindProject {
+			delete(t.rows, id)
+		}
+	}
+}
+
+func (t *Table) row(id model.ID) *row {
+	r := t.rows[id]
+	if r == nil {
+		r = new(row)
+		t.rows[id] = r
+	}
+	return r
+}
+
+// fill lines the groups up as entries and tells the keys which rows there are.
+func (t *Table) fill(e *env.Env, groups []Group) {
+	t.entries, t.order = t.entries[:0], t.order[:0]
+	for i := range groups {
+		g := &groups[i]
+		if g.Title != "" {
+			t.entries = append(t.entries, entry{group: g})
+		}
+		for n, r := range g.Rows {
+			t.entries = append(t.entries, entry{r: r, first: n == 0, last: n == len(g.Rows)-1})
+			t.order = append(t.order, r.ID)
+		}
+	}
+	e.Nav.Rows = t.order
+	for id := range e.Nav.Marked {
+		if !slices.Contains(t.order, id) {
+			delete(e.Nav.Marked, id)
+		}
+	}
+}
+
+// ordered applies the column the reader sorts by. Ordering by a figure reads
+// across the groups, so they give way to one run.
+func (t *Table) ordered(e *env.Env, groups []Group) []Group {
+	if t.sort == "" || t.Narrow || t.Fixed {
+		return groups
+	}
+	by := column{title: "State", of: func(_ *env.Env, r model.Resource) cell { return words(r.State.Label()) }}
+	for _, c := range columnsOf(t.Page) {
+		if c.title == t.sort {
+			by = c
+		}
+	}
+	var all []model.Resource
+	for _, g := range groups {
+		all = append(all, g.Rows...)
+	}
+	return []Group{{Rows: sortRows(e, all, by, t.down)}}
+}
+
+func (t *Table) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dimensions {
+	t.prune(e.Snap)
+	e.Nav.Rows = t.order
+	groups = t.ordered(e, groups)
+	t.fill(e, groups)
+
+	if e.Nav.TakeReveal() {
+		t.reveal(e.Nav.Cursor)
+	}
+	selected := -1
+	for i, line := range t.entries {
+		if line.group == nil && e.Nav.Shows(line.r.ID) {
+			selected = i
+		}
+	}
+	t.list.Grouped, t.list.Dense = true, true
+	at := t.list.Position
+	t.list.Clear = at.BeforeEnd || at.First > 0 || at.Offset > 0
+	inner := gtx
+	if t.list.Clear {
+		inner.Constraints.Max.X -= gtx.Dp(t.list.Gutter(e.Th))
+	}
+	look := t.shape(inner)
+	rows := func(gtx layout.Context) layout.Dimensions {
+		return t.list.Layout(gtx, e.Th, len(t.entries), selected, func(gtx layout.Context, i int) layout.Dimensions {
+			line := t.entries[i]
+			switch {
+			case line.group == nil:
+				return t.row(line.r.ID).layout(gtx, e, t, look, line)
+			case line.group.Project != "":
+				return t.row(model.NewID(model.KindProject, line.group.Project)).layoutProject(gtx, e, t, look, *line.group)
+			}
+			return t.groupTitle(gtx, e, i, *line.group)
+		})
+	}
+	if t.Narrow {
+		return rows(gtx)
+	}
+	return appkit.Sheet(gtx, e.Th,
+		func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Max.X = inner.Constraints.Max.X
+			return t.layoutTitles(gtx, e, look)
+		},
+		func(gtx layout.Context) layout.Dimensions {
+			dims := rows(gtx)
+			// the sheet ends where its rows do
+			dims.Size.Y = min(dims.Size.Y, t.list.Height())
+			return dims
+		},
+	)
+}
+
+// groupTitle parts the rows under it from those above.
+func (t *Table) groupTitle(gtx layout.Context, e *env.Env, i int, g Group) layout.Dimensions {
+	th := e.Th
+	if i > 0 && !t.Narrow {
+		appkit.Rule(gtx, th, 0)
+	}
+	return layout.Inset{Top: th.Sp.S3, Bottom: th.Sp.S1, Left: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Baseline, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
+			layout.Rigid(kit.Text(th, th.T.Group, th.R.Fg2, g.Title)),
+			layout.Rigid(kit.Text(th, th.T.Caption, th.R.Fg3, strconv.Itoa(len(g.Rows)))),
+		)
+	})
+}
+
+func (t *Table) reveal(id model.ID) {
+	index := slices.IndexFunc(t.entries, func(line entry) bool { return line.group == nil && line.r.ID == id })
+	if index < 0 {
+		return
+	}
+	at := t.list.Position
+	switch {
+	case at.Count == 0 || index <= at.First:
+		// the title above a group's first row comes along
+		if index > 0 && t.entries[index-1].group != nil {
+			index--
+		}
+		t.list.ScrollTo(index)
+	case index >= at.First+at.Count-1:
+		t.list.ScrollTo(max(0, index-at.Count+2))
+	}
+}
+
+// layoutTitles is the row of column titles. A click sorts by one: figures
+// from the most, words from A.
+func (t *Table) layoutTitles(gtx layout.Context, e *env.Env, look shape) layout.Dimensions {
+	th := e.Th
+	title := func(name string, figures bool) layout.Widget {
+		return func(gtx layout.Context) layout.Dimensions {
+			click := t.titles[name]
+			if click == nil {
+				click = new(kit.Click)
+				t.titles[name] = click
+			}
+			sorted := t.sort == name || name == "Name" && t.sort == ""
+			if !t.Fixed && click.Clicked(gtx) {
+				switch {
+				case name == "Name":
+					t.sort = ""
+				case sorted:
+					t.down = !t.down
+				default:
+					t.sort, t.down = name, figures
+				}
+			}
+			ink := th.R.Fg3
+			if sorted && t.sort != "" || click.Hovered() && !t.Fixed {
+				ink = th.R.Fg
+			}
+			words := func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(2)}.Layout(gtx,
+					layout.Rigid(kit.Text(th, th.T.Detail, ink, name)),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						if !sorted || t.sort == "" {
+							return layout.Dimensions{}
+						}
+						icon := icons.ArrowUpward
+						if t.down {
+							icon = icons.ArrowDownward
+						}
+						return appkit.Icon(th, icon, 14, ink)(gtx)
+					}),
+				)
+			}
+			if t.Fixed {
+				return words(gtx)
+			}
+			return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				semantic.Button.Add(gtx.Ops)
+				semantic.LabelOp("Sort by " + name).Add(gtx.Ops)
+				pointer.CursorPointer.Add(gtx.Ops)
+				// the whole of the column is the button
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				return layout.Inset{Top: th.Sp.S2, Bottom: th.Sp.S2}.Layout(gtx, words)
+			})
+		}
+	}
+	cells := make([]layout.Widget, len(look.columns))
+	for i, c := range look.columns {
+		probe := false
+		switch c.title {
+		case "Address", "Ports", "Image", "What":
+			probe = true
+		}
+		cells[i] = title(c.title, !probe)
+	}
+	trail := gtx.Dp(slotWidth) * (len(look.slots) + 1)
+	return layout.Inset{Left: leadWidth, Right: unit.Dp(gtx.Metric.PxToDp(trail))}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		return t.line(gtx, e, look, title("Name", false), title("State", false), cells)
+	})
+}
+
+// line sets a row's parts in the table's columns; the titles use it too, so
+// they stand over what they name.
+func (t *Table) line(gtx layout.Context, e *env.Env, look shape, name, state layout.Widget, cells []layout.Widget) layout.Dimensions {
+	children := make([]layout.FlexChild, 0, len(cells)+2)
+	fixed := func(width int, w layout.Widget) layout.FlexChild {
+		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X, gtx.Constraints.Max.X = 0, max(0, width-gtx.Dp(e.Th.Sp.S3))
+			dims := w(gtx)
+			dims.Size.X = width
+			return dims
+		})
+	}
+	children = append(children,
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			width := gtx.Constraints.Max.X
+			gtx.Constraints.Min.X, gtx.Constraints.Max.X = 0, max(0, width-gtx.Dp(e.Th.Sp.S3))
+			dims := name(gtx)
+			dims.Size.X = width
+			return dims
+		}),
+		fixed(gtx.Dp(stateWidth)+look.extra, state),
+	)
+	for i, c := range cells {
+		children = append(children, fixed(gtx.Dp(look.columns[i].width)+look.extra, c))
+	}
+	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx, children...)
+}
+
+// clicked answers a press on a row: with Ctrl it joins those chosen, with
+// Shift so does everything up to it, else it opens.
+func (t *Table) clicked(gtx layout.Context, e *env.Env, id model.ID, mods key.Modifiers, times int) {
+	switch {
+	case mods.Contain(key.ModShift):
+		e.Nav.MarkTo(id)
+		e.Nav.Cursor = id
+	case mods.Contain(key.ModShortcut):
+		e.Nav.Mark(id)
+		e.Nav.Cursor = id
+	case !t.Narrow:
+		e.Nav.OpenRow(id)
+	case times >= 2:
+		acts.Main(e, id)
+	default:
+		e.Nav.Select(id)
+	}
+	// the keys act on the current row, not on the button that was clicked
+	gtx.Execute(key.FocusCmd{})
+	gtx.Execute(op.InvalidateCmd{})
+}
+
+// projectCount is how much of a project runs.
+func projectCount(rows []model.Resource) (string, model.Tone) {
+	up, bad := 0, 0
+	for _, r := range rows {
+		if IsUp(r) {
+			up++
+		}
+		if IsProblem(r) {
+			bad++
+		}
+	}
+	text, tone := strconv.Itoa(up)+" of "+strconv.Itoa(len(rows))+" running", model.ToneAlive
+	switch {
+	case bad > 0:
+		tone = model.ToneAttention
+		text += ", " + strconv.Itoa(bad) + " failing"
+	case up == 0:
+		text, tone = "Stopped", model.ToneIdle
+	case up == len(rows):
+		text = "All " + strconv.Itoa(up) + " running"
+	}
+	return text, tone
+}
+
+// slot finds the act that stands in one place of a row.
+func slot(list []env.Act, ids []string) (env.Act, bool) {
+	for _, act := range list {
+		if act.Label == "" {
+			continue
+		}
+		for _, id := range ids {
+			if act.ID == id || id == "browser" && act.Key == "O" && strings.HasPrefix(act.ID, "browser-") {
+				return act, true
+			}
+		}
+	}
+	return env.Act{}, false
+}
+
+func full(gtx layout.Context, height unit.Dp) layout.Context {
+	gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, gtx.Dp(height)))
+	return gtx
+}

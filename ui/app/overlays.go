@@ -1,6 +1,10 @@
 package app
 
 import (
+	"io"
+	"strings"
+
+	"gioui.org/io/clipboard"
 	"gioui.org/layout"
 	"gioui.org/op"
 
@@ -9,6 +13,11 @@ import (
 )
 
 type overlays struct {
+	pointer       pointerTrack
+	menu          menuOverlay
+	prompt        promptOverlay
+	help          helpOverlay
+	late          lateClick
 	confirm       kit.Confirm
 	activeConfirm *env.Confirm
 	placards      kit.Placard
@@ -18,14 +27,20 @@ type overlays struct {
 }
 
 func (o *overlays) Layout(gtx layout.Context, e *env.Env, shell *shell) {
-	shell.rail.LayoutNewOverlay(gtx, e)
 	if e.Nav.Palette && !o.paletteOpen {
 		shell.palette.Open(gtx)
 	}
 	o.paletteOpen = e.Nav.Palette
 	shell.palette.Layout(gtx, e)
 
+	o.menu.Layout(gtx, e, o.pointer.at)
+	o.prompt.Layout(gtx, e)
+	o.help.Layout(gtx, e)
 	o.layoutConfirm(gtx, e)
+	if what, text, ok := e.Nav.TakeCopy(); ok {
+		gtx.Execute(clipboard.WriteCmd{Type: "text/plain", Data: io.NopCloser(strings.NewReader(text))})
+		o.placards.Push(e.Now, "Copied "+what, "")
+	}
 	o.pushNotices(e)
 	o.placards.Layout(gtx, e.Th)
 	if id, ok := o.placards.Action(gtx); ok {
@@ -35,6 +50,8 @@ func (o *overlays) Layout(gtx layout.Context, e *env.Env, shell *shell) {
 		}
 		gtx.Execute(op.InvalidateCmd{})
 	}
+	o.late.Layout(gtx, e, o.pointer)
+	o.pointer.Layout(gtx)
 }
 
 func (o *overlays) layoutConfirm(gtx layout.Context, e *env.Env) {

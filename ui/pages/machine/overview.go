@@ -214,9 +214,9 @@ func (v *View) layoutOverview(gtx layout.Context, e *env.Env, resource model.Res
 func (v *View) layoutReadings(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Dimensions {
 	cpu := seriesValues(e.Snap.Series(resource.ID, model.MetricCPU))
 	memory := lastValue(e.Snap.Series(resource.ID, model.MetricMem))
-	memoryTotal := sizeBytes(machine.RAM)
+	memoryTotal := format.ParseSize(machine.RAM)
 	memoryUsed := int64(float64(memoryTotal) * memory)
-	diskTotal := sizeBytes(machine.Disk)
+	diskTotal := format.ParseSize(machine.Disk)
 	diskFrac := 0.0
 	if diskTotal > 0 {
 		diskFrac = float64(machine.DiskUsed) / float64(diskTotal)
@@ -493,28 +493,4 @@ func displayName(display string) string {
 	default:
 		return "Window"
 	}
-}
-
-func sizeBytes(value string) int64 {
-	value = strings.TrimSpace(strings.ToUpper(value))
-	multipliers := []struct {
-		suffix string
-		value  float64
-	}{
-		{"TIB", 1 << 40}, {"TB", 1 << 40}, {"T", 1 << 40},
-		{"GIB", 1 << 30}, {"GB", 1 << 30}, {"G", 1 << 30},
-		{"MIB", 1 << 20}, {"MB", 1 << 20}, {"M", 1 << 20},
-	}
-	for _, multiplier := range multipliers {
-		if strings.HasSuffix(value, multiplier.suffix) {
-			number := strings.TrimSpace(strings.TrimSuffix(value, multiplier.suffix))
-			parsed, err := strconv.ParseFloat(number, 64)
-			if err != nil {
-				return 0
-			}
-			return int64(parsed * multiplier.value)
-		}
-	}
-	parsed, _ := strconv.ParseInt(value, 10, 64)
-	return parsed * (1 << 20)
 }

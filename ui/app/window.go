@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"image/color"
 	"os"
 	"sync"
 
@@ -46,34 +47,32 @@ type shell struct {
 	nav   env.Nav
 	logos *appkit.Logos
 
+	sidebar     sidebar
 	rail        rail
 	keys        keys
 	decorations decorations
 	overlays    overlays
 	compactBack kit.Plaque
 
-	home               *overview.Home
-	machines           *fleet.View
-	servers            *fleet.View
-	containers         *fleet.View
-	machinesOverview   *overview.Machines
-	serversOverview    *overview.Servers
-	containersOverview *container.Overview
-	container          *container.View
-	server             *server.View
-	serverDraft        *server.Draft
-	machine            *machine.View
-	console            *console.View
-	consoleDraft       *console.Draft
-	passthrough        *passthroughpage.View
-	passthroughDraft   *passthroughpage.Draft
-	catalog            *create.Catalog
-	instant            *create.Instant
-	importISO          *create.Import
-	spawn              *create.Spawn
-	activity           *activity.View
-	settings           *settings.View
-	palette            *palettepage.Palette
+	home             *overview.Home
+	machines         *fleet.View
+	servers          *fleet.View
+	containers       *fleet.View
+	container        *container.View
+	server           *server.View
+	serverDraft      *server.Draft
+	machine          *machine.View
+	console          *console.View
+	consoleDraft     *console.Draft
+	passthrough      *passthroughpage.View
+	passthroughDraft *passthroughpage.Draft
+	catalog          *create.Catalog
+	instant          *create.Instant
+	importISO        *create.Import
+	spawn            *create.Spawn
+	activity         *activity.View
+	settings         *settings.View
+	palette          *palettepage.Palette
 
 	config    gioapp.Config
 	lastFocus store.Focus
@@ -92,36 +91,34 @@ type shell struct {
 
 func newShell(window *gioapp.Window, state *store.Store, post func(func()), desktop palette.Desktop) *shell {
 	th := theme.NewFor(desktop)
+	appkit.Lift(th)
 	s := &shell{
-		window:             window,
-		store:              state,
-		post:               post,
-		theme:              th,
-		desktop:            desktop,
-		shellJSON:          shellSettingsExist(),
-		shaper:             th.Shaper,
-		home:               overview.NewHome(),
-		machines:           fleet.New(store.PageMachines),
-		servers:            fleet.New(store.PageServers),
-		containers:         fleet.New(store.PageContainers),
-		machinesOverview:   overview.NewMachines(),
-		serversOverview:    overview.NewServers(),
-		containersOverview: container.NewOverview(),
-		container:          container.New(),
-		server:             server.New(),
-		serverDraft:        server.NewDraft(),
-		machine:            machine.New(),
-		console:            console.New(),
-		consoleDraft:       console.NewDraft(),
-		passthrough:        passthroughpage.New(),
-		passthroughDraft:   passthroughpage.NewDraft(),
-		catalog:            create.New(),
-		instant:            create.NewInstant(),
-		importISO:          create.NewImport(),
-		spawn:              create.NewSpawn(),
-		activity:           activity.New(),
-		settings:           settings.New(),
-		palette:            palettepage.New(),
+		window:           window,
+		store:            state,
+		post:             post,
+		theme:            th,
+		desktop:          desktop,
+		shellJSON:        shellSettingsExist(),
+		shaper:           th.Shaper,
+		home:             overview.NewHome(),
+		machines:         fleet.New(store.PageMachines),
+		servers:          fleet.New(store.PageServers),
+		containers:       fleet.New(store.PageContainers),
+		container:        container.New(),
+		server:           server.New(),
+		serverDraft:      server.NewDraft(),
+		machine:          machine.New(),
+		console:          console.New(),
+		consoleDraft:     console.NewDraft(),
+		passthrough:      passthroughpage.New(),
+		passthroughDraft: passthroughpage.NewDraft(),
+		catalog:          create.New(),
+		instant:          create.NewInstant(),
+		importISO:        create.NewImport(),
+		spawn:            create.NewSpawn(),
+		activity:         activity.New(),
+		settings:         settings.New(),
+		palette:          palettepage.New(),
 	}
 	s.nav.Page = store.PageHome
 	s.logos = appkit.NewLogos(window.Invalidate, th)
@@ -209,6 +206,7 @@ func (s *shell) buildTheme() {
 		s.theme = theme.New(palette.FromPalette(palette.Load(mode), palette.Look{}), theme.WithShaper(s.shaper))
 		anim.SetReduce(s.appearance.reduce)
 	}
+	appkit.Lift(s.theme)
 	s.density = ""
 }
 
@@ -240,7 +238,8 @@ func (s *shell) Frame(frame gioapp.FrameEvent, ops *op.Ops, snapshot *store.Snap
 
 	beforeNavigation := navigationStamp(s.nav)
 	s.prepareWorkTransition(gtx, beforeNavigation)
-	paint.Fill(gtx.Ops, e.Th.Planes().Side)
+	paint.Fill(gtx.Ops, windowPlane(e.Th))
+	s.nav.Rows = nil // the list drawn in this frame says which rows there are
 	s.Layout(gtx, e)
 	s.overlays.Layout(gtx, e, s)
 	// Gio hands a key to the first caller that asks for it in a frame, so the
@@ -251,6 +250,14 @@ func (s *shell) Frame(frame gioapp.FrameEvent, ops *op.Ops, snapshot *store.Snap
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	s.reportFocus(e)
+}
+
+// windowPlane is what the sidebar and the panes lie on.
+func windowPlane(th *theme.Theme) color.NRGBA {
+	if th.Spec().Look.Engraved {
+		return th.R.Ground
+	}
+	return th.Planes().Side
 }
 
 type navStamp struct {

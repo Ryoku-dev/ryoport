@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -45,6 +46,27 @@ func Progress(done, total int64) string {
 	}
 	d := float64(done) / math.Pow(1024, float64(i))
 	return number(d, i) + " of " + number(t, i) + " " + units[i]
+}
+
+// ParseSize reads a size as machines are configured with it: "8G", "512 MiB",
+// or a bare number of megabytes. It is 0 when it is not a size.
+func ParseSize(value string) int64 {
+	value = strings.TrimSpace(strings.ToUpper(value))
+	digits := strings.TrimRight(value, "KMGTIB ")
+	scale := int64(1) << 20
+	switch unit := strings.TrimSpace(value[len(digits):]); {
+	case strings.HasPrefix(unit, "T"):
+		scale = 1 << 40
+	case strings.HasPrefix(unit, "G"):
+		scale = 1 << 30
+	case strings.HasPrefix(unit, "K"):
+		scale = 1 << 10
+	}
+	n, err := strconv.ParseFloat(digits, 64)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return int64(n * float64(scale))
 }
 
 func number(v float64, unit int) string {

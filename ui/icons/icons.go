@@ -12,6 +12,8 @@ var (
 	Album            = kit.Icon(symbols.Album)
 	ArrowBack        = kit.Icon(symbols.ArrowBack)
 	ArrowForward     = kit.Icon(symbols.ArrowForward)
+	ArrowDownward    = kit.Icon(symbols.ArrowDownward)
+	ArrowUpward      = kit.Icon(symbols.ArrowUpward)
 	Backup           = kit.Icon(symbols.Backup)
 	Cancel           = kit.Icon(symbols.Cancel)
 	Check            = kit.Icon(symbols.Check)

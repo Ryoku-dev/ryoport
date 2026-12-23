@@ -154,17 +154,7 @@ func meter(gtx layout.Context, e *env.Env, label, value string, frac float64) la
 
 // serviceRow is a service and its state. above is the room Lithic leaves over it.
 func serviceRow(e *env.Env, name, status string, tone model.Tone, above unit.Dp) common.Row {
-	return common.Row{Title: name, Control: kit.Claim(e.Th, appkit.Tone(tone), displayWord(status)), Ruled: func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Top: above + e.Th.Sp.S2, Bottom: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return kit.Flake(gtx, e.Th, appkit.Tone(tone), -1, unit.Dp(10))
-				}),
-				layout.Flexed(1, kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg, name)),
-				layout.Rigid(kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, status)),
-			)
-		})
-	}}
+	return common.Row{Title: name, Control: kit.Claim(e.Th, appkit.Tone(tone), displayWord(status))}
 }
 
 func serviceStatusTone(status string) model.Tone {

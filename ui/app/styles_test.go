@@ -26,6 +26,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/internal/vm"
 	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/ui/pages/acts"
 )
 
 var styleNow = time.Date(2026, time.December, 10, 15, 4, 0, 0, time.UTC)
@@ -144,6 +145,31 @@ var stylePages = []struct {
 		w.shell.nav.Select("container:shop-web-1")
 		w.shell.nav.SetTab(model.KindContainer, "Storage")
 	}},
+	{"images", func(w *testWindow) {
+		w.shell.nav.Go(store.PageContainers)
+		w.shell.nav.SetTab("engine", "Images")
+	}},
+	{"volumes", func(w *testWindow) {
+		w.shell.nav.Go(store.PageContainers)
+		w.shell.nav.SetTab("engine", "Volumes")
+	}},
+	{"networks", func(w *testWindow) {
+		w.shell.nav.Go(store.PageContainers)
+		w.shell.nav.SetTab("engine", "Networks")
+	}},
+	{"chosen", func(w *testWindow) {
+		w.shell.nav.Go(store.PageMachines)
+		w.frame()
+		w.shell.nav.Move(2)
+		w.shell.nav.Mark("machine:ubuntu-24.04")
+		w.shell.nav.Mark("machine:scratch-debian")
+	}},
+	{"menu", func(w *testWindow) {
+		w.shell.nav.Go(store.PageMachines)
+		w.frame()
+		w.shell.nav.Menu = &env.Menu{Acts: acts.For(&env.Env{Snap: w.snapshot, Nav: &w.shell.nav}, "machine:ubuntu-24.04"), FromKey: true}
+	}},
+	{"help", func(w *testWindow) { w.shell.nav.Help = true }},
 	{"activity", func(w *testWindow) { w.shell.nav.Go(store.PageActivity) }},
 	{"settings", func(w *testWindow) { w.shell.nav.Go(store.PageSettings) }},
 	{"catalogue", func(w *testWindow) { w.shell.nav.Go(store.PageCreate) }},
@@ -153,7 +179,9 @@ var stylePages = []struct {
 	{"draft-instant", func(w *testWindow) { w.shell.nav.Open(env.Draft{Kind: env.DraftInstant}) }},
 	{"draft-passthrough", func(w *testWindow) { w.shell.nav.Open(env.Draft{Kind: env.DraftPassthrough}) }},
 	{"draft-spawn", func(w *testWindow) { w.shell.nav.Open(env.Draft{Kind: env.DraftSpawn}) }},
-	{"new-menu", func(w *testWindow) { w.shell.rail.ToggleNew() }},
+	{"new-menu", func(w *testWindow) {
+		w.shell.nav.Menu = &env.Menu{Acts: acts.New(&env.Env{Snap: w.snapshot, Nav: &w.shell.nav}, ""), FromKey: true}
+	}},
 	{"palette", func(w *testWindow) { w.shell.nav.Palette = true }},
 	{"confirm", func(w *testWindow) {
 		w.shell.nav.Go(store.PageMachines)
@@ -282,6 +310,16 @@ func styleSnapshot() *store.Snapshot {
 			"shop-worker-1": {Container: docker.Container{ID: "90cd", Name: "shop-worker-1", Image: "shop/worker:2.4", State: "exited", ExitCode: 1, FinishedAt: ago(4 * time.Minute), Compose: docker.Compose{Project: "shop", Service: "worker", WorkingDir: "/home/sam/shop"}}},
 			"notes":         {Container: docker.Container{ID: "11ef", Name: "notes", Image: "ghcr.io/example/notes:latest", State: "exited", FinishedAt: ago(26 * time.Hour)}},
 		},
+		Storage: store.ContainerStorage{At: styleNow, Storage: docker.Storage{
+			Images: []docker.Image{
+				{ID: "sha256:aa", Tags: []string{"nginx:1.27"}, Size: 192 << 20, Created: ago(300 * time.Hour), Users: 1},
+				{ID: "sha256:bb", Tags: []string{"postgres:17", "postgres:latest"}, Size: 430 << 20, Created: ago(500 * time.Hour), Users: 1},
+				{ID: "sha256:0123456789abcdef", Size: 2 << 30, Created: ago(900 * time.Hour)},
+			},
+			Volumes:    []docker.Volume{{Name: "shop_cache", Driver: "local", Project: "shop", Size: 40 << 20, Users: 1}, {Name: "old_data", Driver: "local", Size: 3 << 30}},
+			Networks:   []docker.EngineNetwork{{ID: "n1", Name: "bridge", Driver: "bridge", Subnet: "172.17.0.0/16"}, {ID: "n2", Name: "shop_default", Driver: "bridge", Subnet: "172.20.0.0/16", Project: "shop"}},
+			BuildCache: 900 << 20,
+		}},
 		Keys: remote.Keys{Files: []remote.FileKey{{Path: "/home/sam/.ssh/id_ed25519", Fingerprint: "SHA256:exampleexampleexample", Type: "ED25519", Comment: "sam@desk"}}},
 		Jobs: []model.Job{{ID: "j1", Target: "machine:fedora-43", Title: "Fedora 43", Phase: "Downloading", Detail: "From download.example.org", Log: []string{"Resolving download.example.org", "Saving Fedora-Workstation-43.iso"}, Progress: .42, Done: 966 << 20, Total: 2300 << 20, Rate: 38 << 20, Started: ago(3 * time.Minute), State: model.JobRunning, Cancelable: true}},
 		Alerts: []model.Alert{

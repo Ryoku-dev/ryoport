@@ -24,6 +24,8 @@ type RowList struct {
 	// Grouped says the rows are one run of Press.Row: a style that sets rows
 	// apart as segments stands them its SegmentGap apart.
 	Grouped bool
+	// Dense rows of a table touch, where the style has no segments.
+	Dense bool
 
 	heights       []int
 	offsets       []int
@@ -82,7 +84,18 @@ func (l *RowList) RowGap(gtx layout.Context, th *theme.Theme) int {
 	if l.Grouped && segmented(th) {
 		return gtx.Dp(SegmentGap(th))
 	}
+	if l.Dense {
+		return 0
+	}
 	return gtx.Dp(tokens.SizeRowListGap)
+}
+
+// Height is how tall the rows are together, as far as they have been drawn.
+func (l *RowList) Height() int {
+	if n := len(l.offsets); n > 0 {
+		return l.offsets[n-1] + max(l.heights[n-1], 0)
+	}
+	return 0
 }
 
 func (l *RowList) Layout(gtx layout.Context, th *theme.Theme, n int, selected int, row func(gtx layout.Context, i int) layout.Dimensions) layout.Dimensions {

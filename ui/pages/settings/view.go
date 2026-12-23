@@ -408,7 +408,7 @@ func settingsSection(gtx layout.Context, th *theme.Theme, title string, body lay
 		if th.Spec().Look.Layer {
 			return body(gtx)
 		}
-		return kit.SlabContent(gtx, th, body)
+		return appkit.Slab(gtx, th, body)
 	})
 }
 

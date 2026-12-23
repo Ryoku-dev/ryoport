@@ -157,6 +157,16 @@ func (l *List) updateScroll(gtx layout.Context) (layout.Position, int) {
 	return before, applied
 }
 
+// ScrollPages scrolls by pages of the height the list has.
+func (l *List) ScrollPages(gtx layout.Context, pages float32) {
+	if pages == 0 {
+		return
+	}
+	l.clearPending()
+	l.Position.BeforeEnd = true
+	l.Position.Offset += int(pages * float32(gtx.Constraints.Max.Y))
+}
+
 func sameListPosition(a, b layout.Position) bool {
 	return a.First == b.First && a.Offset == b.Offset
 }
