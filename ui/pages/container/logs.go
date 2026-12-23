@@ -44,7 +44,7 @@ type source struct {
 type logEntry struct {
 	docker.LogLine
 	label string
-	bad   bool
+	level level
 }
 
 type logsTab struct {
@@ -57,17 +57,22 @@ type logsTab struct {
 	newest kit.Plaque
 	older  kit.Plaque
 	clicks []kit.Click
+	// last is the line copied last; Shift copies from there on.
+	last int
 
 	// polled is what this tab reads, empty while the tab is off screen, so
 	// coming back reads at once.
 	polled string
-	asked  time.Time
-	tail   int
+	// read is whose log was shown last. Another one starts unfiltered.
+	read  string
+	asked time.Time
+	tail  int
 
 	// lines are what the search and the filter leave of the snapshot in made.
-	lines    []logEntry
-	all, bad int
-	made     string
+	lines         []logEntry
+	all           int
+	bad, warnings int
+	made          string
 }
 
 // leave forgets the polling once the tab is off screen.
@@ -87,6 +92,10 @@ func (l *logsTab) poll(gtx layout.Context, e *env.Env, key string, sources []sou
 	if l.due(key, running, e.Visible, e.Now) {
 		if l.polled != key {
 			l.list.Position, l.tail = layout.Position{}, logTail
+			if l.read != key {
+				l.read, l.chip, l.last = key, 0, 0
+				l.search.SetText("")
+			}
 		}
 		first := l.polled != key
 		l.polled, l.asked = key, e.Now
@@ -112,17 +121,21 @@ func (l *logsTab) gather(sources []source) {
 	if stamp == l.made {
 		return
 	}
-	l.made, l.lines, l.all, l.bad = stamp, nil, 0, 0
+	l.made, l.lines, l.all, l.bad, l.warnings = stamp, nil, 0, 0, 0
 	for _, s := range sources {
 		for _, line := range s.c.Logs {
 			if needle != "" && !strings.Contains(strings.ToLower(line.Text), needle) {
 				continue
 			}
-			entry := logEntry{LogLine: line, label: s.label, bad: errorLine(line.Text)}
+			entry := logEntry{LogLine: line, label: s.label, level: levelOf(line.Text)}
 			l.all++
-			if entry.bad {
+			switch entry.level {
+			case levelError:
 				l.bad++
-			} else if l.chip == 1 {
+			case levelWarning:
+				l.warnings++
+			}
+			if l.chip == 1 && entry.level != levelError || l.chip == 2 && entry.level != levelWarning {
 				continue
 			}
 			l.lines = append(l.lines, entry)
@@ -178,7 +191,7 @@ func (l *logsTab) layoutTools(gtx layout.Context, e *env.Env, single bool) layou
 		return appkit.Search(gtx, th, &l.search)
 	}
 	chips := func(gtx layout.Context) layout.Dimensions {
-		l.chips.Labels, l.chips.Counts, l.chips.Selected = []string{"Everything", "Errors"}, []int{l.all, l.bad}, l.chip
+		l.chips.Labels, l.chips.Counts, l.chips.Selected = []string{"Everything", "Errors", "Warnings"}, []int{l.all, l.bad, l.warnings}, l.chip
 		dims := l.chips.Layout(gtx, th)
 		if i, ok := l.chips.Changed(); ok {
 			l.chip = i
@@ -271,17 +284,30 @@ func (l *logsTab) layoutLines(gtx layout.Context, e *env.Env, sources []source) 
 	return dims
 }
 
-// line is one line; a click copies it.
+// line is one line; a click copies it, and with Shift all from the last one
+// clicked to it.
 func (l *logsTab) line(gtx layout.Context, e *env.Env, i int, named bool) layout.Dimensions {
 	th, entry, click := e.Th, l.lines[i], &l.clicks[i]
-	if click.Clicked(gtx) {
-		e.Nav.Copy("the line", entry.Text)
+	for {
+		press, ok := click.Update(gtx)
+		if !ok {
+			break
+		}
+		if from := min(l.last, i); press.Modifiers.Contain(key.ModShift) && l.last < len(l.lines) {
+			lines := l.lines[from : max(l.last, i)+1]
+			e.Nav.Copy(countWord(len(lines), "line", "lines"), logText(lines))
+		} else {
+			e.Nav.Copy("the line", entry.Text)
+		}
+		l.last = i
 		gtx.Execute(key.FocusCmd{})
 	}
 	ink := th.R.Fg
 	switch {
-	case entry.bad:
+	case entry.level == levelError:
 		ink = th.R.Stone(palette.Failed)
+	case entry.level == levelWarning:
+		ink = th.R.Amber
 	case entry.Stderr:
 		ink = th.R.Fg2
 	}

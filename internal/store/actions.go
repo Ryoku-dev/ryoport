@@ -71,6 +71,10 @@ func (s *Store) recordLocked(level model.EventLevel, text string, target model.I
 }
 
 func (s *Store) pushNoticeLocked(level model.EventLevel, text string, target model.ID, undo string) {
+	// a removal says so at once, with its undo, and again when it is done
+	if undo == "" && slices.ContainsFunc(s.notices, func(n Notice) bool { return n.Undo != "" && n.Target == target && n.Text == text }) {
+		return
+	}
 	s.nextID++
 	notice := Notice{ID: s.nextID, Level: level, Text: text, Target: target, Undo: undo}
 	next := append(append([]Notice(nil), s.notices...), notice)
@@ -650,8 +654,11 @@ func (s *Store) OpenURL(url string) {
 }
 
 func (s *Store) OpenConsole(idValue string) {
-	id := model.NewID(model.KindConsole, idValue)
-	s.runAction(id, "Opened console", "open console", func(context.Context) error { return s.o.Console.Open(idValue) }, nil)
+	id, name := model.NewID(model.KindConsole, idValue), idValue
+	if r, ok := s.Snapshot().Resource(id); ok {
+		name = r.Name
+	}
+	s.runAction(id, "Opened "+name, "open "+name, func(context.Context) error { return s.o.Console.Open(idValue) }, nil)
 }
 
 func (s *Store) SaveConsole(profile console.Profile) {

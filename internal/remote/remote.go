@@ -911,7 +911,10 @@ func (m *Manager) OpenTunnel(alias, spec string) (Tunnel, error) {
 	case waitErr := <-done:
 		message := strings.TrimSpace(stderr.String())
 		if message == "" {
-			message = fmt.Sprintf("ssh exited early: %v", waitErr)
+			message = "ssh gave up without saying why"
+			if waitErr != nil {
+				message += " (" + waitErr.Error() + ")"
+			}
 		}
 		return Tunnel{}, errors.New(message)
 	case <-time.After(800 * time.Millisecond):

@@ -8,6 +8,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/build"
 	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -45,6 +46,18 @@ func (s *sizeFields) size() build.Size {
 	return build.Size{Cores: s.cores.Value, RAMGB: s.ram.Value, DiskGB: s.disk.Value}
 }
 
+// room says when the disk could outgrow what is free here. It starts small
+// and grows as it is written to, so that is no reason to refuse it.
+func (s *sizeFields) room(e *env.Env) layout.Widget {
+	free := int64(e.Snap.HostStats.VMDiskFree)
+	if e.Snap.HostStats.VMDiskTotal == 0 || int64(s.disk.Value)<<30 <= free {
+		return nil
+	}
+	return func(gtx layout.Context) layout.Dimensions {
+		return kit.Label{Style: e.Th.T.Caption, Color: e.Th.R.Amber}.Layout(gtx, e.Th, "Only "+format.Bytes(free)+" is free on this computer. The disk starts small and grows as the machine fills it.")
+	}
+}
+
 func (s *sizeFields) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	s.prepare(e)
 	field := func(label string, stepper *kit.Stepper) layout.Widget {
@@ -55,5 +68,10 @@ func (s *sizeFields) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			)
 		}
 	}
-	return common.Acts(gtx, e.Th.Sp.S3, field("CPU cores", &s.cores), field("Memory", &s.ram), field("Disk", &s.disk))
+	return common.Stack(gtx, e.Th.Sp.S2,
+		func(gtx layout.Context) layout.Dimensions {
+			return common.Acts(gtx, e.Th.Sp.S3, field("CPU cores", &s.cores), field("Memory", &s.ram), field("Disk", &s.disk))
+		},
+		s.room(e),
+	)
 }

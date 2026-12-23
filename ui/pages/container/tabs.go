@@ -3,12 +3,15 @@ package container
 import (
 	"slices"
 	"strconv"
+	"time"
 
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoport/internal/docker"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
@@ -18,6 +21,7 @@ import (
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/acts"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
+	"github.com/ryoku-dev/ryoport/ui/pages/fleet"
 )
 
 var chartTicks = []string{"earlier", "now"}
@@ -34,11 +38,70 @@ type overviewTab struct {
 	snap     *store.Snapshot
 	id       model.ID
 	cpu, mem []float64
+
+	log    kit.Plaque
+	read   model.ID
+	readAt time.Time
 }
 
 type portButtons struct {
 	open kit.Plaque
 	copy kit.IconPlaque
+}
+
+// lastLines is how much of its log a container in trouble shows at once.
+const lastLines = 5
+
+// layoutWords is the end of the log of a container in trouble: its errors, or
+// else the last it said. It is what the reader came for.
+func (o *overviewTab) layoutWords(e *env.Env, r model.Resource, c *store.Container) layout.Widget {
+	if !fleet.IsProblem(r) {
+		return nil
+	}
+	if o.read != r.ID || c.State == "running" && e.Now.Sub(o.readAt) > 5*time.Second {
+		o.read, o.readAt = r.ID, e.Now
+		e.Ops.RefreshContainerLogs(r.ID.Key(), logTail)
+	}
+	if len(c.Logs) == 0 {
+		return nil
+	}
+	th, title := e.Th, "Its last errors"
+	var lines []docker.LogLine
+	for _, line := range c.Logs {
+		if levelOf(line.Text) == levelError {
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) == 0 {
+		title, lines = "The last it said", c.Logs
+	}
+	lines = lines[max(0, len(lines)-lastLines):]
+	more := func(gtx layout.Context) layout.Dimensions {
+		if o.log.Clicked(gtx) {
+			e.Nav.SetTab(model.KindContainer, tabLogs)
+			gtx.Execute(op.InvalidateCmd{})
+		}
+		o.log.Small, o.log.Kind, o.log.Icon, o.log.Label = true, kit.PlaqueQuiet, icons.Description, "The whole log"
+		return o.log.Layout(gtx, th)
+	}
+	return func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(common.SectionTitle(th, title, more)),
+			layout.Rigid(common.OnCard(th, func(gtx layout.Context) layout.Dimensions {
+				rows := make([]layout.Widget, len(lines))
+				for i, line := range lines {
+					ink := th.R.Fg
+					if levelOf(line.Text) == levelError {
+						ink = th.R.Stone(palette.Failed)
+					}
+					rows[i] = func(gtx layout.Context) layout.Dimensions {
+						return kit.Label{Style: th.T.MonoSm, Color: ink, MaxLines: 3}.Layout(gtx, th, line.Text)
+					}
+				}
+				return common.Stack(gtx, th.Sp.S1, rows...)
+			})),
+		)
+	}
 }
 
 func (o *overviewTab) series(e *env.Env, id model.ID) {
@@ -94,7 +157,8 @@ func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, c
 			o.events(e, r.ID),
 		)
 	}
-	return common.Columns(gtx, th, unit.Dp(300), load, facts)
+	return common.Stack(gtx, th.Sp.S5, o.layoutWords(e, r, c),
+		func(gtx layout.Context) layout.Dimensions { return common.Columns(gtx, th, unit.Dp(300), load, facts) })
 }
 
 func (o *overviewTab) layoutCPU(gtx layout.Context, e *env.Env, c *store.Container) layout.Dimensions {
@@ -104,7 +168,7 @@ func (o *overviewTab) layoutCPU(gtx layout.Context, e *env.Env, c *store.Contain
 		figure = wholePercent(o.cpu[len(o.cpu)-1]) + " of " + countWord(max(c.Stats.OnlineCPUs, 1), "core", "cores")
 	}
 	return common.Figure(th, "CPU", kit.Text(th, th.T.Mono, th.R.Fg, figure), func(gtx layout.Context) layout.Dimensions {
-		return kit.EngravedChart{Values: o.cpu, Min: 0, Max: chartTop(o.cpu), Height: unit.Dp(150), Ticks: chartTicks, Empty: chartEmpty(c)}.Layout(gtx, th)
+		return kit.EngravedChart{Values: o.cpu, Min: 0, Max: 1, Height: unit.Dp(112), Ticks: chartTicks, Empty: chartEmpty(c)}.Layout(gtx, th)
 	})(gtx)
 }
 
@@ -118,7 +182,7 @@ func (o *overviewTab) layoutMemory(gtx layout.Context, e *env.Env, c *store.Cont
 		}
 	}
 	return common.Figure(th, "Memory", kit.Text(th, th.T.Mono, th.R.Fg, figure), func(gtx layout.Context) layout.Dimensions {
-		return kit.EngravedChart{Values: o.mem, Min: 0, Max: chartTop(o.mem), Height: unit.Dp(150), Ticks: chartTicks, Empty: chartEmpty(c)}.Layout(gtx, th)
+		return kit.EngravedChart{Values: o.mem, Min: 0, Max: chartTop(o.mem), Height: unit.Dp(112), Ticks: chartTicks, Empty: chartEmpty(c)}.Layout(gtx, th)
 	})(gtx)
 }
 

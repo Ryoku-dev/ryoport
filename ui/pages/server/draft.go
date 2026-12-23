@@ -22,6 +22,7 @@ import (
 type Draft struct {
 	pane   common.Pane
 	header common.Header
+	groups map[string]*kit.Plaque
 
 	target      model.ID
 	initialized bool
@@ -353,6 +354,7 @@ func (d *Draft) layoutForm(gtx layout.Context, e *env.Env, errors validationErro
 				},
 			)
 		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.layoutGroups(gtx, e) }),
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S5}.Layout),
 		layout.Rigid(common.SectionTitle(e.Th, "Advanced", advancedAction)),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -362,6 +364,42 @@ func (d *Draft) layoutForm(gtx layout.Context, e *env.Env, errors validationErro
 			})
 		}),
 	)
+}
+
+// layoutGroups offers the groups there are, so one more server joins them
+// without its name being typed again.
+func (d *Draft) layoutGroups(gtx layout.Context, e *env.Env) layout.Dimensions {
+	var names []string
+	for _, r := range e.Snap.Resources {
+		if r.Kind == model.KindServer && r.Group != "" && !slices.Contains(names, r.Group) {
+			names = append(names, r.Group)
+		}
+	}
+	if len(names) == 0 {
+		return layout.Dimensions{}
+	}
+	slices.Sort(names)
+	if d.groups == nil {
+		d.groups = make(map[string]*kit.Plaque)
+	}
+	buttons := make([]layout.Widget, len(names))
+	for i, name := range names {
+		pick := d.groups[name]
+		if pick == nil {
+			pick = new(kit.Plaque)
+			d.groups[name] = pick
+		}
+		if pick.Clicked(gtx) {
+			d.group.SetText(name)
+		}
+		buttons[i] = func(gtx layout.Context) layout.Dimensions {
+			pick.Small, pick.Kind, pick.Label = true, kit.PlaqueTonal, name
+			return pick.Layout(gtx, e.Th)
+		}
+	}
+	return layout.Inset{Top: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return common.Acts(gtx, e.Th.Sp.S2, buttons...)
+	})
 }
 
 func (d *Draft) layoutAdvanced(gtx layout.Context, e *env.Env) layout.Dimensions {

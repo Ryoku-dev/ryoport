@@ -17,13 +17,16 @@ type authView struct {
 	password kit.TextField
 	signIn   kit.Plaque
 	useKey   kit.Plaque
+	// asked is the server the field was last shown for.
+	asked string
 }
 
 func (a *authView) Layout(gtx layout.Context, e *env.Env, server *store.Server) layout.Dimensions {
 	if server == nil {
 		return layout.Dimensions{}
 	}
-	focusPassword := e.Nav.TakeFocusPassword()
+	focusPassword := e.Nav.TakeFocusPassword() || a.asked != server.Alias
+	a.asked = server.Alias
 	if !e.Snap.Host.Keyring {
 		return a.layoutWithoutKeyring(gtx, e)
 	}

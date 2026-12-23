@@ -224,3 +224,17 @@ func TestClickingStartStartsTheContainer(t *testing.T) {
 		t.Fatalf("started %v, want [web-1]", fake.started)
 	}
 }
+
+func TestLevelOfReadsTheWordsOfALine(t *testing.T) {
+	for text, want := range map[string]level{
+		`172.18.0.1 "GET /api/cart HTTP/1.1" 502 157`: levelError,
+		`172.18.0.1 "GET /cart HTTP/1.1" 200 5020`:    levelPlain,
+		"WARN pool exhausted, 20/20 in use":           levelWarning,
+		"Error: connect ECONNREFUSED":                 levelError,
+		"listening on :3000":                          levelPlain,
+	} {
+		if got := levelOf(text); got != want {
+			t.Errorf("levelOf(%q) = %d, want %d", text, got, want)
+		}
+	}
+}

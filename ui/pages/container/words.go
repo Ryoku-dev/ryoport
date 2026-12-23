@@ -2,6 +2,7 @@ package container
 
 import (
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -194,14 +195,32 @@ func countWord(n int, singular, plural string) string {
 	return strconv.Itoa(n) + " " + plural
 }
 
-// errorLine reports a log line that reads as an error, so only those take
-// the failed stone; plain stderr output keeps a quiet mark.
-func errorLine(text string) bool {
+// level is how bad a log line reads.
+type level uint8
+
+const (
+	levelPlain level = iota
+	levelWarning
+	levelError
+)
+
+// serverError is a 5xx answer in an access log.
+var serverError = regexp.MustCompile(`http/[\d.]+" 5\d\d\b`)
+
+// levelOf reads a line's level from its words, so only those lines take a
+// stone; plain stderr output keeps a quiet mark.
+func levelOf(text string) level {
 	lower := strings.ToLower(text)
 	for _, word := range [...]string{"error", "fatal", "panic", "exception", "traceback", "level=err", "[err"} {
 		if strings.Contains(lower, word) {
-			return true
+			return levelError
 		}
 	}
-	return false
+	if serverError.MatchString(lower) {
+		return levelError
+	}
+	if strings.Contains(lower, "warn") {
+		return levelWarning
+	}
+	return levelPlain
 }

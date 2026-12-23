@@ -1,7 +1,6 @@
 package server
 
 import (
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -121,7 +120,7 @@ func (o *overviewTab) layoutLoad(gtx layout.Context, e *env.Env, id model.ID, pr
 	}
 	return common.Stack(gtx, th.Sp.S4,
 		common.Figure(th, "Processor", kit.Text(th, th.T.Mono, th.R.Fg, format.Percent(cpu)), func(gtx layout.Context) layout.Dimensions {
-			return kit.EngravedChart{Values: values, Min: 0, Max: math.NaN(), Height: unit.Dp(138), Ticks: []string{"10 min ago", "5 min", "now"}, Empty: "Measuring"}.Layout(gtx, th)
+			return kit.EngravedChart{Values: values, Min: 0, Max: 1, Height: unit.Dp(112), Ticks: []string{"10 min ago", "5 min", "now"}, Empty: "Measuring"}.Layout(gtx, th)
 		}),
 		common.OnCard(th, func(gtx layout.Context) layout.Dimensions {
 			return common.Stack(gtx, th.Sp.S4,
@@ -180,7 +179,12 @@ func (o *overviewTab) services(gtx layout.Context, e *env.Env, server *store.Ser
 	th, probe := e.Th, server.Probe
 	names := make([]string, 0, len(probe.Services))
 	for name := range probe.Services {
-		names = append(names, name)
+		// one that failed stands under Failed units already
+		if !slices.ContainsFunc(probe.FailedNames, func(unit string) bool {
+			return strings.TrimSuffix(unit, ".service") == strings.TrimSuffix(name, ".service")
+		}) {
+			names = append(names, name)
+		}
 	}
 	if o.watch.Clicked(gtx) {
 		e.Nav.AskText(env.Prompt{
@@ -241,7 +245,7 @@ func (o *overviewTab) unitControl(gtx layout.Context, e *env.Env, server *store.
 	}
 	if b.restart.Clicked(gtx) {
 		e.Nav.Ask(env.Confirm{
-			Title: "Restart " + unit + " on " + server.Alias + "?", Body: "It opens in a terminal, which may ask for your password there.", Action: "Restart " + unit,
+			Title: "Restart " + unit + " on " + server.Alias + "?", Body: "It opens in a terminal, which may ask for your password there.", Action: "Restart " + unit, Safe: true,
 			Run: func() { e.Ops.RunCommand(server.Alias, restartCommand(server.User, unit)) },
 		})
 	}

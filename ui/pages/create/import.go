@@ -211,6 +211,9 @@ func (p *Import) actions(gtx layout.Context, e *env.Env, submitted bool) layout.
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			p.importISO.Small = true
 			p.importISO.Kind, p.importISO.Icon, p.importISO.Label = kit.PlaqueGold, icons.Add, "Create machine"
+			if nameError(p.name.Text()) != "" || isoError(p.iso.Text()) != "" {
+				gtx = gtx.Disabled()
+			}
 			return p.importISO.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
