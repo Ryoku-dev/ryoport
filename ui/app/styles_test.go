@@ -221,6 +221,7 @@ var stylePages = []struct {
 		w.shell.nav.Menu = &env.Menu{Acts: acts.For(&env.Env{Snap: w.snapshot, Nav: &w.shell.nav}, "machine:ubuntu-24.04"), FromKey: true}
 	}},
 	{"help", func(w *testWindow) { w.shell.nav.Help = true }},
+	{"start", func(w *testWindow) { w.snapshot.Resources = nil }},
 	{"activity", func(w *testWindow) { w.shell.nav.Go(store.PageActivity) }},
 	{"settings", func(w *testWindow) { w.shell.nav.Go(store.PageSettings) }},
 	{"catalogue", func(w *testWindow) { w.shell.nav.Go(store.PageCreate) }},
