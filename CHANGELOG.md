@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.2.1
+
+- **Lithic looks here as it does in the rest of Ryoku.** Ryoport drew its own darker plates with hard cuts. The desk, the plates, the tiles and the rows now have the same layers, fine lines and soft corners as Ryofiles and Settings, and an edge lights up near the pointer.
+- The open page and the menu stay quiet, chosen rows are tinted, and gold marks the main button only.
+- No page changes its layout. Material, Adwaita and Fluent look as before.
+
 ## v2.1.9
 
 - **See when an agent drives a machine.** Its page says who has control and what it did last, its live screen has a coloured frame, and its tile, the list and Home say so too. You watch, and a press on the screen does nothing.

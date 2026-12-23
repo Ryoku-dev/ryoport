@@ -6,7 +6,7 @@ require (
 	gioui.org v0.10.3
 	gioui.org/x v0.10.3
 	github.com/godbus/dbus/v5 v5.2.2
-	github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261217094313-26c84a276eca
+	github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261223221107-9ef936c51dfe
 	github.com/srwiley/oksvg v0.0.0-20221011165216-be6e8873101c
 	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef
 	golang.org/x/exp/shiny v0.0.0-20250408133849-7e4ce0ab07d0
