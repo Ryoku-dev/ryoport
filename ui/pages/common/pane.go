@@ -15,18 +15,23 @@ type Pane struct {
 
 func (p *Pane) Layout(gtx layout.Context, e *env.Env, header layout.Widget, tabs []string, selected int, body layout.Widget) layout.Dimensions {
 	th := e.Th
+	var row layout.Widget
+	if len(tabs) > 0 {
+		row = func(gtx layout.Context) layout.Dimensions {
+			p.Tabs.Labels, p.Tabs.Selected = tabs, selected
+			return p.Tabs.Layout(gtx, th)
+		}
+	}
 	children := make([]layout.FlexChild, 0, 3)
 	if header != nil {
+		// the tabs stand where the plate rises beside the header, if it has room
+		if e.Sheet != nil {
+			e.Sheet.Rise, row = row, nil
+		}
 		children = append(children, layout.Rigid(header))
 	}
-	if len(tabs) > 0 {
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Right: th.Sp.S4, Left: th.Sp.S4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				p.Tabs.Labels, p.Tabs.Selected = tabs, selected
-				return p.Tabs.Layout(gtx, th)
-			})
-		}))
+	if row != nil {
+		children = append(children, layout.Rigid(row))
 	}
 	children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 		if body == nil {

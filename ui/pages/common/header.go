@@ -4,19 +4,19 @@ import (
 	"image"
 
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 )
 
 const (
-	// headerWide is the room a header needs to set its acts beside the name.
-	headerWide = unit.Dp(720)
-	headerTile = unit.Dp(48)
+	headerTile = unit.Dp(44)
 )
 
 type HeaderContent struct {
@@ -32,39 +32,23 @@ type HeaderContent struct {
 
 // Header is the top of a page: what it is about, how that is, and what to do
 // with it, in one line where there is room.
-type Header struct{}
+type Header struct{ back kit.IconPlaque }
 
 func (h *Header) Layout(gtx layout.Context, e *env.Env, c HeaderContent) layout.Dimensions {
 	th := e.Th
-	return layout.Inset{Top: th.Sp.S4, Right: th.Sp.S4, Bottom: th.Sp.S3, Left: th.Sp.S4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		title := func(gtx layout.Context) layout.Dimensions { return h.title(gtx, e, c) }
-		children := make([]layout.FlexChild, 0, 3)
-		if c.Acts != nil && gtx.Constraints.Max.X >= gtx.Dp(headerWide) {
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				room := gtx.Constraints.Max.X
-				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S4)}.Layout(gtx,
-					layout.Flexed(1, title),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, room*6/10)
-						return c.Acts(gtx)
-					}),
-				)
-			}))
-		} else {
-			children = append(children, layout.Rigid(title))
-			if c.Acts != nil {
-				children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Top: th.Sp.S3}.Layout(gtx, c.Acts)
-				}))
-			}
-		}
-		if c.Below != nil {
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Top: th.Sp.S3}.Layout(gtx, c.Below)
-			}))
-		}
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
-	})
+	var rise layout.Widget
+	if e.Sheet != nil {
+		rise, e.Sheet.Rise = e.Sheet.Rise, nil
+	}
+	top := func(gtx layout.Context) layout.Dimensions {
+		return Top(gtx, e, func(gtx layout.Context) layout.Dimensions { return h.title(gtx, e, c) }, rise, c.Acts)
+	}
+	if c.Below == nil {
+		return top(gtx)
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(top), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Top: th.Sp.S4, Left: th.Sp.S4, Right: th.Sp.S4}.Layout(gtx, c.Below)
+	}))
 }
 
 func (h *Header) title(gtx layout.Context, e *env.Env, c HeaderContent) layout.Dimensions {
@@ -97,13 +81,22 @@ func (h *Header) title(gtx layout.Context, e *env.Env, c HeaderContent) layout.D
 	words := func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(2)}.Layout(gtx, lines...)
 	}
-	if c.Mark == nil {
-		return words(gtx)
+	parts := make([]layout.FlexChild, 0, 3)
+	// no list stands beside the page here, so the way back to it does
+	if e.Class != env.Expanded && e.Nav.Page.Section() {
+		if h.back.Clicked(gtx) {
+			e.Nav.Back()
+			gtx.Execute(op.InvalidateCmd{})
+		}
+		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			h.back.Small, h.back.Kind, h.back.Icon, h.back.Description = true, kit.PlaqueTonal, icons.ArrowBack, "Back"
+			return h.back.Layout(gtx, th)
+		}))
 	}
-	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return markTile(gtx, th, c) }),
-		layout.Flexed(1, words),
-	)
+	if c.Mark != nil && gtx.Constraints.Max.X > gtx.Dp(topNarrow)/2 {
+		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return markTile(gtx, th, c) }))
+	}
+	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx, append(parts, layout.Rigid(words))...)
 }
 
 // markTile is the page's mark on a tile in the colour of its state, which is

@@ -179,11 +179,23 @@ func (l *List) Gutter(th *theme.Theme) unit.Dp {
 	return 0
 }
 
+// FootKey is where layout.Context.Values holds how many pixels of a page's foot
+// the bar covers. A list ends that much lower, so its last row can be seen.
+const FootKey = "ryoport.foot"
+
 func (l *List) Layout(gtx layout.Context, th *theme.Theme, n int, el layout.ListElement) layout.Dimensions {
 	l.Axis = layout.Vertical
+	foot, _ := gtx.Values[FootKey].(int)
+	gtx.Values = nil // a list inside this one ends where it ends
 	before, applied := l.updateScroll(gtx)
 	dims := l.List.Layout(gtx, n, func(gtx layout.Context, i int) layout.Dimensions {
-		return layout.Inset{Right: l.Gutter(th)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return el(gtx, i) })
+		return layout.Inset{Right: l.Gutter(th)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			dims := el(gtx, i)
+			if i == n-1 {
+				dims.Size.Y += foot
+			}
+			return dims
+		})
 	})
 
 	// The catcher sits above the rows, so it must pass presses through: a

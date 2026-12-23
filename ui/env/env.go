@@ -3,6 +3,7 @@
 package env
 
 import (
+	"image"
 	"time"
 
 	"gioui.org/layout"
@@ -118,6 +119,7 @@ type Nav struct {
 	reveal             bool
 	scroll             float32
 	opened             model.ID
+	from               image.Rectangle
 }
 
 // place is a page and what is open in it.
@@ -210,6 +212,20 @@ func (n *Nav) Select(id model.ID) {
 		n.shown = id
 	}
 	n.Selected, n.Cursor, n.Marked = id, id, nil
+}
+
+// SelectFrom is Select for something that was on screen at place in the
+// window, so its page can grow out of there.
+func (n *Nav) SelectFrom(id model.ID, at image.Rectangle) {
+	n.Select(id)
+	n.from = at
+}
+
+// TakeFrom reports and clears where the open resource grows from.
+func (n *Nav) TakeFrom() image.Rectangle {
+	from := n.from
+	n.from = image.Rectangle{}
+	return from
 }
 
 // Clear closes what the section has open, back to its full list.
@@ -321,12 +337,34 @@ type Env struct {
 	Placards *kit.Placard
 	Class    Class
 	Now      time.Time
+	// Sheet is what the page tells the window about the plate it lies on.
+	Sheet *Sheet
+	// Dock is the room the bar takes from the page's foot, and Controls how
+	// wide the window's own buttons are at its top right, in pixels.
+	Dock     image.Rectangle
+	Controls int
+	// Bar is where Dock is while the bar rests: what a page keeps clear of.
+	Bar image.Rectangle
+	// At is where the page starts in the window.
+	At image.Point
 	// Frame counts the window's frames, so a view can tell it was not drawn
 	// in the previous one and drop transient state such as open menus.
 	Frame uint64
 	Files Files
 	// Post runs f on the UI goroutine before the next frame and wakes the window.
 	Post func(f func())
+}
+
+// Sheet is the plate under a page. NW and NE are the room the page's title and
+// tools take from its top corners: they stand on the window, and the plate
+// rises between them.
+type Sheet struct {
+	NW, NE image.Point
+	// Own is set by a page that lays its plates on the window itself.
+	Own bool
+	// Rise is what a page wants where the plate rises, such as its tabs. Who
+	// lays out the first line takes it.
+	Rise layout.Widget
 }
 
 // View is the shape of every page and pane.

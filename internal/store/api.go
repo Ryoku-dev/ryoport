@@ -123,6 +123,8 @@ type Machine struct {
 // Screen is what a machine showed at a moment. It is kept in memory only.
 type Screen struct {
 	Image *image.RGBA
+	// Small is the same picture for a tile.
+	Small *image.RGBA
 	At    time.Time
 }
 

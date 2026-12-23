@@ -5,9 +5,10 @@ import (
 
 	"gioui.org/widget"
 
-	lithic "github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"reflect"
 	"unsafe"
+
+	lithic "github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 )
 
 // Every way a page keeps a field: its own, behind a pointer, in a map, inside

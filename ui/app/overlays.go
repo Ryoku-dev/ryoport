@@ -23,15 +23,10 @@ type overlays struct {
 	placards      kit.Placard
 	undo          map[int]string
 	lastNotice    uint64
-	paletteOpen   bool
 }
 
 func (o *overlays) Layout(gtx layout.Context, e *env.Env, shell *shell) {
-	if e.Nav.Palette && !o.paletteOpen {
-		shell.palette.Open(gtx)
-	}
-	o.paletteOpen = e.Nav.Palette
-	shell.palette.Layout(gtx, e)
+	shell.dock.Layout(gtx, e, shell.palette)
 
 	o.menu.Layout(gtx, e, o.pointer.at)
 	o.prompt.Layout(gtx, e)

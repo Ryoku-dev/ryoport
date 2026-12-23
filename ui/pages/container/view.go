@@ -159,15 +159,14 @@ func (v *View) page(gtx layout.Context, e *env.Env, id model.ID, header common.H
 		v.logs.leave()
 	}
 	th := e.Th
+	if e.Sheet != nil {
+		e.Sheet.Rise = func(gtx layout.Context) layout.Dimensions {
+			v.tabs.Labels, v.tabs.Selected = tabs, selected
+			return v.tabs.Layout(gtx, th)
+		}
+	}
 	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.header.Layout(gtx, e, header) }),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Right: th.Sp.S4, Left: th.Sp.S4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				v.tabs.Labels, v.tabs.Selected = tabs, selected
-				return v.tabs.Layout(gtx, th)
-			})
-		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return v.reveal.Layout(gtx, th, v.shown+"#"+strconv.Itoa(selected), func(gtx layout.Context) layout.Dimensions {
 				return body(gtx, tabs[selected])

@@ -54,16 +54,19 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if gtx.Constraints.Max.X < gtx.Dp(560) {
 		side = th.Sp.S3
 	}
-	return layout.Inset{Top: th.Sp.S3, Right: side, Left: side, Bottom: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		head := layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutHead(gtx, e) })
-		found := matching(e.Snap.Events, v.search.Text())
-		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
-			head,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutJobs(gtx, e) }),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutKinds(gtx, e, found) }),
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return v.layoutHistory(gtx, e, found) }),
-		)
-	})
+	found := matching(e.Snap.Events, v.search.Text())
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutHead(gtx, e) }),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: th.Sp.S4, Right: side, Left: side}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutJobs(gtx, e) }),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutKinds(gtx, e, found) }),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return v.layoutHistory(gtx, e, found) }),
+				)
+			})
+		}),
+	)
 }
 
 func (v *View) layoutHead(gtx layout.Context, e *env.Env) layout.Dimensions {
@@ -86,13 +89,10 @@ func (v *View) layoutHead(gtx layout.Context, e *env.Env) layout.Dimensions {
 		v.search.Placeholder, v.search.Hint = "Search what happened", "/"
 		return appkit.Search(gtx, th, &v.search)
 	}
-	if gtx.Constraints.Max.X < gtx.Dp(700) {
-		return common.Stack(gtx, th.Sp.S2, title, search)
-	}
-	return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx, layout.Flexed(1, title), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(300))
+	return common.Top(gtx, e, title, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(360))
 		return search(gtx)
-	}))
+	}, nil)
 }
 
 // layoutJobs is what Ryoport is at now, each with a way to stop it.

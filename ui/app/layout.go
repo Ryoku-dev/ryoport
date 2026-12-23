@@ -10,19 +10,21 @@ import (
 	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
-	"github.com/ryoku-dev/ryoport/ui/icons"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/fleet"
 )
 
 const (
-	// paneGap stands the panes clear of the window's edge and of each other.
-	paneGap      = unit.Dp(8)
-	listMedium   = unit.Dp(280)
-	listExpanded = unit.Dp(320)
+	// paneGap stands the plates clear of the window's edge and of each other.
+	paneGap   = unit.Dp(10)
+	listWidth = unit.Dp(272)
+	// controlsWidth is the room of the window's own buttons, and titleHeight
+	// the strip the window is moved by, where Ryoport draws them.
+	controlsWidth = unit.Dp(114)
+	titleHeight   = unit.Dp(56)
 )
 
 type workView uint8
@@ -66,7 +68,7 @@ func (s *shell) prepareWorkTransition(gtx layout.Context, stamp navStamp) {
 		return
 	}
 	s.workStamp = work
-	s.workEnter = anim.Tween{Duration: s.theme.Motion.Notch, Curve: s.theme.Spec().Motion.CurveMove}
+	s.workEnter = anim.Tween{Duration: s.theme.Motion.Notch, Curve: s.theme.Spec().Motion.CurveTint}
 	s.workEnter.Set(gtx, 0)
 	s.workEnter.Set(gtx, 1)
 }
@@ -149,53 +151,82 @@ func (s *shell) sectionList(page store.Page) *fleet.View {
 }
 
 func (s *shell) layoutWide(gtx layout.Context, e *env.Env) layout.Dimensions {
-	size := gtx.Constraints.Max
-	gap := gtx.Dp(paneGap)
-	side := gtx.Dp(sidebarWidth(e.Class))
+	size, gap := gtx.Constraints.Max, gtx.Dp(paneGap)
+	side := railWidth(gtx, e)
 	layoutAt(gtx, image.Point{}, image.Pt(side, size.Y), func(gtx layout.Context) layout.Dimensions {
-		return s.sidebar.Layout(gtx, e)
+		return s.rail.Layout(gtx, e)
 	})
-
-	x, height := side, size.Y-2*gap
-	if besideList(*e.Nav, e.Snap) {
-		width := gtx.Dp(listMedium)
-		if e.Class == env.Expanded {
-			width = gtx.Dp(listExpanded)
-		}
-		list := s.sectionList(e.Nav.Page)
-		layoutAt(gtx, image.Pt(x, gap), image.Pt(width, height), func(gtx layout.Context) layout.Dimensions {
-			return s.layoutPane(gtx, e, false, func(gtx layout.Context) layout.Dimensions {
-				return list.Beside(gtx, e)
-			})
+	area := image.Rect(side, gap, size.X-gap, size.Y-gap)
+	if e.Class == env.Expanded && besideList(*e.Nav, e.Snap) {
+		list, width := s.sectionList(e.Nav.Page), gtx.Dp(listWidth)
+		layoutAt(gtx, area.Min, image.Pt(width, area.Dy()), func(gtx layout.Context) layout.Dimensions {
+			return appkit.Plate{}.Layout(gtx, e.Th, func(gtx layout.Context) layout.Dimensions { return list.Beside(gtx, e) })
 		})
-		x += width + gap
+		area.Min.X += width + gap
 	}
-	layoutAt(gtx, image.Pt(x, gap), image.Pt(size.X-gap-x, height), func(gtx layout.Context) layout.Dimensions {
-		return s.layoutPane(gtx, e, true, s.workPage(e))
-	})
+	s.layoutWork(gtx, e, area)
 	return layout.Dimensions{Size: size}
 }
 
 func (s *shell) layoutCompact(gtx layout.Context, e *env.Env) layout.Dimensions {
-	width := gtx.Constraints.Max.X
-	height := gtx.Constraints.Max.Y
-	frame := e.Th.Spec().Size
-	bottomHeight := gtx.Dp(unit.Dp(frame.RailBottomHeight))
-	gap := gtx.Dp(unit.Dp(frame.PaneGap))
-	top := gtx.Dp(unit.Dp(frame.PaneTop))
-	paneHeight := max(0, height-bottomHeight-gap-top)
+	size, gap := gtx.Constraints.Max, gtx.Dp(paneGap)
+	foot := gtx.Dp(unit.Dp(e.Th.Spec().Size.RailBottomHeight))
+	s.layoutWork(gtx, e, image.Rect(0, gap, size.X, size.Y-foot))
+	layoutAt(gtx, image.Pt(0, size.Y-foot), image.Pt(size.X, foot), func(gtx layout.Context) layout.Dimensions {
+		return s.rail.Layout(gtx, e)
+	})
+	return layout.Dimensions{Size: size}
+}
 
-	body := s.workPage(e)
-	if besideList(*e.Nav, e.Snap) {
-		body = s.compactWorkPage(e)
+// layoutWork lays the page out in area. The page's first line stands on the
+// window and the rest of it on a plate, whose edge goes round that line at the
+// top and round the bar at the foot, and glides when either changes.
+func (s *shell) layoutWork(gtx layout.Context, e *env.Env, area image.Rectangle) {
+	th, gap := e.Th, gtx.Dp(paneGap)
+	bar := s.dock.Place(gtx, e, area)
+	e.Sheet, e.Dock, e.Bar, e.At, e.Controls = new(env.Sheet), image.Rectangle{}, image.Rectangle{}, area.Min, 0
+	if bar.Dy() > 0 {
+		e.Dock = around(bar, gap).Sub(area.Min)
 	}
-	layoutAt(gtx, image.Pt(0, top), image.Pt(width, paneHeight), func(gtx layout.Context) layout.Dimensions {
-		return s.layoutPane(gtx, e, true, body)
-	})
-	layoutAt(gtx, image.Pt(0, height-bottomHeight), image.Pt(width, bottomHeight), func(gtx layout.Context) layout.Dimensions {
-		return s.rail.LayoutBottom(gtx, e)
-	})
-	return layout.Dimensions{Size: image.Pt(width, height)}
+	if s.dock.rest.Dy() > 0 {
+		e.Bar = around(s.dock.rest, gap).Sub(area.Min)
+	}
+	if s.customDecorations() {
+		e.Controls = gtx.Dp(controlsWidth)
+		strip := clip.Rect(image.Rect(area.Min.X, 0, area.Max.X, area.Min.Y+gtx.Dp(titleHeight))).Push(gtx.Ops)
+		s.decorations.MoveArea(gtx.Ops)
+		strip.Pop()
+	}
+	offset := op.Offset(area.Min).Push(gtx.Ops)
+	defer offset.Pop()
+	page := gtx
+	page.Constraints = layout.Exact(area.Size())
+	if !e.Bar.Empty() {
+		// what scrolls goes under the bar, and its end clears it
+		page.Values = map[string]any{appkit.FootKey: area.Dy() - e.Bar.Min.Y}
+	}
+	body := s.workPage(e)
+	record := op.Record(gtx.Ops)
+	s.transition(page, e, body)
+	call := record.Stop()
+	if !e.Sheet.Own {
+		edge := func(i, value int) int { return int(s.edges[i].To(gtx, th, float32(value)) + .5) }
+		bites := appkit.Bites{
+			NW:   image.Pt(edge(0, e.Sheet.NW.X), edge(1, e.Sheet.NW.Y)),
+			NE:   image.Pt(edge(2, e.Sheet.NE.X), edge(3, e.Sheet.NE.Y)),
+			Foot: e.Dock,
+		}
+		appkit.Plate{Bites: bites}.Layout(page, th, nil)
+		// the first line is off the plate, so only the foot cuts what is on it
+		cut := appkit.Plate{Bites: appkit.Bites{Foot: e.Dock}}.Clip(page, th).Push(gtx.Ops)
+		call.Add(gtx.Ops)
+		cut.Pop()
+	} else {
+		call.Add(gtx.Ops)
+	}
+	if e.Controls > 0 {
+		s.decorations.Layout(page, th, s.config.Mode)
+	}
 }
 
 func (s *shell) workPage(e *env.Env) layout.Widget {
@@ -240,78 +271,17 @@ func (s *shell) workPage(e *env.Env) layout.Widget {
 	}
 }
 
-func (s *shell) compactWorkPage(e *env.Env) layout.Widget {
-	page := s.workPage(e)
-	return func(gtx layout.Context) layout.Dimensions {
-		if s.compactBack.Clicked(gtx) {
-			e.Nav.Back()
-			gtx.Execute(op.InvalidateCmd{})
-		}
-		return (layout.Flex{Axis: layout.Vertical}).Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Left: unit.Dp(8), Top: unit.Dp(4), Bottom: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					s.compactBack.Small = true
-					s.compactBack.Kind, s.compactBack.Icon, s.compactBack.Label = kit.PlaqueQuiet, icons.ArrowBack, "Back"
-					return s.compactBack.Layout(gtx, e.Th)
-				})
-			}),
-			layout.Flexed(1, page),
-		)
-	}
-}
-
-func (s *shell) layoutPane(gtx layout.Context, e *env.Env, work bool, body layout.Widget) layout.Dimensions {
-	th, size := e.Th, gtx.Constraints.Max
-	bounds := image.Rectangle{Max: size}
-	corner, ink := th.Spec().Corner.Pane, th.Planes().Pane
-	if corner == 0 {
-		corner = th.Spec().Corner.Card
-	}
-	if th.Spec().Look.Engraved {
-		ink = th.R.Stone2
-	}
-	kit.FillPart(gtx, th, bounds, corner, ink)
-	path := clip.UniformRRect(bounds, gtx.Dp(unit.Dp(corner))).Path(gtx.Ops)
-	if !th.Spec().Round {
-		cut := gtx.Dp(unit.Dp(corner))
-		path = kit.Shape(gtx, th, bounds, cut, cut, cut, cut)
-	}
-	stack := clip.Outline{Path: path}.Op().Push(gtx.Ops)
-
-	strip := 0
-	if s.customDecorations() {
-		strip = gtx.Dp(unit.Dp(32))
-		move := clip.Rect{Max: image.Pt(size.X, strip)}.Push(gtx.Ops)
-		s.decorations.MoveArea(gtx.Ops)
-		move.Pop()
-		if work || e.Class == env.Compact {
-			s.decorations.Layout(gtx, e.Th, s.config.Mode)
-		}
-	}
-	bodySize := image.Pt(size.X, max(0, size.Y-strip))
-	body = s.transitionWorkPane(gtx, work, body)
-	layoutAt(gtx, image.Pt(0, strip), bodySize, body)
-	stack.Pop()
-	return layout.Dimensions{Size: size}
-}
-
-func (s *shell) transitionWorkPane(gtx layout.Context, work bool, body layout.Widget) layout.Widget {
-	if !work {
-		return body
-	}
+// transition fades a page in over the plate when the reader goes somewhere
+// else. A page with plates of its own brings them in itself.
+func (s *shell) transition(gtx layout.Context, e *env.Env, body layout.Widget) {
 	progress := s.workEnter.Value(gtx)
-	if progress >= 1 {
-		return body
+	record := op.Record(gtx.Ops)
+	body(gtx)
+	call := record.Stop()
+	if progress < 1 && !e.Sheet.Own {
+		defer paint.PushOpacity(gtx.Ops, max(0, progress)).Pop()
 	}
-	return func(gtx layout.Context) layout.Dimensions {
-		record := op.Record(gtx.Ops)
-		dims := body(gtx)
-		call := record.Stop()
-		opacity := paint.PushOpacity(gtx.Ops, progress)
-		call.Add(gtx.Ops)
-		opacity.Pop()
-		return dims
-	}
+	call.Add(gtx.Ops)
 }
 
 func layoutAt(gtx layout.Context, at, size image.Point, widget layout.Widget) layout.Dimensions {

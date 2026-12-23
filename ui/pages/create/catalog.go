@@ -15,6 +15,7 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 type catalogSource int
@@ -95,14 +96,14 @@ func (c *Catalog) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if e.Nav.TakeFocusSearch() {
 		c.choosing, c.focusSetup, c.focus = false, false, true
 	}
-	return layout.UniformInset(e.Th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		c.narrow = gtx.Constraints.Max.X < gtx.Dp(870)
-		c.updateResults(e.Snap)
-		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return c.header(gtx, e) }),
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return c.workspace(gtx, e) }),
-		)
-	})
+	c.narrow = gtx.Constraints.Max.X < gtx.Dp(870)
+	c.updateResults(e.Snap)
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return c.header(gtx, e) }),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			return layout.UniformInset(e.Th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return c.workspace(gtx, e) })
+		}),
+	)
 }
 
 func (c *Catalog) header(gtx layout.Context, e *env.Env) layout.Dimensions {
@@ -112,7 +113,7 @@ func (c *Catalog) header(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if c.localISO.Clicked(gtx) {
 		e.Nav.OpenFromCatalogue(env.Draft{Kind: env.DraftImport})
 	}
-	c.back.Kind, c.back.Small, c.back.Icon = kit.PlaqueQuiet, true, icons.ArrowBack
+	c.back.Kind, c.back.Small, c.back.Icon = kit.PlaqueTonal, true, icons.ArrowBack
 	c.back.Description = "Back to machines"
 	title := "New machine"
 	if c.narrow && c.choosing {
@@ -120,11 +121,12 @@ func (c *Catalog) header(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	c.localISO.Kind, c.localISO.Small = kit.PlaqueTonal, true
 	c.localISO.Icon, c.localISO.Label = icons.Album, "Import ISO"
-	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return c.back.Layout(gtx, e.Th) }),
-		layout.Flexed(1, kit.Text(e.Th, e.Th.T.Section, e.Th.R.Fg, title)),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return c.localISO.Layout(gtx, e.Th) }),
-	)
+	return common.Top(gtx, e, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return c.back.Layout(gtx, e.Th) }),
+			layout.Rigid(kit.Text(e.Th, e.Th.T.Section, e.Th.R.Fg, title)),
+		)
+	}, nil, func(gtx layout.Context) layout.Dimensions { return c.localISO.Layout(gtx, e.Th) })
 }
 
 func (c *Catalog) workspace(gtx layout.Context, e *env.Env) layout.Dimensions {

@@ -4,7 +4,6 @@ package fleet
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 
 	"gioui.org/io/key"
@@ -16,7 +15,6 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
-	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/acts"
@@ -40,7 +38,6 @@ type View struct {
 	up appkit.Press
 
 	ways kit.IconPlaque
-	foot chosen
 	// focused is set until something is typed after a key moved the reader here.
 	focused bool
 }
@@ -61,7 +58,7 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	th := e.Th
 	v.offers(gtx, e)
-	// the foot is laid out before the table and asks which rows are chosen
+	// the bar and the head ask which rows there are before the table is drawn
 	e.Nav.Rows = v.table.order
 	side := th.Sp.S5
 	if gtx.Constraints.Max.X < gtx.Dp(560) {
@@ -72,32 +69,37 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if shelves {
 		tab = v.shelf.tab(e)
 	}
-	return layout.Inset{Top: th.Sp.S3, Right: side, Left: side, Bottom: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		children := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutHead(gtx, e, tab) })}
-		if shelves {
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.shelf.layoutTabs(gtx, e) }))
-		}
-		if tab != shelfContainers {
-			children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return v.shelf.Layout(gtx, e, tab, v.search.Text())
-			}))
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
-		}
-		rows := rowsOf(e.Snap.Resources, v.page, v.search.Text())
-		if sectionCount(v.page, e.Snap.Resources) > 0 {
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutChips(gtx, e, rows) }))
-		}
-		if alerts := engineAlerts(e.Snap); v.page == store.PageMachines && len(alerts) > 0 {
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Bottom: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return v.alerts.Layout(gtx, e, alerts) })
-			}))
-		}
-		children = append(children,
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return v.layoutTable(gtx, e, rows) }),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.foot.Layout(gtx, e, footLine(v.page, e.Snap)) }),
-		)
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutHead(gtx, e, tab) }),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: th.Sp.S3, Right: side, Left: side}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return v.layoutBody(gtx, e, shelves, tab) })
+		}),
+	)
+}
+
+func (v *View) layoutBody(gtx layout.Context, e *env.Env, shelves bool, tab string) layout.Dimensions {
+	th := e.Th
+	var children []layout.FlexChild
+	if shelves {
+		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.shelf.layoutTabs(gtx, e) }))
+	}
+	if tab != shelfContainers {
+		children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			return v.shelf.Layout(gtx, e, tab, v.search.Text())
+		}))
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
-	})
+	}
+	rows := rowsOf(e.Snap.Resources, v.page, v.search.Text())
+	if sectionCount(v.page, e.Snap.Resources) > 0 {
+		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutChips(gtx, e, rows) }))
+	}
+	if alerts := engineAlerts(e.Snap); v.page == store.PageMachines && len(alerts) > 0 {
+		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Bottom: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return v.alerts.Layout(gtx, e, alerts) })
+		}))
+	}
+	children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return v.layoutTable(gtx, e, rows) }))
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
 // engineAlerts say what keeps machines from starting at all.
@@ -134,7 +136,6 @@ func (v *View) Beside(gtx layout.Context, e *env.Env) layout.Dimensions {
 				}
 				return v.narrow.Layout(gtx, e, groupRows(v.page, rows))
 			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.foot.Layout(gtx, e, "") }),
 		)
 	})
 }
@@ -201,21 +202,10 @@ func (v *View) layoutHead(gtx layout.Context, e *env.Env, tab string) layout.Dim
 		placeholder = "Search " + strings.ToLower(tab)
 	}
 	search := func(gtx layout.Context) layout.Dimensions { return v.layoutSearch(gtx, e, placeholder) }
-	return layout.Inset{Bottom: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		row := layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}
-		if gtx.Constraints.Max.X < gtx.Dp(700) {
-			return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return row.Layout(gtx, layout.Flexed(1, title), layout.Rigid(create))
-				}),
-				layout.Rigid(search),
-			)
-		}
-		return row.Layout(gtx, layout.Flexed(1, title), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(260))
-			return search(gtx)
-		}), layout.Rigid(create))
-	})
+	return common.Top(gtx, e, title, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(360))
+		return search(gtx)
+	}, create)
 }
 
 func (v *View) layoutSearch(gtx layout.Context, e *env.Env, placeholder string) layout.Dimensions {
@@ -317,60 +307,6 @@ func (v *View) layoutTable(gtx layout.Context, e *env.Env, rows []model.Resource
 		return kit.Empty{Icon: icons.Search, Title: title, Body: body, Actions: []*kit.Plaque{&v.everything}}.Layout(gtx, e.Th)
 	}
 	return v.table.Layout(gtx, e, groupRows(v.page, rows))
-}
-
-// chosen is the foot of a table: what is chosen in it and what to do with
-// it, or else a quiet line.
-type chosen struct {
-	bar   acts.Bar
-	clear kit.Plaque
-}
-
-func (c *chosen) Layout(gtx layout.Context, e *env.Env, line string) layout.Dimensions {
-	th := e.Th
-	if n := len(e.Nav.Marked); n > 0 {
-		if c.clear.Clicked(gtx) {
-			e.Nav.Marked = nil
-			gtx.Execute(op.InvalidateCmd{})
-		}
-		buttons := []layout.Widget{kit.Text(th, th.T.Row, th.R.Fg, strconv.Itoa(n)+" chosen")}
-		buttons = append(buttons, c.bar.All(e, acts.Bulk(e, e.Nav.Targets()))...)
-		buttons = append(buttons, func(gtx layout.Context) layout.Dimensions {
-			c.clear.Small, c.clear.Kind, c.clear.Icon, c.clear.Label = true, kit.PlaqueQuiet, icons.Close, "Clear"
-			return c.clear.Layout(gtx, th)
-		})
-		return layout.Inset{Top: th.Sp.S2, Bottom: th.Sp.S1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return common.Acts(gtx, th.Sp.S2, buttons...)
-		})
-	}
-	if line == "" {
-		return layout.Dimensions{}
-	}
-	return layout.Inset{Top: th.Sp.S2}.Layout(gtx, kit.Text(th, th.T.Caption, th.R.Fg3, line))
-}
-
-func footLine(page store.Page, s *store.Snapshot) string {
-	switch page {
-	case store.PageMachines:
-		var parts []string
-		if s.HostStats.VMDiskTotal > 0 {
-			parts = append(parts, format.Bytes(int64(s.HostStats.VMDiskFree))+" free of "+format.Bytes(int64(s.HostStats.VMDiskTotal))+" for machines")
-		}
-		if version := strings.TrimSpace(s.Host.Engine.Version); s.Host.Engine.Ready && version != "" {
-			if !strings.Contains(strings.ToLower(version), "quickemu") {
-				version = "Quickemu " + version
-			}
-			parts = append(parts, version)
-		}
-		return strings.Join(parts, ", ")
-	case store.PageContainers:
-		caps := s.Host.Containers
-		if !caps.Reachable {
-			return ""
-		}
-		return strings.TrimSpace(caps.Engine.Label()+" "+caps.Version) + " at " + caps.Socket
-	}
-	return ""
 }
 
 // offers runs what the section's create buttons do.

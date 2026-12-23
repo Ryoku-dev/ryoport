@@ -43,7 +43,11 @@ type alertRow struct {
 
 // Alerts draws alerts as lines of one card, each with the button that fixes
 // it, side by side where two fit.
-type Alerts struct{ rows map[string]*alertRow }
+type Alerts struct {
+	rows map[string]*alertRow
+	// Plain leaves the card to whoever has the lines on one already.
+	Plain bool
+}
 
 const (
 	alertHeight = unit.Dp(40)
@@ -75,7 +79,7 @@ func (a *Alerts) Layout(gtx layout.Context, e *env.Env, alerts []model.Alert) la
 		}
 	}
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
-	return appkit.Card(gtx, th, unit.Dp(th.Spec().Corner.Card), func(gtx layout.Context) layout.Dimensions {
+	list := func(gtx layout.Context) layout.Dimensions {
 		var lines []layout.FlexChild
 		for from := 0; from < len(cells); from += across {
 			line := cells[from:min(len(cells), from+across)]
@@ -96,7 +100,11 @@ func (a *Alerts) Layout(gtx layout.Context, e *env.Env, alerts []model.Alert) la
 			}))
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, lines...)
-	})
+	}
+	if a.Plain {
+		return list(gtx)
+	}
+	return appkit.Card(gtx, th, unit.Dp(th.Spec().Corner.Card), list)
 }
 
 func (r *alertRow) layout(gtx layout.Context, e *env.Env, alert model.Alert) layout.Dimensions {

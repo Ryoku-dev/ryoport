@@ -41,8 +41,10 @@ func homeFixture() *env.Env {
 
 func homeFrame(router *input.Router, home *Home, e *env.Env, width int) []input.SemanticDesc {
 	var ops op.Ops
+	e.Frame++
+	e.Now = e.Now.Add(2 * time.Second)
 	home.Layout(layout.Context{
-		Ops: &ops, Constraints: layout.Exact(image.Pt(width, 1000)),
+		Ops: &ops, Constraints: layout.Exact(image.Pt(width, 1600)),
 		Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Now: e.Now, Source: router.Source(),
 	}, e)
 	router.Frame(&ops)
@@ -88,24 +90,15 @@ func TestHomeListsAllThatNeedsYouAndOpensARow(t *testing.T) {
 	}
 }
 
-func TestHomeGroups(t *testing.T) {
-	want := map[string][]model.ID{
-		"Pinned": {"machine:debian"}, "Servers": {"server:ally"}, "Containers": {"container:web"},
-		"Not running": {"machine:arch", "server:dune", "server:mika"},
+func TestDeckPutsWhatRunsAndWhatBrokeFirst(t *testing.T) {
+	d := deckOf(homeFixture())
+	if got := ids(d.machines); len(got) != 2 || got[0] != "machine:debian" {
+		t.Errorf("machines = %v, want the one that runs in front", got)
 	}
-	groups := homeGroups(homeFixture().Snap.Resources)
-	if len(groups) != len(want) {
-		t.Fatalf("%d groups, want %d", len(groups), len(want))
+	if got := ids(d.servers); len(got) != 3 || got[2] != "server:ally" {
+		t.Errorf("servers = %v, want those that need you before the rest", got)
 	}
-	for _, g := range groups {
-		got := ids(g.Rows)
-		if len(got) != len(want[g.Title]) {
-			t.Fatalf("%s = %v", g.Title, got)
-		}
-		for i := range got {
-			if got[i] != want[g.Title][i] {
-				t.Errorf("%s = %v, want %v", g.Title, got, want[g.Title])
-			}
-		}
+	if len(d.stacks) != 1 || d.stacks[0].project != "shop" {
+		t.Errorf("stacks = %v", d.stacks)
 	}
 }

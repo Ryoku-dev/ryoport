@@ -13,7 +13,6 @@ import (
 	"gioui.org/text"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/cli"
@@ -46,12 +45,12 @@ type shell struct {
 	nav   env.Nav
 	logos *appkit.Logos
 
-	sidebar     sidebar
 	rail        rail
+	dock        dock
+	edges       [4]appkit.Glide
 	keys        keys
 	decorations decorations
 	overlays    overlays
-	compactBack kit.Plaque
 
 	home             *fleet.Home
 	machines         *fleet.View
@@ -254,7 +253,7 @@ func (s *shell) Frame(frame gioapp.FrameEvent, ops *op.Ops, snapshot *store.Snap
 	s.reportFocus(e)
 }
 
-// windowPlane is what the sidebar and the panes lie on.
+// windowPlane is what the rail and the plates lie on.
 func windowPlane(th *theme.Theme) color.NRGBA {
 	if th.Spec().Look.Engraved {
 		return th.R.Ground

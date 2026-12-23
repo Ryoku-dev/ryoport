@@ -1,0 +1,350 @@
+package fleet
+
+import (
+	"image"
+	"image/color"
+	"slices"
+	"strconv"
+
+	"gioui.org/io/semantic"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/unit"
+
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
+	"github.com/ryoku-dev/ryoport/internal/model"
+	"github.com/ryoku-dev/ryoport/ui/env"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/acts"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
+)
+
+// tile is one resource drawn as what it is: a machine by its screen, a server
+// by its load, a container as a block of its project.
+type tile struct {
+	row
+	screen common.Screen
+	hills  appkit.Landscape
+	load   appkit.Count
+	fill   appkit.Glide
+	lift   appkit.Glide
+}
+
+// tiles keeps the state of each tile drawn.
+type tiles map[model.ID]*tile
+
+func (t tiles) of(id model.ID) *tile {
+	one := t[id]
+	if one == nil {
+		one = new(tile)
+		t[id] = one
+	}
+	return one
+}
+
+// prune forgets the tiles of what is gone.
+func (t tiles) prune(e *env.Env) {
+	if len(t) <= len(e.Snap.Resources) {
+		return
+	}
+	for id := range t {
+		if _, ok := e.Snap.Resource(id); !ok {
+			delete(t, id)
+		}
+	}
+}
+
+// follow answers a press on the tile and a request for its menu. at is where
+// the tile is in the window, for a page that grows out of it.
+func (t *tile) follow(gtx layout.Context, e *env.Env, id model.ID, at image.Rectangle) {
+	if t.Clicked(gtx) {
+		e.Nav.SelectFrom(id, at)
+	}
+	if t.menu(gtx) {
+		e.Nav.Cursor = id
+		e.Nav.OpenMenu(acts.For(e, id))
+	}
+}
+
+// button lays body out as the tile's button over what is drawn already.
+func (t *tile) button(gtx layout.Context, e *env.Env, r model.Resource, corner float32, body layout.Widget) layout.Dimensions {
+	claim, proof := common.StateWords(e, r)
+	size := gtx.Constraints.Max
+	dims := t.Press.Layout(gtx, e.Th, r.Name+", "+claim, corner, false, r.ID == e.Nav.Cursor, func(gtx layout.Context) layout.Dimensions {
+		semantic.DescriptionOp(proof).Add(gtx.Ops)
+		gtx.Constraints = layout.Exact(size)
+		body(gtx)
+		return layout.Dimensions{Size: size}
+	})
+	t.menuArea(gtx, dims.Size)
+	return dims
+}
+
+// layoutScreen is a machine by its screen, its name over the foot of it. big
+// names it as the page's own subject.
+func (t *tile) layoutScreen(gtx layout.Context, e *env.Env, r model.Resource, big bool) layout.Dimensions {
+	th, size := e.Th, gtx.Constraints.Max
+	near := t.Hovered() || r.ID == e.Nav.Cursor
+	up := t.lift.To(gtx, th, map[bool]float32{true: 1}[near])
+	t.screen.Layout(gtx, e, r, near, false)
+	onPicture := e.Snap.Screens[r.ID.Key()] != nil && r.State.Tone() != model.ToneIdle
+	ink, quiet := th.R.Fg, th.R.Fg2
+	if onPicture {
+		ink, quiet = th.R.White, palette.WithAlpha(th.R.White, .82)
+		appkit.Shade(gtx, th, image.Rect(0, size.Y*4/10, size.X, size.Y), .92)
+	}
+	// a plate is cut already, so its wash goes to the edge
+	return t.button(gtx, e, r, 0, func(gtx layout.Context) layout.Dimensions {
+		style, inset := th.T.Title, th.Sp.S4
+		if big {
+			style, inset = th.T.Name, th.Sp.S5
+		}
+		return layout.SW.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min = image.Point{}
+			lift := unit.Dp(4 * up)
+			return layout.Inset{Left: inset, Right: inset, Bottom: inset + lift}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				line := func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return kit.Flake(gtx, th, appkit.Tone(r.State.Tone()), 1, 9)
+						}),
+						layout.Rigid(kit.Text(th, th.T.Body, quiet, tileLine(e, r))),
+					)
+				}
+				name := func(gtx layout.Context) layout.Dimensions {
+					return kit.Label{Style: style, Color: ink, MaxLines: 1}.Layout(gtx, th, r.Name)
+				}
+				if !big && size.Y < gtx.Dp(120) {
+					return name(gtx)
+				}
+				if big {
+					return common.Stack(gtx, th.Sp.S1, line, name)
+				}
+				return common.Stack(gtx, 0, name, line)
+			})
+		})
+	})
+}
+
+// tileLine is how a machine is, short enough for its tile.
+func tileLine(e *env.Env, r model.Resource) string {
+	claim, proof := common.StateWords(e, r)
+	if proof != "" {
+		claim += ", " + proof
+	}
+	return claim
+}
+
+// layoutLoad is a server as the land it stands on: the nearer hill is its
+// processor, the one behind it its memory.
+func (t *tile) layoutLoad(gtx layout.Context, e *env.Env, r model.Resource) layout.Dimensions {
+	th, size := e.Th, gtx.Constraints.Max
+	corner := th.Spec().Corner.Card
+	bounds := image.Rectangle{Max: size}
+	kit.FillPart(gtx, th, bounds, corner, th.R.Field)
+	up := t.lift.To(gtx, th, map[bool]float32{true: 1}[t.Hovered() || r.ID == e.Nav.Cursor])
+	tone, problem := r.State.Tone(), IsProblem(r)
+	cpu, mem := e.Snap.Series(r.ID, model.MetricCPU), e.Snap.Series(r.ID, model.MetricMem)
+	answers := cpu != nil && r.State != model.StateOffline && r.State != model.StateNeedsAuth
+	if answers {
+		ink := hillInk(th)
+		if problem {
+			ink = palette.Mix(th.R.Field, th.R.Amber, .7)
+		}
+		high := size.Y * 45 / 100
+		high += int(float32(size.Y) * .07 * up)
+		area := clip.Outline{Path: kit.Shape(gtx, th, bounds, cornerPx(gtx, th, corner), cornerPx(gtx, th, corner), cornerPx(gtx, th, corner), cornerPx(gtx, th, corner))}.Op().Push(gtx.Ops)
+		offset := op.Offset(image.Pt(0, size.Y-high)).Push(gtx.Ops)
+		land := gtx
+		land.Constraints = layout.Exact(image.Pt(size.X, high))
+		t.hills.Layout(land, th, ink, cpu, mem)
+		offset.Pop()
+		area.Pop()
+	} else {
+		common.Backdrop(gtx, e, r, up)
+	}
+	return t.button(gtx, e, r, corner, func(gtx layout.Context) layout.Dimensions {
+		return layout.UniformInset(th.Sp.S3).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.Y = 0
+			return common.Stack(gtx, th.Sp.S1,
+				func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
+						layout.Rigid(common.Mark(e, r, 20, th.R.Fg)),
+						layout.Flexed(1, kit.Text(th, th.T.Row, th.R.Fg, r.Name)),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if !problem {
+								return layout.Dimensions{}
+							}
+							return kit.Flake(gtx, th, appkit.Tone(tone), 1, 9)
+						}),
+					)
+				},
+				func(gtx layout.Context) layout.Dimensions {
+					if !answers {
+						return kit.Label{Style: th.T.Body, Color: stateInk(e, problemTone(r), false, th.R.Fg2), MaxLines: 2}.Layout(gtx, th, tileLine(e, r))
+					}
+					value, _, _ := cpu.Last()
+					return kit.Text(th, th.T.Section, th.R.Fg, percent(t.load.To(gtx, th, value)))(gtx)
+				},
+				func(gtx layout.Context) layout.Dimensions {
+					if !answers || !problem {
+						return layout.Dimensions{}
+					}
+					return kit.Label{Style: th.T.Caption, Color: th.R.Amber, MaxLines: 1}.Layout(gtx, th, problemWords(e, r))
+				},
+			)
+		})
+	})
+}
+
+// hillInk is the colour of land that is as it should be.
+func hillInk(th *theme.Theme) color.NRGBA {
+	if th.Spec().Look.Engraved {
+		return palette.Mix(th.R.Field, th.R.Fg, .62)
+	}
+	return palette.Mix(th.R.Field, th.R.Paint(th.Spec().Paint.Progress), .75)
+}
+
+func cornerPx(gtx layout.Context, th *theme.Theme, corner float32) int {
+	return gtx.Dp(unit.Dp(corner))
+}
+
+// problemTone keeps a silent server's words in the ink of a problem.
+func problemTone(r model.Resource) model.Tone {
+	if r.State == model.StateOffline {
+		return model.ToneBad
+	}
+	return r.State.Tone()
+}
+
+func problemWords(e *env.Env, r model.Resource) string {
+	if server := e.Snap.Servers[r.ID.Key()]; server != nil && server.Probe != nil && len(server.Probe.FailedNames) > 0 {
+		words := server.Probe.FailedNames[0] + " failed"
+		if n := len(server.Probe.FailedNames); n > 1 {
+			words = strconv.Itoa(n) + " services failed"
+		}
+		return words
+	}
+	claim, _ := common.StateWords(e, r)
+	return claim
+}
+
+func percent(share float64) string { return strconv.Itoa(int(share*100+.5)) + "%" }
+
+// blockHeight is one container in its project's stack.
+const blockHeight = unit.Dp(36)
+
+// layoutBlock is a container as a block, filled as far as it is busy. One that
+// is off is only an outline, and one that broke is in the colour of that.
+func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, name string) layout.Dimensions {
+	th := e.Th
+	gtx = full(gtx, blockHeight)
+	size, corner := gtx.Constraints.Max, th.Spec().Corner.Tile
+	bounds := image.Rectangle{Max: size}
+	corner = min(corner, 8)
+	ink, quiet, reading := th.R.Fg, th.R.Fg2, ""
+	tone := r.State.Tone()
+	busy := float32(0)
+	if value, _, ok := lastReading(e, r); ok && IsUp(r) {
+		busy = float32(value)
+		reading = percent(t.load.To(gtx, th, value))
+	}
+	switch {
+	case IsProblem(r):
+		kit.FillPart(gtx, th, bounds, corner, th.R.MineralField(appkit.Tone(tone)))
+		quiet = th.R.Stone(appkit.Tone(tone))
+		reading, _ = common.StateWords(e, r)
+	case !IsUp(r):
+		kit.StrokePart(gtx, th, bounds, corner, th.R.Vein)
+		ink, reading = th.R.Fg2, "Off"
+	default:
+		kit.FillPart(gtx, th, bounds, corner, th.R.Field)
+		done := clip.Rect(image.Rect(0, 0, int(float32(size.X)*t.fill.To(gtx, th, busy)), size.Y)).Push(gtx.Ops)
+		kit.FillPart(gtx, th, bounds, corner, palette.Mix(th.R.Field, hillInk(th), .5))
+		done.Pop()
+	}
+	return t.button(gtx, e, r, corner, func(gtx layout.Context) layout.Dimensions {
+		return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.Y = 0
+			return layout.Inset{Left: th.Sp.S3, Right: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
+					layout.Flexed(1, kit.Text(th, th.T.Row, ink, name)),
+					layout.Rigid(kit.Text(th, th.T.Caption, quiet, reading)),
+				)
+			})
+		})
+	})
+}
+
+func lastReading(e *env.Env, r model.Resource) (value float64, series *model.Series, ok bool) {
+	series = e.Snap.Series(r.ID, model.MetricCPU)
+	if series == nil {
+		return 0, nil, false
+	}
+	value, _, ok = series.Last()
+	return value, series, ok
+}
+
+// stack is a compose project, or what belongs to none.
+type stack struct {
+	project string
+	rows    []model.Resource
+}
+
+// stacksOf groups containers by project, those with a problem first, and what
+// belongs to no project last.
+func stacksOf(rows []model.Resource) []stack {
+	var out []stack
+	at := make(map[string]int)
+	for _, r := range rows {
+		if r.Kind != model.KindContainer {
+			continue
+		}
+		i, ok := at[r.Group]
+		if !ok {
+			i = len(out)
+			at[r.Group] = i
+			out = append(out, stack{project: r.Group})
+		}
+		out[i].rows = append(out[i].rows, r)
+	}
+	for i := range out {
+		slices.SortStableFunc(out[i].rows, byNeed)
+	}
+	slices.SortStableFunc(out, func(a, b stack) int {
+		if (a.project == "") != (b.project == "") {
+			if a.project == "" {
+				return 1
+			}
+			return -1
+		}
+		return byNeed(a.rows[0], b.rows[0])
+	})
+	return out
+}
+
+// byNeed puts what broke first, then what runs, then what is off.
+func byNeed(a, b model.Resource) int {
+	rank := func(r model.Resource) int {
+		switch {
+		case IsProblem(r):
+			return 0
+		case IsUp(r):
+			return 1
+		}
+		return 2
+	}
+	return rank(a) - rank(b)
+}
+
+// blockName is a container's name inside its project's stack, which says the
+// project already.
+func blockName(e *env.Env, r model.Resource) string {
+	if c := e.Snap.Containers[r.ID.Key()]; c != nil && r.Group != "" && c.Compose.Service != "" {
+		return c.Compose.Service
+	}
+	return r.Name
+}

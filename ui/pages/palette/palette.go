@@ -1,19 +1,14 @@
 package palette
 
 import (
-	"image"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
 
 	"gioui.org/io/key"
-	"gioui.org/io/pointer"
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
-	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
@@ -26,13 +21,11 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
-const maxVisibleResults = 9
 const resultHeight = 42
 
 type Palette struct {
 	search   kit.Search
 	list     appkit.List
-	scrim    kit.Click
 	clicks   map[string]*appkit.Press
 	selected int
 	query    string
@@ -97,10 +90,7 @@ func (p *Palette) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		p.execute(e, entries[result])
 		return layout.Dimensions{Size: gtx.Constraints.Max}
 	}
-	for p.scrim.Clicked(gtx) {
-	}
-
-	return p.overlay(gtx, e, entries, results)
+	return p.lines(gtx, e, entries, results)
 }
 
 func (p *Palette) handleKeys(gtx layout.Context, e *env.Env, results []int) (int, bool, bool) {
@@ -143,45 +133,9 @@ func (p *Palette) handleKeys(gtx layout.Context, e *env.Env, results []int) (int
 	return 0, false, false
 }
 
-func (p *Palette) overlay(gtx layout.Context, e *env.Env, entries []entry, results []int) layout.Dimensions {
-	window := gtx.Constraints.Max
-	margin := gtx.Dp(16)
-	width := min(gtx.Dp(520), max(0, window.X-2*margin))
-	padding := gtx.Dp(e.Th.Sp.S3)
-	searchHeight := gtx.Dp(appkit.SearchHeight(e.Th))
-	searchGap := gtx.Dp(e.Th.Sp.S2)
-	rowHeight := gtx.Dp(resultHeight)
-	rowGap := gtx.Dp(4)
-	visible := min(len(results), maxVisibleResults)
-	listHeight := gtx.Dp(68)
-	if visible > 0 {
-		listHeight = visible*rowHeight + max(0, visible-1)*rowGap
-	}
-	fixedHeight := 2*padding + searchHeight + searchGap
-	maxHeight := max(0, window.Y-2*margin)
-	listHeight = min(listHeight, max(0, maxHeight-fixedHeight))
-	height := fixedHeight + listHeight
-
-	overlay := op.Record(gtx.Ops)
-	scrimGTX := gtx
-	scrimGTX.Constraints = layout.Exact(window)
-	pass := pointer.PassOp{}.Push(gtx.Ops)
-	p.scrim.Layout(scrimGTX, func(gtx layout.Context) layout.Dimensions {
-		paint.FillShape(gtx.Ops, e.Th.R.Scrim, clip.Rect{Max: window}.Op())
-		return layout.Dimensions{Size: window}
-	})
-	pass.Pop()
-
-	x := (window.X - width) / 2
-	// it hangs from one place, so it does not jump as the results change
-	y := max(margin, min(window.Y/10, window.Y-margin-height))
-	offset := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
-	slabRect := image.Rect(0, 0, width, height)
-	kit.DialogSurface(gtx, e.Th, slabRect)
-
-	slabGTX := gtx
-	slabGTX.Constraints = layout.Exact(slabRect.Size())
-	layout.UniformInset(e.Th.Sp.S3).Layout(slabGTX, func(gtx layout.Context) layout.Dimensions {
+// lines lays the field and what it finds out in the room the bar opens.
+func (p *Palette) lines(gtx layout.Context, e *env.Env, entries []entry, results []int) layout.Dimensions {
+	return layout.UniformInset(e.Th.Sp.S3).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				p.search.Placeholder, p.search.Hint = "Find anything, or say what to do", "Esc"
@@ -192,7 +146,7 @@ func (p *Palette) overlay(gtx layout.Context, e *env.Env, entries []entry, resul
 				if len(results) == 0 {
 					return p.empty(gtx, e)
 				}
-				p.list.Clear = len(results) > maxVisibleResults
+				p.list.Clear = true
 				return p.list.Layout(gtx, e.Th, len(results), func(gtx layout.Context, i int) layout.Dimensions {
 					bottom := unit.Dp(0)
 					if i+1 < len(results) {
@@ -206,9 +160,6 @@ func (p *Palette) overlay(gtx layout.Context, e *env.Env, entries []entry, resul
 			}),
 		)
 	})
-	offset.Pop()
-	op.Defer(gtx.Ops, overlay.Stop())
-	return layout.Dimensions{Size: window}
 }
 
 func (p *Palette) resultRow(gtx layout.Context, e *env.Env, item entry, selected bool) layout.Dimensions {

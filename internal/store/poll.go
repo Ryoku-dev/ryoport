@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"image"
 	"maps"
 	"math"
 	"os"
@@ -15,6 +16,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/image/draw"
 
 	"github.com/ryoku-dev/ryoport/internal/build"
 	"github.com/ryoku-dev/ryoport/internal/hoststat"
@@ -706,10 +709,23 @@ func (s *Store) refreshScreen(name string) {
 	case old != nil && old.Image.Rect == picture.Rect && bytes.Equal(old.Image.Pix, picture.Pix):
 		return
 	default:
-		s.screens[name] = &Screen{Image: picture, At: s.o.Now()}
+		s.screens[name] = &Screen{Image: picture, Small: smaller(picture), At: s.o.Now()}
 	}
 	s.publishLocked()
 	s.o.Invalidate()
+}
+
+// tileWidth is as wide as a screen is on a tile, twice over for a dense display.
+const tileWidth = 640
+
+func smaller(picture *image.RGBA) *image.RGBA {
+	size := picture.Rect.Size()
+	if size.X <= tileWidth {
+		return picture
+	}
+	small := image.NewRGBA(image.Rect(0, 0, tileWidth, max(1, size.Y*tileWidth/size.X)))
+	draw.BiLinear.Scale(small, small.Rect, picture, picture.Rect, draw.Src, nil)
+	return small
 }
 
 func (s *Store) refreshMachineAux(name string) {
