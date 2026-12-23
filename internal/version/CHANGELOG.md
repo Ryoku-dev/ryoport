@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.1.7
+
+- **Tiles can be compared.** The load on the tiles of servers and containers stands on one scale, from nothing to 100%. Before, one at 19% could look as busy as one at 100%.
+
 ## v2.1.6
 
 - **One list for everything, wherever it runs.** Containers and Machines show what your servers run beside what runs here, with a column for the computer, the same filters, keys and buttons, and one question before several are stopped.

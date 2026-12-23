@@ -4,8 +4,15 @@ import (
 	"image"
 	"slices"
 	"testing"
+	"time"
 
 	"gioui.org/f32"
+	"gioui.org/layout"
+	"gioui.org/op"
+
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
+	"github.com/ryoku-dev/ryoport/internal/model"
 )
 
 // A plate's edge must stay inside the plate and go round each bite it was
@@ -52,5 +59,18 @@ func TestHillsEndWithTheNewestReading(t *testing.T) {
 	}
 	if first := points[0]; first.X >= 0 || first.Y < 95 {
 		t.Errorf("the oldest is at %v, want the ground left of the edge", first)
+	}
+}
+
+// Two tiles side by side, one at a fifth and one full, looked equally busy
+// when each filled its own height.
+func TestAWholeLandStandsForAllOfIt(t *testing.T) {
+	quiet := model.NewSeries(8)
+	for i := range 4 {
+		quiet.Push(.19, time.Unix(int64(i), 0))
+	}
+	th := theme.New(palette.FromPalette(palette.Load(palette.Dark), palette.Look{}))
+	if top := (&Landscape{Whole: true}).top(layout.Context{Ops: new(op.Ops)}, th, []*model.Series{quiet}); top != 1 {
+		t.Errorf("the height stands for %v, want all", top)
 	}
 }

@@ -221,16 +221,13 @@ func (t *tile) layoutLoad(gtx layout.Context, e *env.Env, r model.Resource) layo
 		if problem {
 			ink = palette.Mix(th.R.Field, th.R.Amber, .7)
 		}
-		words := loadWords
-		if problem {
-			words += 18
-		}
-		// it never runs through the words, so it only rises where they end
-		high := max(size.Y/5, min(size.Y/2, size.Y-gtx.Dp(words)))
+		// it only rises to where the words end, and as high on every tile
+		high := max(size.Y/5, min(size.Y/2, size.Y-gtx.Dp(loadWords)))
 		high -= int(float32(high) * .12 * (1 - up))
 		offset := op.Offset(image.Pt(0, size.Y-high)).Push(gtx.Ops)
 		land := gtx
 		land.Constraints = layout.Exact(image.Pt(size.X, high))
+		t.hills.Whole = true
 		t.hills.Layout(land, th, ink, cpu)
 		offset.Pop()
 	} else {
@@ -315,7 +312,7 @@ func percent(share float64) string { return strconv.Itoa(int(share*100+.5)) + "%
 const blockHeight = unit.Dp(36)
 
 // loadWords is how far down the words of a server's tile reach.
-const loadWords = unit.Dp(88)
+const loadWords = unit.Dp(106)
 
 // layoutBlock is a container as a block, filled as far as it is busy. One that
 // is off is only an outline, and one that broke is in the colour of that.
@@ -418,6 +415,7 @@ func (t *tile) layoutTall(gtx layout.Context, e *env.Env, r model.Resource, corn
 		offset := op.Offset(image.Pt(0, size.Y-tall)).Push(gtx.Ops)
 		hills := gtx
 		hills.Constraints = layout.Exact(image.Pt(size.X, tall))
+		t.hills.Whole = true
 		t.hills.Layout(hills, th, land, cpu)
 		offset.Pop()
 		area.Pop()

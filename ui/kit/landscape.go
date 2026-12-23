@@ -27,6 +27,8 @@ import (
 type Landscape struct {
 	// Scrubs lets the pointer walk back over the land.
 	Scrubs bool
+	// Whole makes the full height all of it, so lands side by side compare.
+	Whole bool
 
 	grow, step anim.Tween
 	last       time.Time
@@ -124,6 +126,9 @@ const leastTop = .2
 // be compared: a little above the highest peak for something busy, and enough
 // for something idle to lie low, or a steady tenth would look like a wall.
 func (l *Landscape) top(gtx layout.Context, th *theme.Theme, layers []*model.Series) float32 {
+	if l.Whole {
+		return 1
+	}
 	peak := 0.
 	for _, series := range layers {
 		if series == nil {
