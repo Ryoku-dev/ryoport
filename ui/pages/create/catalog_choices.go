@@ -35,7 +35,7 @@ func (c *catalogChoices) Layout(gtx layout.Context, e *env.Env, label string, va
 	for i, value := range values {
 		labels[i] = editionName(value)
 		if value == defaultValue {
-			labels[i] += " · default"
+			labels[i] += " (default)"
 		}
 	}
 	index := slices.Index(values, selected)

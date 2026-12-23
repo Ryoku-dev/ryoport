@@ -153,9 +153,15 @@ func (s *sidebar) layoutPlace(gtx layout.Context, e *env.Env, i int, wide bool) 
 		}
 	}
 	count, problems := placeCount(d.Page, e.Snap)
-	mark := problems > 0 || d.Page == store.PageSettings && (e.Snap.Update.Available || e.Snap.Update.RestartPending)
+	mark := problems > 0
+	if d.Page == store.PageSettings && (e.Snap.Update.Available || e.Snap.Update.RestartPending) {
+		count = "Update"
+	}
 	says := d.Label
-	if count != "" {
+	switch {
+	case d.Page == store.PageSettings && count != "":
+		says += ", an update is ready"
+	case count != "":
 		says += ", " + count + " up"
 	}
 	if problems > 0 {

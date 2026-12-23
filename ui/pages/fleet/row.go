@@ -269,7 +269,7 @@ func (b *actButton) layout(gtx layout.Context, e *env.Env, act env.Act) layout.D
 	}
 	b.Small, b.Kind, b.Icon, b.Description = true, kit.PlaqueQuiet, act.Icon, act.Label
 	if act.ID == "password" {
-		b.Kind = kit.PlaqueGold
+		b.Kind = kit.PlaqueTonal
 	}
 	return b.tip.Layout(gtx, e.Th, tip, func(gtx layout.Context) layout.Dimensions {
 		if act.Off() {

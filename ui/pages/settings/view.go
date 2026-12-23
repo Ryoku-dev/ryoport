@@ -34,6 +34,7 @@ var settingsSections = [...]string{
 type View struct {
 	list         appkit.List
 	sectionIndex kit.SectionIndex
+	index        [len(settingsSections)]appkit.Press
 	// Heights of the sections as last drawn, the list's height, and the
 	// section the index showed, so the index follows scrolling. A section
 	// picked from the index stays shown until the list is scrolled away from
@@ -98,7 +99,11 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	v.handleButtons(gtx, e)
 	current := v.handleSectionNavigation(gtx, e.Class)
-	return layout.Inset{Top: 34, Left: 36, Right: 36}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	side := e.Th.Sp.S5
+	if e.Class == env.Compact {
+		side = e.Th.Sp.S3
+	}
+	return layout.Inset{Top: e.Th.Sp.S3, Left: side, Right: side}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		switch e.Class {
 		case env.Expanded:
 			return v.layoutExpanded(gtx, e, current)
@@ -111,7 +116,13 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 }
 
 func (v *View) handleSectionNavigation(gtx layout.Context, class env.Class) int {
-	if index, ok := v.sectionIndex.Selected(); ok && class != env.Compact {
+	index, ok := v.sectionIndex.Selected()
+	for i := range v.index {
+		if v.index[i].Clicked(gtx) {
+			index, ok = i, true
+		}
+	}
+	if ok && class != env.Compact {
 		v.list.ScrollTo(index)
 		v.picked, v.pickedSettled = index, false
 	}
@@ -147,7 +158,7 @@ func visibleSection(pos layout.Position, heights []int, viewport int) int {
 func (v *View) layoutCompact(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Bottom: 21}.Layout(gtx, kit.Text(e.Th, e.Th.T.Section, e.Th.R.Fg, "Settings"))
+			return layout.Inset{Bottom: 13}.Layout(gtx, kit.Text(e.Th, e.Th.T.Section, e.Th.R.Fg, "Settings"))
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return v.layoutList(gtx, e)
@@ -156,66 +167,48 @@ func (v *View) layoutCompact(gtx layout.Context, e *env.Env) layout.Dimensions {
 }
 
 func (v *View) layoutMedium(gtx layout.Context, e *env.Env, current int) layout.Dimensions {
-	width := min(gtx.Constraints.Max.X, gtx.Dp(760))
-	return centeredPane(gtx, width, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Bottom: 13}.Layout(gtx, kit.Text(e.Th, e.Th.T.Section, e.Th.R.Fg, "Settings"))
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Bottom: 21}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return v.layoutSectionIndex(gtx, e, current, kit.FrameMedium)
-				})
-			}),
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return v.layoutList(gtx, e)
-			}),
-		)
-	})
+	gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(760))
+	return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
+		layout.Rigid(kit.Text(e.Th, e.Th.T.Section, e.Th.R.Fg, "Settings")),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return v.sectionIndex.Layout(gtx, e.Th, settingsSections[:], current, kit.FrameMedium)
+		}),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return v.layoutList(gtx, e) }),
+	)
 }
 
 func (v *View) layoutExpanded(gtx layout.Context, e *env.Env, current int) layout.Dimensions {
-	width := min(gtx.Constraints.Max.X, gtx.Dp(994))
-	return centeredPane(gtx, width, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Bottom: 21}.Layout(gtx, kit.Text(e.Th, e.Th.T.Section, e.Th.R.Fg, "Settings"))
-			}),
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						gtx.Constraints.Min.X = min(gtx.Constraints.Max.X, gtx.Dp(200))
-						gtx.Constraints.Max.X = gtx.Constraints.Min.X
-						return layout.N.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							return v.layoutSectionIndex(gtx, e, current, kit.FrameExpanded)
-						})
-					}),
-					layout.Rigid(layout.Spacer{Width: 34}.Layout),
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						return v.layoutList(gtx, e)
-					}),
-				)
-			}),
-		)
-	})
-}
-
-// layoutSectionIndex is the index at full width and the section picker at
-// the top of the column when narrower.
-func (v *View) layoutSectionIndex(gtx layout.Context, e *env.Env, current int, class kit.FrameClass) layout.Dimensions {
-	return v.sectionIndex.Layout(gtx, e.Th, settingsSections[:], current, class)
-}
-
-func centeredPane(gtx layout.Context, width int, body layout.Widget) layout.Dimensions {
-	return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
-		layout.Flexed(1, layout.Spacer{}.Layout),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Min.X = width
-			gtx.Constraints.Max.X = width
-			return body(gtx)
+	gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(1040))
+	return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
+		layout.Rigid(kit.Text(e.Th, e.Th.T.Section, e.Th.R.Fg, "Settings")),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Gap: gtx.Dp(e.Th.Sp.S5)}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints = layout.Constraints{Min: image.Pt(gtx.Dp(180), 0), Max: image.Pt(gtx.Dp(180), gtx.Constraints.Max.Y)}
+					return v.layoutIndex(gtx, e, current)
+				}),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return v.layoutList(gtx, e) }),
+			)
 		}),
-		layout.Flexed(1, layout.Spacer{}.Layout),
 	)
+}
+
+// layoutIndex lists the sections as the sidebar lists places.
+func (v *View) layoutIndex(gtx layout.Context, e *env.Env, current int) layout.Dimensions {
+	th := e.Th
+	return column(gtx, len(settingsSections), 2, func(gtx layout.Context, i int) layout.Dimensions {
+		ink := th.R.Fg2
+		if i == current {
+			ink, _ = appkit.SelectionInks(th)
+		}
+		return v.index[i].Layout(gtx, th, settingsSections[i], th.Spec().Corner.Nav, i == current, false, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, gtx.Dp(36)))
+			return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min = image.Point{}
+				return layout.Inset{Left: th.Sp.S3}.Layout(gtx, kit.Text(th, th.T.Row, ink, settingsSections[i]))
+			})
+		})
+	})
 }
 
 func (v *View) layoutList(gtx layout.Context, e *env.Env) layout.Dimensions {
@@ -400,10 +393,10 @@ func (v *View) layoutKeys(gtx layout.Context, e *env.Env) layout.Dimensions {
 	)
 }
 
-// settingsSection is one titled section: ruled with its rows on a slab in
+// settingsSection is one titled section: its rows on a slab in
 // Lithic, the style's grouped rows elsewhere.
 func settingsSection(gtx layout.Context, th *theme.Theme, title string, body layout.Widget) layout.Dimensions {
-	return kit.SectionStyle{Title: title, Ruled: true}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions {
+	return kit.SectionStyle{Title: title}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		if th.Spec().Look.Layer {
 			return body(gtx)

@@ -35,8 +35,7 @@ func (r *rail) LayoutBottom(gtx layout.Context, e *env.Env) layout.Dimensions {
 		if d.Page == destinationFor(e.Nav.Page) {
 			selected = len(r.pages)
 		}
-		notch := d.Page == store.PageSettings && (e.Snap.Update.Available || e.Snap.Update.RestartPending)
-		r.dest = append(r.dest, kit.RailDestination{Label: d.Label, Icon: d.Icon, Notch: notch})
+		r.dest = append(r.dest, kit.RailDestination{Label: d.Label, Icon: d.Icon})
 		r.pages = append(r.pages, d.Page)
 	}
 	// each page has its own button for what it makes, and Ctrl N makes anything

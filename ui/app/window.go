@@ -29,7 +29,6 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/pages/create"
 	"github.com/ryoku-dev/ryoport/ui/pages/fleet"
 	"github.com/ryoku-dev/ryoport/ui/pages/machine"
-	"github.com/ryoku-dev/ryoport/ui/pages/overview"
 	palettepage "github.com/ryoku-dev/ryoport/ui/pages/palette"
 	passthroughpage "github.com/ryoku-dev/ryoport/ui/pages/passthrough"
 	"github.com/ryoku-dev/ryoport/ui/pages/server"
@@ -54,7 +53,7 @@ type shell struct {
 	overlays    overlays
 	compactBack kit.Plaque
 
-	home             *overview.Home
+	home             *fleet.Home
 	machines         *fleet.View
 	servers          *fleet.View
 	containers       *fleet.View
@@ -101,7 +100,7 @@ func newShell(window *gioapp.Window, state *store.Store, post func(func()), desk
 		desktop:          desktop,
 		shellJSON:        shellSettingsExist(),
 		shaper:           th.Shaper,
-		home:             overview.NewHome(),
+		home:             fleet.NewHome(),
 		machines:         fleet.New(store.PageMachines),
 		servers:          fleet.New(store.PageServers),
 		containers:       fleet.New(store.PageContainers),

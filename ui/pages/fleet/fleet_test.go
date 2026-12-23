@@ -143,12 +143,8 @@ func TestSectionSentence(t *testing.T) {
 		store.PageMachines: "1 of 3 running, 1 needs you",
 		store.PageServers:  "2 of 2 servers up, 1 console",
 	} {
-		spans, _ := sectionSentence(page, snapshot)
-		got := ""
-		for _, span := range spans {
-			got += span.Text
-		}
-		if got != want {
+		how := sectionSentence(page, snapshot)
+		if got := how.text + how.alarm; got != want {
 			t.Errorf("%s = %q, want %q", page, got, want)
 		}
 	}

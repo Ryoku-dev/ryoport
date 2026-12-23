@@ -10,7 +10,6 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
-	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 // Group is a run of rows under one title. Project is set when the rows are
@@ -94,16 +93,32 @@ func sectionTitle(page store.Page) string {
 	return "Machines"
 }
 
-// sectionSentence says how a section is in one line. Servers and consoles are
-// counted apart, and every number names what it counts. The span at attention
-// is drawn amber.
-func sectionSentence(page store.Page, snapshot *store.Snapshot) (spans []common.Span, attention int) {
+// sentence is how a page is in one line; alarm is drawn amber.
+type sentence struct{ text, alarm string }
+
+func (s *sentence) need(n int) {
+	switch {
+	case n == 0:
+		return
+	case n == 1:
+		s.alarm = "1 needs you"
+	default:
+		s.alarm = strconv.Itoa(n) + " need you"
+	}
+	if s.text != "" {
+		s.text += ", "
+	}
+}
+
+// sectionSentence says how a section is. Servers and consoles are counted
+// apart, and every number names what it counts.
+func sectionSentence(page store.Page, snapshot *store.Snapshot) sentence {
 	if page == store.PageContainers && !snapshot.Host.Containers.Reachable {
-		return []common.Span{{Text: "The engine isn't answering."}}, 0
+		return sentence{alarm: "The engine isn't answering."}
 	}
 	rows := rowsOf(snapshot.Resources, page, "")
 	if len(rows) == 0 {
-		return nil, -1
+		return sentence{}
 	}
 	up, problems, consoles := 0, 0, 0
 	for _, r := range rows {
@@ -117,21 +132,15 @@ func sectionSentence(page store.Page, snapshot *store.Snapshot) (spans []common.
 			up++
 		}
 	}
-	text := strconv.Itoa(up) + " of " + strconv.Itoa(len(rows)-consoles) + " running"
+	out := sentence{text: strconv.Itoa(up) + " of " + strconv.Itoa(len(rows)-consoles) + " running"}
 	if page == store.PageServers {
-		text = strconv.Itoa(up) + " of " + counted(len(rows)-consoles, "server") + " up"
+		out.text = strconv.Itoa(up) + " of " + counted(len(rows)-consoles, "server") + " up"
 		if consoles > 0 {
-			text += ", " + counted(consoles, "console")
+			out.text += ", " + counted(consoles, "console")
 		}
 	}
-	if problems == 0 {
-		return []common.Span{{Text: text}}, -1
-	}
-	verb := " need you"
-	if problems == 1 {
-		verb = " needs you"
-	}
-	return []common.Span{{Text: text + ", "}, {Text: strconv.Itoa(problems) + verb}}, 1
+	out.need(problems)
+	return out
 }
 
 func counted(n int, noun string) string {
@@ -176,7 +185,6 @@ func byName(a, b model.Resource) int {
 // a group. A row keeps its place whatever its state does, except that a
 // machine moves between running and stopped.
 func groupRows(page store.Page, rows []model.Resource) []Group {
-	rows = slices.SortedFunc(slices.Values(rows), byName)
 	pinned := Group{Title: "Pinned"}
 	last := Group{}
 	named := make(map[string]*Group)
@@ -231,6 +239,14 @@ func groupRows(page store.Page, rows []model.Resource) []Group {
 		groups = append(groups, *named[key])
 	}
 	groups = append(groups, last)
+	return tidy(groups)
+}
+
+// tidy drops empty groups and orders each by name.
+func tidy(groups []Group) []Group {
+	for _, g := range groups {
+		slices.SortFunc(g.Rows, byName)
+	}
 	return slices.DeleteFunc(groups, func(g Group) bool { return len(g.Rows) == 0 })
 }
 

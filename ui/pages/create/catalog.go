@@ -114,9 +114,9 @@ func (c *Catalog) header(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	c.back.Kind, c.back.Small, c.back.Icon = kit.PlaqueQuiet, true, icons.ArrowBack
 	c.back.Description = "Back to machines"
-	title := "Machine catalogue"
+	title := "New machine"
 	if c.narrow && c.choosing {
-		title, c.back.Description = "Machine setup", "Back to catalogue"
+		title, c.back.Description = "Set it up", "Back to catalogue"
 	}
 	c.localISO.Kind, c.localISO.Small = kit.PlaqueTonal, true
 	c.localISO.Icon, c.localISO.Label = icons.Album, "Import ISO"

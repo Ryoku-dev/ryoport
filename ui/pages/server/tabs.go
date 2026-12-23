@@ -31,7 +31,7 @@ type unitButtons struct{ log, restart kit.Plaque }
 
 func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, server *store.Server) layout.Dimensions {
 	th, probe := e.Th, server.Probe
-	recent := recentEvents(e, r.ID)
+	recent := common.Recent(e, r.ID)
 	about := common.Section(th, "About", common.Facts(th, aboutFacts(server)))
 	silent := server.Reach != nil && !server.Reach.Up
 	if silent || probe == nil && server.Reach == nil || probe != nil && !probe.OK {
@@ -291,19 +291,6 @@ func aboutFacts(server *store.Server) []kit.Fact {
 	add("Group", server.Group, false)
 	add("Tags", strings.Join(server.Tags, ", "), false)
 	return facts
-}
-
-func recentEvents(e *env.Env, id model.ID) layout.Widget {
-	var lines []common.TimeLine
-	for _, event := range e.Snap.Events {
-		if event.Target == id && len(lines) < 5 {
-			lines = append(lines, common.TimeLine{Text: event.Text, At: event.At})
-		}
-	}
-	if len(lines) == 0 {
-		return nil
-	}
-	return common.Section(e.Th, "Recent", common.TimeLines(e, lines))
 }
 
 func serviceStatusTone(status string) model.Tone {

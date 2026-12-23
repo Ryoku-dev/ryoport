@@ -10,6 +10,7 @@ import (
 	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
 )
@@ -48,4 +49,18 @@ func TimeLines(e *env.Env, lines []TimeLine) layout.Widget {
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 	})
+}
+
+// Recent is the last things that happened to one resource, or nil.
+func Recent(e *env.Env, id model.ID) layout.Widget {
+	var lines []TimeLine
+	for _, event := range e.Snap.Events {
+		if event.Target == id && len(lines) < 5 {
+			lines = append(lines, TimeLine{Text: event.Text, At: event.At})
+		}
+	}
+	if len(lines) == 0 {
+		return nil
+	}
+	return Section(e.Th, "Recent", TimeLines(e, lines))
 }

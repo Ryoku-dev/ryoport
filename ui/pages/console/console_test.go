@@ -67,14 +67,6 @@ func TestConsoleProof(t *testing.T) {
 	}
 }
 
-func TestConsoleConnectBlockerExplainsMissingSerialDevice(t *testing.T) {
-	profile := backend.Profile{Kind: "serial", Device: "/dev/ttyUSB0", Baud: 115200}
-	reach := &backend.Reach{Error: "device not present: /dev/ttyUSB0"}
-	if got := consoleConnectBlocker(backend.Caps{Serial: true}, profile, reach); got != "Not plugged in." {
-		t.Fatalf("consoleConnectBlocker() = %q, want %q", got, "Not plugged in.")
-	}
-}
-
 func TestConsoleDraftPreviewFollowsSerialFields(t *testing.T) {
 	profile := backend.Profile{
 		Kind:   "serial",

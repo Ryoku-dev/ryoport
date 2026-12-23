@@ -5,13 +5,10 @@ import (
 	"strconv"
 	"time"
 
-	"gioui.org/widget"
-
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
-	"github.com/ryoku-dev/ryoport/ui/icons"
 )
 
 func StateWords(e *env.Env, r model.Resource) (claim, proof string) {
@@ -174,88 +171,4 @@ func wholePercent(value float64) string {
 		value = 0
 	}
 	return strconv.Itoa(int(math.Round(value))) + "%"
-}
-
-func PrimaryLabel(r model.Resource) (label string, icon *widget.Icon) {
-	switch r.Primary {
-	case model.VerbConnect:
-		if r.Kind == model.KindContainer {
-			return "Terminal", icons.Terminal
-		}
-		return "Connect", icons.Terminal
-	case model.VerbStart:
-		return "Start", icons.PlayArrow
-	case model.VerbOpen:
-		return "Open", icons.OpenInNew
-	case model.VerbSetPass:
-		return "Enter password", icons.Key
-	case model.VerbStop:
-		return "Stop", icons.Stop
-	default:
-		return "", nil
-	}
-}
-
-func FleetSentence(s *store.Snapshot) (spans []Span, attention int) {
-	if s == nil || len(s.Resources) == 0 {
-		return []Span{{Text: "Nothing here yet."}}, -1
-	}
-	running := 0
-	for _, r := range s.Resources {
-		switch r.Kind {
-		case model.KindMachine, model.KindPassthrough:
-			if r.State == model.StateRunning {
-				running++
-			}
-		case model.KindContainer:
-			if r.State == model.StateRunning || r.State == model.StateDegraded {
-				running++
-			}
-		case model.KindServer, model.KindConsole:
-			if r.State == model.StateOnline || r.State == model.StateDegraded {
-				running++
-			}
-		}
-	}
-	name := attentionName(s)
-	if name == "" && running == len(s.Resources) {
-		return []Span{{Text: "Everything is up."}}, -1
-	}
-	if running == 0 {
-		spans = append(spans, Span{Text: "Nothing is running."})
-	} else {
-		spans = append(spans, Span{Text: countWord(running) + " running."})
-	}
-	if name == "" {
-		return spans, -1
-	}
-	spans[0].Text += " "
-	attention = len(spans)
-	spans = append(spans, Span{Text: name}, Span{Text: " needs you."})
-	return spans, attention
-}
-
-func attentionName(s *store.Snapshot) string {
-	for _, alert := range s.Alerts {
-		if alert.Target == "" {
-			continue
-		}
-		if resource, ok := s.Resource(alert.Target); ok && resource.Name != "" {
-			return resource.Name
-		}
-	}
-	for _, r := range s.Resources {
-		if r.State == model.StateNeedsAuth || r.State.Tone() == model.ToneBad {
-			return r.Name
-		}
-	}
-	return ""
-}
-
-func countWord(n int) string {
-	words := [...]string{"", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"}
-	if n > 0 && n < len(words) {
-		return words[n]
-	}
-	return strconv.Itoa(n)
 }

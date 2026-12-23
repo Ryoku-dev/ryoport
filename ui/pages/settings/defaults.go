@@ -60,7 +60,13 @@ func (v *View) layoutDefaults(gtx layout.Context, e *env.Env) layout.Dimensions 
 			})
 		}),
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S4}.Layout),
-		layout.Rigid(common.OnCard(e.Th, func(gtx layout.Context) layout.Dimensions { return v.layoutTools(gtx, e) })),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			tools := func(gtx layout.Context) layout.Dimensions { return v.layoutTools(gtx, e) }
+			if e.Th.Spec().Look.Layer {
+				return common.OnCard(e.Th, tools)(gtx)
+			}
+			return tools(gtx)
+		}),
 	)
 }
 

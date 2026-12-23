@@ -98,13 +98,12 @@ func (keys) Layout(gtx layout.Context, e *env.Env, shell *shell) {
 		case shortcutPalette:
 			e.Nav.Palette = true
 		case shortcutSearch:
-			if e.Nav.Page == store.PageCreate || e.Nav.Draft.Kind == env.DraftInstant {
+			if e.Nav.Page == store.PageCreate || e.Nav.Page == store.PageActivity || e.Nav.Draft.Kind == env.DraftInstant {
 				e.Nav.FocusSearch()
 				gtx.Execute(op.InvalidateCmd{})
 				break
 			}
-			// Home, Activity and Settings have no list to search: their
-			// search is the palette, as Home's search field is.
+			// Home and Settings are searched with the palette
 			if !e.Nav.Page.Section() {
 				e.Nav.Palette = true
 				break

@@ -73,7 +73,7 @@ func (c *Catalog) layoutTable(gtx layout.Context, e *env.Env) layout.Dimensions 
 				return t.list.Layout(gtx, e.Th, count, t.position(selected), func(gtx layout.Context, i int) layout.Dimensions {
 					if t.quickCount > 0 && i >= t.quickCount {
 						if i == t.quickCount {
-							return layout.Inset{Left: e.Th.Sp.S3, Top: e.Th.Sp.S3, Bottom: e.Th.Sp.S2}.Layout(gtx, kit.Text(e.Th, e.Th.T.Detail, e.Th.R.Fg2, "More systems · A–Z"))
+							return layout.Inset{Left: e.Th.Sp.S3, Top: e.Th.Sp.S3, Bottom: e.Th.Sp.S2}.Layout(gtx, kit.Text(e.Th, e.Th.T.Detail, e.Th.R.Fg2, "More systems"))
 						}
 						i--
 					}
@@ -159,7 +159,7 @@ func (r *catalogRow) Layout(gtx layout.Context, e *env.Env, entry catalogEntry, 
 	source, icon := "Install media", icons.Album
 	release := entry.release
 	if entry.edition != "" {
-		release += " · " + editionName(entry.edition)
+		release += ", " + editionName(entry.edition)
 	}
 	details := optionCount(len(entry.system.Releases), "release")
 	if len(entry.system.Releases) == 1 && len(entry.system.Editions[entry.release]) > 1 {

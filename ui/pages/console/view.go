@@ -5,14 +5,19 @@ import (
 	"strconv"
 	"strings"
 
+	"gioui.org/io/key"
 	"gioui.org/layout"
-	"gioui.org/unit"
+	"gioui.org/op"
+	"gioui.org/widget"
+
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/console"
 	"github.com/ryoku-dev/ryoport/internal/model"
+	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
+	"github.com/ryoku-dev/ryoport/ui/pages/acts"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
@@ -20,25 +25,18 @@ import (
 type View struct {
 	pane   common.Pane
 	header common.Header
+	bar    acts.Bar
 
-	open    kit.Plaque
-	openTip kit.Tooltip
-	edit    kit.Plaque
-	more    kit.IconPlaque
-
-	overflow kit.Popover
-	menu     kit.Menu
-
-	showPassword bool
-	password     kit.TextField
-	savePassword kit.Plaque
-	cancelPass   kit.Plaque
+	// asking is the console whose password is being typed.
+	asking   model.ID
+	password kit.TextField
+	save     kit.Plaque
+	cancel   kit.Plaque
 }
 
 func New() *View {
 	v := &View{}
-	v.password.SingleLine = true
-	v.password.Secret = true
+	v.password.SingleLine, v.password.Submit, v.password.Secret = true, true, true
 	return v
 }
 
@@ -50,183 +48,96 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	resource, ok := e.Snap.Resource(id)
 	stored := e.Snap.Consoles[id.Key()]
 	if !ok || resource.Kind != model.KindConsole || stored == nil {
-		return v.missing(gtx, e)
+		return kit.Empty{Icon: icons.SettingsEthernet, Title: "This console is gone", Body: "Choose another one from the list."}.Layout(gtx, e.Th)
 	}
-
-	tone := model.ToneIdle
-	if stored.Reach != nil && stored.Reach.Up {
-		tone = model.ToneAlive
+	if v.asking != id {
+		v.asking = ""
+		v.password.SetText("")
+	}
+	if e.Nav.TakeFocusPassword() {
+		v.asking = id
+		gtx.Execute(key.FocusCmd{Tag: &v.password.Editor})
 	}
 	header := func(gtx layout.Context) layout.Dimensions {
 		return v.header.Layout(gtx, e, common.HeaderContent{
-			Tone:    tone,
-			Mark:    common.Mark(e, resource, unit.Dp(44), e.Th.R.Fg),
+			Tone:    resource.State.Tone(),
+			Mark:    common.Mark(e, resource, 32, e.Th.R.Fg),
 			Name:    resource.Name,
 			Outline: -1,
 			Proof:   consoleProof(stored.Profile, stored.Reach),
-			Acts: func(gtx layout.Context) layout.Dimensions {
-				return v.actions(gtx, e, resource, stored.Profile, stored.Reach)
-			},
-			Below: v.passwordForm(e, stored.Profile),
+			Acts:    func(gtx layout.Context) layout.Dimensions { return v.bar.Layout(gtx, e, acts.For(e, id)) },
 		})
 	}
-	body := func(gtx layout.Context) layout.Dimensions {
-		return v.body(gtx, e, stored.Profile)
-	}
-	return v.pane.Layout(gtx, e, header, nil, 0, body)
+	return v.pane.Layout(gtx, e, header, nil, 0, func(gtx layout.Context) layout.Dimensions {
+		return v.body(gtx, e, id, stored)
+	})
 }
 
-func (v *View) missing(gtx layout.Context, e *env.Env) layout.Dimensions {
-	header := func(gtx layout.Context) layout.Dimensions {
-		return v.header.Layout(gtx, e, common.HeaderContent{
-			Tone:    model.ToneIdle,
-			Name:    "Console unavailable",
-			Outline: -1,
-			Proof:   []common.Span{{Text: "This console is no longer in the fleet."}},
-		})
+func (v *View) body(gtx layout.Context, e *env.Env, id model.ID, stored *store.Console) layout.Dimensions {
+	th := e.Th
+	var blocked, password layout.Widget
+	if why := acts.ConsoleBlocker(e.Snap.Host.Consoles, stored.Profile, stored.Reach); why != "" {
+		blocked = common.OnCard(th, common.Note(th, th.T.Body, "It can't be opened now: "+why))
 	}
-	body := func(gtx layout.Context) layout.Dimensions {
-		return kit.Empty{Icon: icons.SettingsEthernet, Title: "Console unavailable", Body: "Choose another console from the fleet."}.Layout(gtx, e.Th)
+	if v.asking == id {
+		password = common.Section(th, "Password", common.OnCard(th, func(gtx layout.Context) layout.Dimensions {
+			return v.passwordForm(gtx, e, stored.Profile.ID)
+		}))
 	}
-	return v.pane.Layout(gtx, e, header, nil, 0, body)
+	about := common.Section(th, "About", common.Facts(th, consoleFacts(stored.Profile)))
+	recent := common.Recent(e, id)
+	return common.Stack(gtx, th.Sp.S5, blocked, password, func(gtx layout.Context) layout.Dimensions {
+		if recent == nil {
+			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(620))
+			return about(gtx)
+		}
+		return common.Columns(gtx, th, 300, about, recent)
+	})
 }
 
-func (v *View) actions(gtx layout.Context, e *env.Env, resource model.Resource, profile console.Profile, reach *console.Reach) layout.Dimensions {
-	blocker := consoleConnectBlocker(e.Snap.Host.Consoles, profile, reach)
-	if v.open.Clicked(gtx) && blocker == "" {
-		e.Ops.OpenConsole(profile.ID)
-	}
-	if v.edit.Clicked(gtx) {
-		e.Nav.Open(env.Draft{Kind: env.DraftConsole, Target: resource.ID})
-	}
-	if v.more.Clicked(gtx) {
-		v.overflow.Open = !v.overflow.Open
-	}
-	if choice, ok := v.menu.Clicked(gtx); ok {
-		v.overflow.Open = false
-		switch choice {
-		case 0:
-			e.Ops.SetPinned(resource.ID, !resource.Pinned)
-		case 1:
-			v.showPassword = true
-		case 2:
-			e.Ops.ClearConsolePassword(profile.ID)
-		case 4:
-			name := profile.Name
-			if name == "" {
-				name = strings.ToUpper(profile.Kind) + " console"
-			}
-			e.Nav.Ask(env.Confirm{
-				Title:  "Remove " + name + "?",
-				Body:   "Removing this console forgets its connection profile. The machine it reaches is not changed.",
-				Action: "Remove " + name,
-				Run:    func() { e.Ops.RemoveConsole(profile.ID) },
-			})
+func (v *View) passwordForm(gtx layout.Context, e *env.Env, id string) layout.Dimensions {
+	th := e.Th
+	entered := false
+	for {
+		event, ok := v.password.Update(gtx)
+		if !ok {
+			break
+		}
+		if _, ok := event.(widget.SubmitEvent); ok {
+			entered = true
 		}
 	}
-
-	pinLabel := "Pin"
-	if resource.Pinned {
-		pinLabel = "Unpin"
+	done := v.cancel.Clicked(gtx)
+	if (v.save.Clicked(gtx) || entered) && v.password.Text() != "" {
+		e.Ops.SetConsolePassword(id, v.password.Text())
+		done = true
 	}
-	items := []kit.MenuItem{
-		{Icon: icons.PushPin, Label: pinLabel},
-		{Icon: icons.Key, Label: "Set password"},
-		{Icon: icons.LockOpen, Label: "Clear password", Disabled: profile.Auth == ""},
-		{Divider: true},
-		{Icon: icons.Delete, Label: "Remove", Danger: true},
+	if done {
+		v.asking = ""
+		v.password.SetText("")
+		gtx.Execute(op.InvalidateCmd{})
 	}
-	return common.Acts(gtx, e.Th.Sp.S2,
+	return common.Stack(gtx, th.Sp.S3,
 		func(gtx layout.Context) layout.Dimensions {
-			return v.openTip.Layout(gtx, e.Th, blocker, func(gtx layout.Context) layout.Dimensions {
-				buttonGTX := gtx
-				if blocker != "" {
-					buttonGTX = gtx.Disabled()
-				}
-				v.open.Kind, v.open.Icon, v.open.Label = kit.PlaqueGold, icons.OpenInNew, "Connect"
-				return v.open.Layout(buttonGTX, e.Th)
-			})
+			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(420))
+			v.password.Label, v.password.Placeholder, v.password.Help = "Password", "What the other side asks for", "Saved in your keyring"
+			return v.password.Layout(gtx, th)
 		},
 		func(gtx layout.Context) layout.Dimensions {
-			v.edit.Kind, v.edit.Icon, v.edit.Label = kit.PlaqueTonal, icons.Edit, "Edit"
-			return v.edit.Layout(gtx, e.Th)
-		},
-		func(gtx layout.Context) layout.Dimensions {
-			return v.overflow.Layout(gtx,
+			return common.Acts(gtx, th.Sp.S2,
 				func(gtx layout.Context) layout.Dimensions {
-					v.more.Kind, v.more.Icon, v.more.Description = kit.PlaqueTonal, icons.MoreHoriz, "More actions"
-					return v.more.Layout(gtx, e.Th)
+					if v.password.Text() == "" {
+						gtx = gtx.Disabled()
+					}
+					v.save.Kind, v.save.Icon, v.save.Label = kit.PlaqueTonal, icons.Save, "Save password"
+					return v.save.Layout(gtx, th)
 				},
 				func(gtx layout.Context) layout.Dimensions {
-					return v.menu.Layout(gtx, e.Th, items)
+					v.cancel.Kind, v.cancel.Label = kit.PlaqueQuiet, "Cancel"
+					return v.cancel.Layout(gtx, th)
 				},
 			)
 		},
-	)
-}
-
-func (v *View) passwordForm(e *env.Env, profile console.Profile) layout.Widget {
-	if !v.showPassword {
-		return nil
-	}
-	return func(gtx layout.Context) layout.Dimensions {
-		if v.savePassword.Clicked(gtx) && v.password.Text() != "" {
-			e.Ops.SetConsolePassword(profile.ID, v.password.Text())
-			v.password.SetText("")
-			v.showPassword = false
-		}
-		if v.cancelPass.Clicked(gtx) {
-			v.password.SetText("")
-			v.showPassword = false
-		}
-		return layout.Inset{Top: e.Th.Sp.S4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					v.password.Label, v.password.Placeholder, v.password.Help, v.password.Error = "Password", "Enter the console password", "Stored in the keyring.", ""
-					return v.password.Layout(gtx, e.Th)
-				}),
-				layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							buttonGTX := gtx
-							if v.password.Text() == "" {
-								buttonGTX = gtx.Disabled()
-							}
-							v.savePassword.Kind, v.savePassword.Icon, v.savePassword.Label = kit.PlaqueGold, icons.Save, "Save password"
-							return v.savePassword.Layout(buttonGTX, e.Th)
-						}),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							v.cancelPass.Kind, v.cancelPass.Icon, v.cancelPass.Label = kit.PlaqueTonal, icons.Close, "Cancel"
-							return v.cancelPass.Layout(gtx, e.Th)
-						}),
-					)
-				}),
-			)
-		})
-	}
-}
-
-func (v *View) body(gtx layout.Context, e *env.Env, profile console.Profile) layout.Dimensions {
-	facts := consoleFacts(profile)
-	available := consoleAvailable(e.Snap.Host.Consoles, profile.Kind)
-	advice := e.Snap.Host.Consoles.Advice[profile.Kind]
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(common.SectionTitle(e.Th, "Profile", nil)),
-		layout.Rigid(common.Facts(e.Th, facts)),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			if available {
-				return layout.Dimensions{}
-			}
-			if advice == "" {
-				advice = "Install a compatible client, then refresh the fleet."
-			}
-			return layout.Inset{Top: e.Th.Sp.S5}.Layout(gtx,
-				func(gtx layout.Context) layout.Dimensions {
-					return kit.Empty{Icon: icons.SettingsEthernet, Title: "No " + consoleKindName(profile.Kind) + " client", Body: advice}.Layout(gtx, e.Th)
-				},
-			)
-		}),
 	)
 }
 
@@ -275,34 +186,6 @@ func consoleFacts(profile console.Profile) []kit.Fact {
 		facts = append(facts, kit.Fact{Label: "Window", Value: fullscreenWord(profile.Fullscreen)})
 	}
 	return facts
-}
-
-func consoleAvailable(caps console.Caps, kind string) bool {
-	switch kind {
-	case "serial":
-		return caps.Serial
-	case "telnet":
-		return caps.Telnet
-	case "rdp":
-		return caps.RDP
-	case "vnc":
-		return caps.VNC
-	default:
-		return false
-	}
-}
-
-func consoleConnectBlocker(caps console.Caps, profile console.Profile, reach *console.Reach) string {
-	if serialNotPluggedIn(profile, reach) {
-		return "Not plugged in."
-	}
-	if !consoleAvailable(caps, profile.Kind) {
-		if advice := strings.TrimSpace(caps.Advice[profile.Kind]); advice != "" {
-			return advice
-		}
-		return "No " + consoleKindName(profile.Kind) + " client is installed."
-	}
-	return ""
 }
 
 func serialNotPluggedIn(profile console.Profile, reach *console.Reach) bool {

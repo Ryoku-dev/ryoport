@@ -35,10 +35,10 @@ type View struct {
 	shelf  shelf
 	alerts common.Alerts
 
-	create, second, everything, clear kit.Plaque
+	create, second, everything kit.Plaque
 
 	ways kit.IconPlaque
-	bar  acts.Bar
+	foot chosen
 	// focused is set until something is typed after a key moved the reader here.
 	focused bool
 }
@@ -92,7 +92,7 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		}
 		children = append(children,
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return v.layoutTable(gtx, e, rows) }),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutFoot(gtx, e) }),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.foot.Layout(gtx, e, footLine(v.page, e.Snap)) }),
 		)
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 	})
@@ -135,22 +135,23 @@ func (v *View) Beside(gtx layout.Context, e *env.Env) layout.Dimensions {
 	})
 }
 
+// headline is a page's name and how it is, on one line.
+func headline(gtx layout.Context, e *env.Env, title string, how sentence) layout.Dimensions {
+	th := e.Th
+	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Baseline}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Right: th.Sp.S3}.Layout(gtx, kit.Text(th, th.T.Section, th.R.Fg, title))
+		}),
+		layout.Rigid(kit.Text(th, th.T.Body, th.R.Fg2, how.text)),
+		layout.Rigid(kit.Text(th, th.T.Body, th.R.Amber, how.alarm)),
+	)
+}
+
 // layoutHead is the title, how the section is, the search and what it makes.
 func (v *View) layoutHead(gtx layout.Context, e *env.Env, tab string) layout.Dimensions {
 	th := e.Th
 	title := func(gtx layout.Context) layout.Dimensions {
-		parts := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Right: th.Sp.S3}.Layout(gtx, kit.Text(th, th.T.Section, th.R.Fg, sectionTitle(v.page)))
-		})}
-		spans, attention := sectionSentence(v.page, e.Snap)
-		for i, span := range spans {
-			ink := th.R.Fg2
-			if i == attention {
-				ink = th.R.Amber
-			}
-			parts = append(parts, layout.Rigid(kit.Text(th, th.T.Body, ink, span.Text)))
-		}
-		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Baseline}.Layout(gtx, parts...)
+		return headline(gtx, e, sectionTitle(v.page), sectionSentence(v.page, e.Snap))
 	}
 	create := func(gtx layout.Context) layout.Dimensions {
 		if v.page == store.PageContainers {
@@ -287,26 +288,30 @@ func (v *View) layoutTable(gtx layout.Context, e *env.Env, rows []model.Resource
 	return v.table.Layout(gtx, e, groupRows(v.page, rows))
 }
 
-// layoutFoot is what is chosen and what to do with it, or else a quiet line
-// about what the section runs on.
-func (v *View) layoutFoot(gtx layout.Context, e *env.Env) layout.Dimensions {
+// chosen is the foot of a table: what is chosen in it and what to do with
+// it, or else a quiet line.
+type chosen struct {
+	bar   acts.Bar
+	clear kit.Plaque
+}
+
+func (c *chosen) Layout(gtx layout.Context, e *env.Env, line string) layout.Dimensions {
 	th := e.Th
 	if n := len(e.Nav.Marked); n > 0 {
-		if v.clear.Clicked(gtx) {
+		if c.clear.Clicked(gtx) {
 			e.Nav.Marked = nil
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		buttons := []layout.Widget{kit.Text(th, th.T.Row, th.R.Fg, strconv.Itoa(n)+" chosen")}
-		buttons = append(buttons, v.bar.All(e, acts.Bulk(e, e.Nav.Targets()))...)
+		buttons = append(buttons, c.bar.All(e, acts.Bulk(e, e.Nav.Targets()))...)
 		buttons = append(buttons, func(gtx layout.Context) layout.Dimensions {
-			v.clear.Small, v.clear.Kind, v.clear.Icon, v.clear.Label = true, kit.PlaqueQuiet, icons.Close, "Clear"
-			return v.clear.Layout(gtx, th)
+			c.clear.Small, c.clear.Kind, c.clear.Icon, c.clear.Label = true, kit.PlaqueQuiet, icons.Close, "Clear"
+			return c.clear.Layout(gtx, th)
 		})
 		return layout.Inset{Top: th.Sp.S2, Bottom: th.Sp.S1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return common.Acts(gtx, th.Sp.S2, buttons...)
 		})
 	}
-	line := footLine(v.page, e.Snap)
 	if line == "" {
 		return layout.Dimensions{}
 	}

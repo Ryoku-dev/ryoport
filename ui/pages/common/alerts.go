@@ -83,7 +83,7 @@ func (r *alertRow) layout(gtx layout.Context, e *env.Env, alert model.Alert) lay
 	if alert.Severity == model.SeverityBad {
 		tone, mark = model.ToneBad, icons.Error
 	}
-	narrow := gtx.Constraints.Max.X < gtx.Dp(560)
+	narrow := gtx.Constraints.Max.X < gtx.Dp(620)
 	words := func(gtx layout.Context) layout.Dimensions {
 		title := func(gtx layout.Context) layout.Dimensions {
 			return kit.Label{Style: th.T.Row, Color: th.R.Fg, MaxLines: 2}.Layout(gtx, th, alert.Title)
@@ -91,7 +91,13 @@ func (r *alertRow) layout(gtx layout.Context, e *env.Env, alert model.Alert) lay
 		body := func(gtx layout.Context) layout.Dimensions {
 			return kit.Label{Style: th.T.Caption, Color: th.R.Fg2, MaxLines: 2}.Layout(gtx, th, alert.Body)
 		}
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(title), layout.Rigid(body))
+		if alert.Body == "" {
+			return title(gtx)
+		}
+		if narrow {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(title), layout.Rigid(body))
+		}
+		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Baseline, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx, layout.Rigid(title), layout.Flexed(1, body))
 	}
 	if alert.Target != "" {
 		plain := words
@@ -111,14 +117,9 @@ func (r *alertRow) layout(gtx layout.Context, e *env.Env, alert model.Alert) lay
 		return r.button.Layout(gtx, th)
 	}
 	return appkit.ToneCard(gtx, th, 0, tone, func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Top: th.Sp.S2, Bottom: th.Sp.S2, Left: th.Sp.S4, Right: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Top: th.Sp.S1, Bottom: th.Sp.S1, Left: th.Sp.S4, Right: th.Sp.S1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			row := layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}
 			icon := layout.Rigid(appkit.Icon(th, mark, 20, th.R.Stone(appkit.Tone(tone))))
-			if narrow {
-				return row.Layout(gtx, icon, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx, layout.Rigid(words), layout.Rigid(act))
-				}))
-			}
 			return row.Layout(gtx, icon, layout.Flexed(1, words), layout.Rigid(act))
 		})
 	})

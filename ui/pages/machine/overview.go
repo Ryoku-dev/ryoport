@@ -179,7 +179,7 @@ func (v *View) layoutOverview(gtx layout.Context, e *env.Env, resource model.Res
 	if machine == nil {
 		return kit.Text(th, th.T.Body, th.R.Fg2, "Machine details are still arriving.")(gtx)
 	}
-	recent := v.recent(e, resource)
+	recent := common.Recent(e, resource.ID)
 	about := common.Section(th, "About", common.Facts(th, aboutFacts(e, resource, machine)))
 	snapshots := common.Section(th, "Snapshots", func(gtx layout.Context) layout.Dimensions {
 		return v.layoutNewest(gtx, e, resource, machine)
@@ -348,19 +348,6 @@ func stoppedDisk(machine *store.Machine) string {
 		return format.Bytes(machine.DiskUsed)
 	}
 	return format.Bytes(machine.DiskUsed) + " of " + size
-}
-
-func (v *View) recent(e *env.Env, resource model.Resource) layout.Widget {
-	var lines []common.TimeLine
-	for _, event := range e.Snap.Events {
-		if event.Target == resource.ID && len(lines) < 5 {
-			lines = append(lines, common.TimeLine{Text: event.Text, At: event.At})
-		}
-	}
-	if len(lines) == 0 {
-		return nil
-	}
-	return common.Section(e.Th, "Recent", common.TimeLines(e, lines))
 }
 
 func lastRunReading(events []model.Event, resource model.Resource, now time.Time) string {

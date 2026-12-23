@@ -121,7 +121,7 @@ func ToolSets() []ToolSet {
 		{ID: "podman", Label: "podman", Heavy: true},
 		{ID: "jq", Label: "jq"},
 		{ID: "net", Label: "curl/wget"},
-		{ID: "cli", Label: "htop·tmux·vim·rg"},
+		{ID: "cli", Label: "htop, tmux, vim, rg"},
 		{ID: "spice", Label: "SPICE clipboard"},
 	}
 }

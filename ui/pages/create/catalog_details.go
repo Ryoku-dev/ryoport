@@ -146,12 +146,12 @@ func (d *catalogSetup) Layout(gtx layout.Context, e *env.Env, entry catalogEntry
 }
 
 func (d *catalogSetup) heading(gtx layout.Context, e *env.Env, entry catalogEntry) layout.Dimensions {
-	subtitle := "Install media · " + d.release
+	subtitle := "Install media, " + d.release
 	if d.edition != "" {
-		subtitle += " · " + editionName(d.edition)
+		subtitle += ", " + editionName(d.edition)
 	}
 	if entry.id.source == cloudImages {
-		subtitle = "Cloud image · " + cloudSize(entry.image.Size)
+		subtitle = "Cloud image, " + cloudSize(entry.image.Size)
 	}
 	return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
 		layout.Rigid(catalogLogo(e, entry, 44, e.Th.R.Fg)),
