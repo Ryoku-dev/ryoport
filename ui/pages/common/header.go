@@ -39,6 +39,11 @@ func (h *Header) Layout(gtx layout.Context, e *env.Env, c HeaderContent) layout.
 	var rise layout.Widget
 	if e.Sheet != nil {
 		rise, e.Sheet.Rise = e.Sheet.Rise, nil
+		// a page's first tab is a stage with plates at its side: the others leave
+		// that room too, or the tabs would move from under the pointer
+		if rise != nil && e.Sheet.Aside == 0 && stageFits(gtx) {
+			e.Sheet.Aside = gtx.Dp(StageSide + stageGap)
+		}
 	}
 	top := func(gtx layout.Context) layout.Dimensions {
 		return Top(gtx, e, func(gtx layout.Context) layout.Dimensions { return h.title(gtx, e, c) }, rise, c.Acts)

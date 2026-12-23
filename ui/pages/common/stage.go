@@ -52,7 +52,9 @@ type Scene struct {
 }
 
 // Fits reports whether the page has the room for a stage.
-func (s *Stage) Fits(gtx layout.Context) bool {
+func (s *Stage) Fits(gtx layout.Context) bool { return stageFits(gtx) }
+
+func stageFits(gtx layout.Context) bool {
 	return gtx.Constraints.Max.X >= gtx.Dp(stageWide) && gtx.Constraints.Max.Y >= gtx.Dp(stageHigh-env.BarRoom)
 }
 
