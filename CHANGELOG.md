@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.1.6
+
+- **One list for everything, wherever it runs.** Containers and Machines show what your servers run beside what runs here, with a column for the computer, the same filters, keys and buttons, and one question before several are stopped.
+- **What a server runs has a page of its own.** A container leads with its log, its load and why it ended. A libvirt machine leads with its live screen, and opens in a window over SSH.
+- **Home starts with what needs you.** Every trouble has its own line and its reason: a container out of memory, a pool that is nearly full, a service that failed. Look goes straight to it. Servers, containers and this computer stand beside it.
+- **Nothing runs that you did not press.** The buttons over a container stay clear of where you open it, go away with the pointer, and nothing changes places while you point at it.
+- Machines that are off are short lines, so those that run have the room.
+- A container's page shows its log under its load, and says the day of older lines.
+- The list beside a page always holds what is open: a filter that hides it is dropped.
+- Activity shows what is still wrong beside what happened, with the time next to the words.
+- Ctrl K finds a thing by its name before what can be done to it, and says where it runs and how it is.
+- Servers in trouble come first.
+
 ## v2.1.5
 
 - A full data disk or pool on a server counts as a problem, on Home and in the list of servers as well as on its page.
