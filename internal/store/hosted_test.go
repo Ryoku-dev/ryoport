@@ -2,6 +2,7 @@ package store
 
 import (
 	"testing"
+	"time"
 
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/remote"
@@ -44,5 +45,16 @@ func TestWhatServersRunIsListed(t *testing.T) {
 	}
 	if h, _ := snap.Hosted("container-on:nas/docker/web"); h.About() != "nginx:1.27" || h.Since() != "Up 3 days" {
 		t.Errorf("about %q, since %q", h.About(), h.Since())
+	}
+}
+
+func TestAFailedContainerSaysWhenOnce(t *testing.T) {
+	ended := time.Now().Add(-9 * time.Hour)
+	server := &Server{Host: remote.Host{Alias: "nas"}, Reach: &remote.Reach{Up: true, SSHUp: true}, Probe: &remote.Probe{OK: true, Guests: []remote.Hosted{
+		{Engine: remote.Docker, Name: "borg", State: "failed", Exit: 137, OOM: true, Ended: ended, Detail: "borg:1, exited (137) 9 hours ago"},
+	}}}
+	got := troublesOf(server)
+	if len(got) != 1 || got[0].Body != "Ran out of memory, exit code 137" || !got[0].Since.Equal(ended) {
+		t.Errorf("got %+v", got)
 	}
 }

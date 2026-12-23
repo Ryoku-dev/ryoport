@@ -13,6 +13,12 @@
 - Activity shows what is still wrong beside what happened, with the time next to the words.
 - Ctrl K finds a thing by its name before what can be done to it, and says where it runs and how it is.
 - Servers in trouble come first.
+- **Nothing moves away from under the pointer.** Rows keep their place while you point at them, and a menu near an edge opens beside the pointer, not under it.
+- Activity dates a failure by when it happened, not by when Ryoport saw it.
+- A server's tile shows one thing, its processor load, with the words clear of it, and more servers fit.
+- The filter you had comes back when you return to the whole list.
+- A server's containers say how long they have been up.
+- What the keyboard is on is lit as well as ringed.
 
 ## v2.1.5
 

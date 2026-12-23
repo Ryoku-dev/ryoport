@@ -76,6 +76,8 @@ func troublesOf(server *Server) []Trouble {
 			if state == "unhealthy" {
 				claim, body, severity = h.Name+" is unhealthy", "It runs, but its own check fails.", model.SeverityWarn
 				since = time.Time{}
+			} else if !since.IsZero() {
+				body = h.how() // when is said beside it
 			}
 			out = append(out, Trouble{Key: "runs:" + h.Name, Claim: claim, Title: claim + " on " + alias, Body: body, Target: h.ID, Severity: severity, Since: since})
 		}
@@ -121,12 +123,15 @@ func ServerClaim(server *Server) string {
 
 // Why is how something ended by itself, and when.
 func (h Hosted) Why() string {
-	why := cmp.Or(h.Error, exitWords(h.Exit, h.OOM))
+	why := h.how()
 	if _, since, ok := strings.Cut(h.Since(), ") "); ok && since != "" {
 		why = sentenceStart(since) + ". " + why
 	}
 	return why
 }
+
+// how is what its engine or its exit code says of the end.
+func (h Hosted) how() string { return cmp.Or(h.Error, exitWords(h.Exit, h.OOM)) }
 
 // exitWords is what a container's exit code says of how it ended.
 func exitWords(code int, memory bool) string {
