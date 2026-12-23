@@ -1,6 +1,6 @@
 # Changelog
 
-## v2.0.7
+## v2.0.8
 
 - **A new look, made to be looked at.** Pages lie on plates that give way to what stands beside them. Tiles grow into their page, figures count, and load is drawn as hills you can walk back through with the pointer. It is made for Lithic, Material, Adwaita and Fluent, light and dark, and draws nothing while it rests.
 - **Home is one deck with nothing to scroll.** The machine in front shows its live screen. Around it are what needs you with the button that fixes it, how this computer's memory is shared out, your servers by their load and your containers in their stacks. An empty Home offers the systems people start with.
