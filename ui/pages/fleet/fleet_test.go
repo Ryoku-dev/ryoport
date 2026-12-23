@@ -408,3 +408,61 @@ func TestRowsStayInTheirGroupUnderThePointer(t *testing.T) {
 		t.Errorf("a machine that is gone is still held: %+v", got)
 	}
 }
+
+// Starting a machine takes its Start button away, and the next one's was then
+// under the pointer: a second click started that too.
+func TestARowStaysUnderTheClickThatStartsIt(t *testing.T) {
+	e := homeFixture()
+	e.Nav.Page, e.Ops = store.PageMachines, quietOps{}
+	list := []model.Resource{
+		{ID: "machine:a", Kind: model.KindMachine, Name: "a", State: model.StateRunning},
+		{ID: "machine:b", Kind: model.KindMachine, Name: "b", State: model.StateStopped},
+		{ID: "machine:c", Kind: model.KindMachine, Name: "c", State: model.StateStopped},
+	}
+	e.Snap.Resources = list
+	e.Snap.Machines = map[string]*store.Machine{"a": {}, "b": {}, "c": {}}
+	e.Snap.Host.Engine.Ready = true
+	table, router := &Table{Page: store.PageMachines, Embedded: true}, new(input.Router)
+	draw := func() (starts []image.Rectangle) {
+		var ops op.Ops
+		e.Frame++
+		e.Now = e.Now.Add(time.Second)
+		table.Layout(layout.Context{Ops: &ops, Constraints: layout.Exact(image.Pt(1200, 700)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Now: e.Now, Source: router.Source()}, e, groupRows(store.PageMachines, list))
+		router.Frame(&ops)
+		for _, node := range router.AppendSemantics(nil) {
+			if node.Desc.Class == semantic.Button && node.Desc.Description == "Start" {
+				starts = append(starts, node.Desc.Bounds)
+			}
+		}
+		return starts
+	}
+	draw()
+	starts := draw()
+	if len(starts) != 2 {
+		t.Fatalf("%d Start buttons for two machines that are off", len(starts))
+	}
+	on := starts[0].Min.Add(starts[0].Size().Div(2))
+	router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: f32.Pt(float32(on.X), float32(on.Y))})
+	draw()
+	draw()
+	for _, state := range []model.State{model.StateStarting, model.StateRunning} {
+		list[1].State = state
+		for range 6 {
+			for _, start := range draw() {
+				if on.In(start) {
+					t.Fatalf("another machine's Start is under the pointer once it is %v", state)
+				}
+			}
+		}
+		if table.entries[3].r.ID != "machine:b" && table.entries[4].r.ID != "machine:b" {
+			t.Errorf("the row left the pointer once %v", state)
+		}
+	}
+	router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: f32.Pt(5, 690)})
+	for range 5 {
+		draw()
+	}
+	if table.entries[2].r.ID != "machine:b" {
+		t.Error("the row stays after the pointer went")
+	}
+}

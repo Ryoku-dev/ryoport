@@ -110,3 +110,15 @@ func TestHostedLoadsReadsBothEngines(t *testing.T) {
 		t.Fatalf("hostedLoads() = %+v, want %+v", got, want)
 	}
 }
+
+func TestEngineTimeKeepsTheZone(t *testing.T) {
+	want := time.Date(2026, 12, 22, 20, 14, 3, 0, time.UTC)
+	for _, text := range []string{"2026-12-22T20:14:03Z", "2026-12-22 21:14:03 +0100 CET", "2026-12-22 20:14:03 +0000 UTC", "2026-12-22 23:14:03.0 +0300 +03"} {
+		if got := engineTime(text); !got.Equal(want) {
+			t.Errorf("engineTime(%q) = %v", text, got)
+		}
+	}
+	if got := engineTime("never"); !got.IsZero() {
+		t.Errorf("nonsense read as %v", got)
+	}
+}

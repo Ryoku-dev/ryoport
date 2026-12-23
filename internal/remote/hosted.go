@@ -88,9 +88,7 @@ func hostedOf(values map[string]string) []Hosted {
 		}
 		if how := ended[guest.Name]; how != nil && guest.State == "exited" {
 			guest.OOM, guest.Error = how[2] == "true", strings.TrimSpace(how[4])
-			// podman writes "2026-12-22 21:14:03.1 +0000 UTC"
-			when, _, _ := strings.Cut(strings.Replace(how[3], " ", "T", 1), " ")
-			guest.Ended, _ = time.Parse(time.RFC3339, strings.TrimSuffix(when, "Z")+"Z")
+			guest.Ended = engineTime(how[3])
 		}
 		if guest.State == "exited" && (brokeOff(parts[3]) || guest.OOM) {
 			guest.State, guest.Exit = "failed", exitCode(parts[3])
@@ -260,4 +258,15 @@ func engineBytes(text string) int64 {
 		value *= base
 	}
 	return int64(value)
+}
+
+// engineTime reads when something ended: Docker writes RFC 3339, Podman
+// "2026-12-22 21:14:03.1 +0100 CET" in the server's own zone.
+func engineTime(text string) time.Time {
+	if parts := strings.Fields(text); len(parts) >= 3 {
+		at, _ := time.Parse("2006-01-02 15:04:05 -0700", strings.Join(parts[:3], " "))
+		return at.UTC()
+	}
+	at, _ := time.Parse(time.RFC3339, text)
+	return at
 }

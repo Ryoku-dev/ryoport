@@ -50,7 +50,8 @@ func (r *row) pointed(e *env.Env) bool {
 	if r.seen+1 < e.Frame {
 		return false
 	}
-	near := r.Hovered() || r.box.Hovered() || r.more.Hovered()
+	// its area holds all of it: a button that goes leaves a gap in the rest
+	near := r.menuTag.Over || r.Hovered() || r.box.Hovered() || r.more.Hovered()
 	for _, b := range r.buttons {
 		near = near || b.seen+1 >= e.Frame && b.Hovered()
 	}
