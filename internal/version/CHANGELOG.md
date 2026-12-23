@@ -12,7 +12,7 @@
 - **Keep a machine to itself.** An isolated machine reaches no network, and a new machine shares no folder with this computer until you ask for one.
 - **Pick a system by its mark.** The catalogue shows installers and cloud images together, the most wanted first.
 - **Work from the keyboard.** Move with the arrows or J and K, use one letter for each act, answer a question with Enter, and go back with Alt and Left. Press ? for the list.
-- **More for servers.** Adding one needs only its address. See failed units and restart them, read a service's log, open tunnels in either direction or as a SOCKS proxy, and run one command on several servers. A server that doesn't answer says why.
+- **More for servers.** Adding one needs only its address. See failed units and restart them, read a service's log, open tunnels in either direction or as a SOCKS proxy, and run one command on several servers. A server that doesn't answer says why, and a web app that stops answering shows on Home.
 - **More for containers.** A compose project has its own page, buttons and combined log. Search a log, show only its errors, see a container's environment, and look after images, volumes and networks.
 - Activity is one history you can search and narrow to problems.
 

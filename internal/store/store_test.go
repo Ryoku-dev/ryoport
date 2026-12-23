@@ -166,7 +166,8 @@ func TestServerTroubleIsAnAlert(t *testing.T) {
 	snap := &Snapshot{Servers: map[string]*Server{
 		"db":    {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: 93, FailedUnits: 1, FailedNames: []string{"pgbouncer.service"}}},
 		"nas":   {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: 90}},
-		"fine":  {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: 89}},
+		"fine":  {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: 89}, Apps: []remote.AppCheck{{Name: "Wiki", State: "up"}}},
+		"web":   {Reach: up, Probe: &remote.Probe{OK: true}, Apps: []remote.AppCheck{{Name: "Photos", URL: "https://photos.example.org", State: "down"}}},
 		"gone":  {Reach: &remote.Reach{Error: "gone doesn't answer on port 22"}, DownSince: time.Now()},
 		"never": {Reach: &remote.Reach{}},
 	}}
@@ -178,6 +179,7 @@ func TestServerTroubleIsAnAlert(t *testing.T) {
 		"db has a failed service: pgbouncer.service",
 		"gone stopped answering: gone doesn't answer on port 22",
 		"nas is 90% full: The disk mounted at / is running out of space.",
+		"web: Photos doesn't answer: https://photos.example.org",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("alerts = %q", got)

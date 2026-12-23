@@ -347,6 +347,11 @@ func serverTrouble(server *Server) (title, body string) {
 	case probe.DiskPct >= diskFull:
 		return fmt.Sprintf(" is %d%% full", probe.DiskPct), "The disk mounted at / is running out of space."
 	}
+	for _, app := range server.Apps {
+		if app.State == "down" {
+			return ": " + app.Name + " doesn't answer", app.URL
+		}
+	}
 	return "", ""
 }
 
