@@ -273,6 +273,8 @@ func (p *promptOverlay) Layout(gtx layout.Context, e *env.Env) {
 	}
 }
 
+const helpWide = unit.Dp(760)
+
 // helpOverlay lists the keys.
 type helpOverlay struct {
 	dialog kit.Dialog
@@ -322,10 +324,26 @@ func (h *helpOverlay) Layout(gtx layout.Context, e *env.Env) {
 		h.dialog.Dismiss(gtx)
 		e.Nav.Help = false
 	}
+	// side by side the groups need no scrolling
+	wide := gtx.Constraints.Max.X >= gtx.Dp(helpWide+80)
+	h.dialog.Width = 0
+	if wide {
+		h.dialog.Width = helpWide
+	}
+	for h.dialog.Open {
+		got, ok := gtx.Event(key.Filter{Name: key.NameDownArrow}, key.Filter{Name: key.NameUpArrow}, key.Filter{Name: key.NamePageDown}, key.Filter{Name: key.NamePageUp})
+		if !ok {
+			break
+		}
+		if press, ok := got.(key.Event); ok && press.State == key.Press {
+			h.list.ScrollBy(map[key.Name]float32{key.NameDownArrow: .2, key.NameUpArrow: -.2, key.NamePageDown: 1, key.NamePageUp: -1}[press.Name])
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
 	body := func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Max.Y = min(gtx.Constraints.Max.Y, gtx.Dp(460))
 		h.list.Axis = layout.Vertical
-		return h.list.Layout(gtx, len(helpKeys), func(gtx layout.Context, i int) layout.Dimensions {
+		group := func(gtx layout.Context, i int) layout.Dimensions {
 			rows := []layout.FlexChild{layout.Rigid(common.SectionTitle(e.Th, helpKeys[i].title, nil))}
 			for _, line := range helpKeys[i].keys {
 				rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -344,7 +362,16 @@ func (h *helpOverlay) Layout(gtx layout.Context, e *env.Env) {
 			return layout.Inset{Bottom: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
 			})
-		})
+		}
+		if wide {
+			return layout.Flex{Gap: gtx.Dp(e.Th.Sp.S6)}.Layout(gtx,
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					return common.Stack(gtx, 0, func(gtx layout.Context) layout.Dimensions { return group(gtx, 0) }, func(gtx layout.Context) layout.Dimensions { return group(gtx, 1) })
+				}),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return group(gtx, 2) }),
+			)
+		}
+		return h.list.Layout(gtx, len(helpKeys), group)
 	}
 	h.dialog.Layout(gtx, e.Th, "Keys", body, func(gtx layout.Context) layout.Dimensions {
 		h.close.Kind, h.close.Label = kit.PlaqueGold, "Close"
