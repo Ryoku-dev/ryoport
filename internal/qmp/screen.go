@@ -1,0 +1,97 @@
+package qmp
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"image"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"golang.org/x/image/draw"
+)
+
+// screenWidth is as wide as a picture of a screen is kept.
+const screenWidth = 1280
+
+// Screen takes a picture of what the machine shows. QEMU writes it to file,
+// which is read and removed. It is nil while the screen is one flat colour: a
+// blanked screen says nothing.
+func Screen(ctx context.Context, monitorSock, file string) (*image.RGBA, error) {
+	if strings.ContainsAny(file, "\"\n") {
+		return nil, errors.New("bad file name for a screen")
+	}
+	m, err := dialMonitor(ctx, monitorSock)
+	if err != nil {
+		return nil, fmt.Errorf("monitor: %w", err)
+	}
+	defer m.close()
+	defer os.Remove(file)
+	if _, err := m.cmd(ctx, `screendump "`+file+`"`); err != nil {
+		return nil, fmt.Errorf("monitor: %w", err)
+	}
+	// the prompt can come back before the last of the file is written
+	for try := 0; ; try++ {
+		picture, err := readScreen(file)
+		if err == nil || try == 5 {
+			return picture, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(60 * time.Millisecond):
+		}
+	}
+}
+
+func readScreen(file string) (*image.RGBA, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return decodePPM(bufio.NewReaderSize(f, 1<<16))
+}
+
+// decodePPM reads QEMU's plain P6 picture, made smaller when it is wide.
+func decodePPM(r io.Reader) (*image.RGBA, error) {
+	var magic string
+	var width, height, most int
+	if _, err := fmt.Fscan(r, &magic, &width, &height, &most); err != nil {
+		return nil, err
+	}
+	if magic != "P6" || most != 255 || width < 1 || height < 1 || width > 16384 || height > 16384 {
+		return nil, fmt.Errorf("not a screen: %s %dx%d", magic, width, height)
+	}
+	if _, err := io.ReadFull(r, make([]byte, 1)); err != nil {
+		return nil, err
+	}
+	row, picture, flat := make([]byte, 3*width), image.NewRGBA(image.Rect(0, 0, width, height)), true
+	var first [3]byte
+	for y := range height {
+		if _, err := io.ReadFull(r, row); err != nil {
+			return nil, err
+		}
+		if y == 0 {
+			first = [3]byte(row[:3])
+		}
+		out := picture.Pix[y*picture.Stride:]
+		for x := range width {
+			px := [3]byte(row[3*x : 3*x+3])
+			flat = flat && px == first
+			out[4*x], out[4*x+1], out[4*x+2], out[4*x+3] = px[0], px[1], px[2], 255
+		}
+	}
+	if flat {
+		return nil, nil
+	}
+	if width <= screenWidth {
+		return picture, nil
+	}
+	small := image.NewRGBA(image.Rect(0, 0, screenWidth, max(1, height*screenWidth/width)))
+	draw.ApproxBiLinear.Scale(small, small.Rect, picture, picture.Rect, draw.Src, nil)
+	return small, nil
+}

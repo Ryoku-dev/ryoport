@@ -1,9 +1,11 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
+	"maps"
 	"math"
 	"os"
 	"reflect"
@@ -318,6 +320,7 @@ func (s *Store) applyMachines(result map[string]*Machine) bool {
 	changed := !reflect.DeepEqual(s.machines, result)
 	if changed {
 		s.machines = result
+		maps.DeleteFunc(s.screens, func(name string, _ *Screen) bool { return result[name] == nil })
 	}
 	for name, machine := range result {
 		if machine.Running {
@@ -580,6 +583,8 @@ func (s *Store) machineStatsLoop() {
 		if len(due) > 0 {
 			for _, name := range due {
 				s.refreshMachineStats(name)
+				// after the figures: the monitor answers one caller at a time
+				s.refreshScreen(name)
 				last[name] = s.o.Now()
 			}
 			continue
@@ -681,6 +686,30 @@ func (s *Store) refreshMachineStats(name string) {
 	if changed {
 		s.o.Invalidate()
 	}
+}
+
+// refreshScreen looks at what a running machine shows. A screen that did not
+// change is no news, so a window full of quiet machines draws nothing.
+func (s *Store) refreshScreen(name string) {
+	picture, err := s.o.VM.Screen(s.currentContext(), name)
+	if err != nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old := s.screens[name]
+	switch {
+	case picture == nil && old == nil:
+		return
+	case picture == nil:
+		delete(s.screens, name)
+	case old != nil && old.Image.Rect == picture.Rect && bytes.Equal(old.Image.Pix, picture.Pix):
+		return
+	default:
+		s.screens[name] = &Screen{Image: picture, At: s.o.Now()}
+	}
+	s.publishLocked()
+	s.o.Invalidate()
 }
 
 func (s *Store) refreshMachineAux(name string) {

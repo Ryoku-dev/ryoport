@@ -74,6 +74,7 @@ type Store struct {
 	loaded         map[Source]bool
 	errors         map[Source]string
 	machinePending map[string]model.State
+	screens        map[string]*Screen
 	undo           map[string]undoEntry
 	locks          map[model.ID]*sync.Mutex
 	log            *events.Log
@@ -111,6 +112,7 @@ func New(o Options) *Store {
 		loaded:         make(map[Source]bool),
 		errors:         make(map[Source]string),
 		machinePending: make(map[string]model.State),
+		screens:        make(map[string]*Screen),
 		undo:           make(map[string]undoEntry),
 		locks:          make(map[model.ID]*sync.Mutex),
 		catalog:        Catalog{Cloud: build.Cloud(), ToolSets: build.ToolSets(), Logos: make(map[string]string)},
@@ -205,6 +207,7 @@ func (s *Store) publishLocked() {
 		Servers:     cloneServers(s.servers),
 		Consoles:    cloneConsoles(s.consoles),
 		Containers:  cloneMap(s.containers),
+		Screens:     cloneMap(s.screens),
 		Storage:     s.storage,
 		Runs:        s.runs,
 		Keys:        cloneKeys(s.keys),
@@ -236,6 +239,7 @@ func (s *Store) pruneJobsLocked(now time.Time) bool {
 func cloneSettings(in config.Settings) config.Settings {
 	out := in
 	out.Pinned = append([]string(nil), in.Pinned...)
+	out.Lists = append([]string(nil), in.Lists...)
 	out.Defaults.Tools = append([]string(nil), in.Defaults.Tools...)
 	return out
 }

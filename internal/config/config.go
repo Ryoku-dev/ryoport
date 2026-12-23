@@ -42,7 +42,9 @@ type Settings struct {
 	Defaults   MachineDefaults `json:"defaults"`
 	Pinned     []string        `json:"pinned"`
 	Grouping   string          `json:"grouping"`
-	Updates    Updates         `json:"updates"`
+	// Lists are the pages the reader has as a list and not as pictures.
+	Lists   []string `json:"lists,omitempty"`
+	Updates Updates  `json:"updates"`
 }
 
 func Defaults() Settings {

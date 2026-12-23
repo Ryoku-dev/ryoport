@@ -3,6 +3,7 @@
 package store
 
 import (
+	"image"
 	"time"
 
 	"github.com/ryoku-dev/ryoport/internal/build"
@@ -119,6 +120,12 @@ type Machine struct {
 	Logo     string
 }
 
+// Screen is what a machine showed at a moment. It is kept in memory only.
+type Screen struct {
+	Image *image.RGBA
+	At    time.Time
+}
+
 type Passthrough struct {
 	passthrough.Machine
 	Stats *passthrough.Stats
@@ -201,18 +208,20 @@ type Snapshot struct {
 	Servers     map[string]*Server
 	Consoles    map[string]*Console
 	Containers  map[string]*Container
-	Storage     ContainerStorage
-	Runs        []Run
-	Keys        remote.Keys
-	Metrics     map[model.ID]map[model.Metric]*model.Series
-	Jobs        []model.Job
-	Alerts      []model.Alert
-	Events      []model.Event
-	Notices     []Notice
-	Catalog     Catalog
-	Update      update.Info
-	Loaded      map[Source]bool
-	Errors      map[Source]string
+	// Screens are the last pictures of what machines show.
+	Screens map[string]*Screen
+	Storage ContainerStorage
+	Runs    []Run
+	Keys    remote.Keys
+	Metrics map[model.ID]map[model.Metric]*model.Series
+	Jobs    []model.Job
+	Alerts  []model.Alert
+	Events  []model.Event
+	Notices []Notice
+	Catalog Catalog
+	Update  update.Info
+	Loaded  map[Source]bool
+	Errors  map[Source]string
 }
 
 func (s *Snapshot) Resource(id model.ID) (model.Resource, bool) {

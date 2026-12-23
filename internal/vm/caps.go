@@ -3,6 +3,7 @@ package vm
 import (
 	"bufio"
 	"context"
+	"image"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -120,6 +121,21 @@ func (m *Manager) Stats(ctx context.Context, name string) (qmp.Stats, error) {
 		pid = ""
 	}
 	return qmp.Collect(ctx, monitor, agent, pid)
+}
+
+// Screen takes a picture of what the machine shows, or nothing while its
+// screen is blank. It never stays on disk: it can show anything.
+func (m *Manager) Screen(ctx context.Context, name string) (*image.RGBA, error) {
+	monitor, _, _, err := m.livePaths(name)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := os.MkdirTemp(xdg.RuntimeDir(), "ryoport-screen-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	return qmp.Screen(ctx, monitor, filepath.Join(dir, "screen.ppm"))
 }
 
 // Power sends a live power action.
