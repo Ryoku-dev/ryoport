@@ -9,6 +9,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/version"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 )
 
 var aboutNotes = releaseNoteLines(version.Notes())
@@ -18,7 +19,7 @@ func (v *View) layoutAbout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(21)}.Layout(gtx,
-				layout.Rigid(kit.BrandMark(e.Th, 72)),
+				layout.Rigid(kit.BrandMarkWith(e.Th, 72, appkit.Torii(e.Th))),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 						layout.Rigid(kit.Text(e.Th, e.Th.T.Section, e.Th.R.Fg, "Ryoport "+version.Version)),

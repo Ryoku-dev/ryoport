@@ -9,6 +9,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/fleet"
 )
 
@@ -56,6 +57,7 @@ func (r *rail) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if th.Spec().Look.Engraved {
 		th.R.Stone1, th.R.Sel, th.R.OnSel = windowPlane(e.Th), th.R.Stone2, th.R.Fg
 	}
+	r.kit.Brand = appkit.Torii(&th)
 	class := kit.FrameExpanded
 	if compact {
 		class = kit.FrameCompact
