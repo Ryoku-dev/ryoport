@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.1.5
+
+- A full data disk or pool on a server counts as a problem, on Home and in the list of servers as well as on its page.
+
 ## v2.1.4
 
 - **A server's log is searched like any other.** Find a word, show only errors or warnings, and copy a line or all of it. Reading one is no longer noted in the history.

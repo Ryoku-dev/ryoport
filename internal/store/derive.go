@@ -200,8 +200,8 @@ func ServerClaim(server *Server) string {
 
 type broken struct{ title, body string }
 
-// brokenOn is what else is wrong on a server: a pool that lost a disk, or a
-// container that ended by itself.
+// brokenOn is what else is wrong on a server: a pool that lost a disk, a
+// container that ended by itself, or a data disk that is full.
 func brokenOn(probe *remote.Probe) broken {
 	for _, volume := range probe.Volumes {
 		if volume.Failing() {
@@ -212,6 +212,11 @@ func brokenOn(probe *remote.Probe) broken {
 		if guest.State == "failed" {
 			_, since, _ := strings.Cut(guest.Detail, ", ")
 			return broken{guest.Name + " failed", sentenceStart(since)}
+		}
+	}
+	for _, volume := range probe.Volumes {
+		if volume.Pct >= diskFull {
+			return broken{fmt.Sprintf("%s is %d%% full", volume.Name, volume.Pct), "It is running out of space."}
 		}
 	}
 	return broken{}
@@ -373,7 +378,7 @@ func deriveAlerts(snap *Snapshot) []model.Alert {
 	return alerts
 }
 
-// diskFull is the share of a server's main disk that needs someone.
+// diskFull is the share of a server's disk that needs someone.
 const diskFull = 90
 
 // serverTrouble is the first thing wrong with a server. One that never

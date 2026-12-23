@@ -655,6 +655,7 @@ func TestEveryServerTroubleIsAProblemState(t *testing.T) {
 		"Disk 93% full":         {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: 93}},
 		"borg failed":           {Reach: up, Probe: &remote.Probe{OK: true, Guests: []remote.Hosted{{Name: "web", State: "exited"}, {Name: "borg", State: "failed", Detail: "borg:1, exited (2) 3 days ago"}}}},
 		"Pool tank is degraded": {Reach: up, Probe: &remote.Probe{OK: true, Volumes: []remote.Volume{{Name: "tank", Health: "DEGRADED"}}}},
+		"backup is 95% full":    {Reach: up, Probe: &remote.Probe{OK: true, Volumes: []remote.Volume{{Name: "tank", Pct: diskFull - 1}, {Name: "backup", Pct: 95, Health: "ONLINE"}}}},
 		"Photos doesn't answer": {Reach: up, Probe: &remote.Probe{OK: true}, Apps: []remote.AppCheck{{Name: "Photos", State: "down"}}},
 	} {
 		title, _ := serverTrouble(server)
