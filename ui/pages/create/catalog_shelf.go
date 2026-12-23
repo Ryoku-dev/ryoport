@@ -24,6 +24,8 @@ type catalogShelf struct {
 	// large is how many of the first systems are shown large.
 	large                    int
 	largeAcross, smallAcross int
+	// shown is a system to bring into sight once the lines are known, and 1 more.
+	shown int
 }
 
 type catalogMark struct {
@@ -107,8 +109,14 @@ func sign(n int) int {
 	return 1
 }
 
-func (t *catalogShelf) reveal(index int) {
-	line, pos := t.line(index), t.list.Position
+func (t *catalogShelf) reveal(index int) { t.shown = index + 1 }
+
+func (t *catalogShelf) scroll() {
+	if t.shown == 0 {
+		return
+	}
+	line, pos := t.line(t.shown-1), t.list.Position
+	t.shown = 0
 	switch {
 	case pos.Count == 0 || line < pos.First || line == pos.First && pos.Offset > 0:
 		t.list.ScrollTo(line)
@@ -122,6 +130,7 @@ func (c *Catalog) layoutShelf(gtx layout.Context, e *env.Env) layout.Dimensions 
 	width, gap := gtx.Constraints.Max.X, gtx.Dp(th.Sp.S3)
 	t.largeAcross = max(1, (width+gap)/(gtx.Dp(largeMark)+gap))
 	t.smallAcross = max(1, (width+gap)/(gtx.Dp(smallMark)+gap))
+	t.scroll()
 	t.reveals.Begin(gtx, e.Frame)
 	large := t.largeLines()
 	t.list.Clear = true

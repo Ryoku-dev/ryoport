@@ -243,3 +243,22 @@ func TestShelfMovesByLines(t *testing.T) {
 		t.Errorf("lines = %d, %d, %d", a, b, c)
 	}
 }
+
+func TestWantedSystemIsChosenOnceItIsThere(t *testing.T) {
+	c := New()
+	c.wanted = "fedora"
+	snap := &store.Snapshot{Loaded: map[store.Source]bool{}, Catalog: store.Catalog{Cloud: []build.CloudImage{{OS: "ubuntu", Name: "Ubuntu"}}}}
+	c.updateResults(snap)
+	c.takeWanted(snap)
+	if c.wanted == "" || c.picked {
+		t.Fatal("the wanted system was given up before the catalogue came")
+	}
+	later := *snap
+	later.Loaded = map[store.Source]bool{store.SourceCatalog: true}
+	later.Catalog.OS = []build.OS{{OS: "debian", Name: "Debian"}, {OS: "fedora", Name: "Fedora", Releases: []string{"43"}}}
+	c.updateResults(&later)
+	c.takeWanted(&later)
+	if c.wanted != "" || c.selected != (catalogID{installMedia, "fedora"}) || c.hits[c.cursor].id != c.selected {
+		t.Fatalf("selected %+v, still wanted %q", c.selected, c.wanted)
+	}
+}

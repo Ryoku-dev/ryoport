@@ -6,11 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
-	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
@@ -50,7 +48,7 @@ type Home struct {
 	more    [3]appkit.Press
 
 	create kit.Plaque
-	starts [3]appkit.Press
+	start  start
 }
 
 func NewHome() *Home {
@@ -205,12 +203,8 @@ func (h *Home) layoutDeck(gtx layout.Context, e *env.Env, d deck) {
 	computer := right
 	if n := len(d.needs); n > 0 {
 		tall := gtx.Dp(58) + n*gtx.Dp(needRow)
-		room := gtx.Dp(200)
-		if right.Dx() < gtx.Dp(520) {
-			// its names take two lines there
-			room = gtx.Dp(232)
-		}
-		tall = min(tall, right.Dy()-room)
+		// this computer's names can take two lines
+		tall = min(tall, right.Dy()-gtx.Dp(232))
 		computer.Min.Y += tall + gap
 		h.plate(gtx, e, 1, image.Rect(right.Min.X, right.Min.Y, right.Max.X, right.Min.Y+tall), appkit.Bites{}, func(gtx layout.Context) layout.Dimensions {
 			return h.layoutNeeds(gtx, e, d.needs)
@@ -247,8 +241,9 @@ func (h *Home) layoutDeck(gtx layout.Context, e *env.Env, d deck) {
 	})
 }
 
-// layoutFront is the machine in front over its whole room, cut away for the
-// page's name, the machine's acts and the machines beside it.
+// layoutFront is the machine in front under the page's name and the machine's
+// acts, cut away for the machines beside it. Nothing stands over its picture
+// but its own name: what a screen says is no use with its first lines gone.
 func (h *Home) layoutFront(gtx layout.Context, e *env.Env, front model.Resource, others []model.Resource) layout.Dimensions {
 	th, size, gap := e.Th, gtx.Constraints.Max, gtx.Dp(10)
 	pad := gtx.Dp(th.Sp.S3)
@@ -264,17 +259,21 @@ func (h *Home) layoutFront(gtx layout.Context, e *env.Env, front model.Resource,
 	toolsCall := record.Stop()
 
 	head := gtx.Dp(56)
-	bites := appkit.Bites{NW: image.Pt(name.Size.X+4*pad, head), NE: image.Pt(tools.Size.X+2*pad, head)}
+	var bites appkit.Bites
 	side := image.Pt(gtx.Dp(deckSide), gtx.Dp(deckSide)*62/100)
 	if len(others) > 0 {
 		bites.SE = image.Pt(len(others)*(side.X+gap), side.Y+gap)
 	}
-	at := image.Rectangle{Max: size}.Add(e.At)
+	at := image.Rect(0, head, size.X, size.Y).Add(e.At)
 	one := h.tiles.of(front.ID)
 	one.follow(gtx, e, front.ID, at)
-	appkit.Plate{Bites: bites}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions {
+	picture := gtx
+	picture.Constraints = layout.Exact(size.Sub(image.Pt(0, head)))
+	offset := op.Offset(image.Pt(0, head)).Push(gtx.Ops)
+	appkit.Plate{Bites: bites}.Layout(picture, th, func(gtx layout.Context) layout.Dimensions {
 		return one.layoutScreen(gtx, e, front, true)
 	})
+	offset.Pop()
 	put := func(at image.Point, call op.CallOp) {
 		defer op.Offset(at).Push(gtx.Ops).Pop()
 		call.Add(gtx.Ops)
@@ -525,16 +524,15 @@ func (h *Home) layoutTop(gtx layout.Context, e *env.Env, needs int) layout.Dimen
 
 // layoutBare is Home before there is anything to show on it.
 func (h *Home) layoutBare(gtx layout.Context, e *env.Env) layout.Dimensions {
-	th := e.Th
 	e.Nav.Rows = nil
+	if e.Snap.Loaded[store.SourceMachines] {
+		return h.layoutStart(gtx, e)
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return h.layoutTop(gtx, e, 0) }),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			return layout.UniformInset(th.Sp.S5).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				if !e.Snap.Loaded[store.SourceMachines] {
-					return kit.Skeleton{Active: true, Rows: 6}.Layout(gtx, th)
-				}
-				return h.layoutStart(gtx, e)
+			return layout.UniformInset(e.Th.Sp.S5).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return kit.Skeleton{Active: true, Rows: 6}.Layout(gtx, e.Th)
 			})
 		}),
 	)
@@ -609,50 +607,4 @@ func homeSentence(s *store.Snapshot, needs int) sentence {
 	}
 	out.need(needs)
 	return out
-}
-
-// layoutStart is what an empty Home offers: the three ways to begin.
-func (h *Home) layoutStart(gtx layout.Context, e *env.Env) layout.Dimensions {
-	th := e.Th
-	ways := [3]struct {
-		icon        *widget.Icon
-		title, body string
-		run         func()
-	}{
-		{icons.Computer, "Make a virtual machine", "Pick a system from the catalogue. Ryoport downloads it and sets it up.", func() {
-			e.Nav.Go(store.PageCreate)
-			e.Ops.LoadCatalog(false)
-		}},
-		{icons.Dns, "Add a server", "Watch and reach a computer over SSH. Its address and your name on it are enough.", func() { e.Nav.Open(env.Draft{Kind: env.DraftServer}) }},
-		{icons.Album, "Use an ISO you have", "Make a machine from an installer file on this computer.", func() { e.Nav.Open(env.Draft{Kind: env.DraftImport}) }},
-	}
-	for i := range ways {
-		if h.starts[i].Clicked(gtx) {
-			ways[i].run()
-		}
-	}
-	containers := "Containers you run with Docker or Podman show here by themselves."
-	if !e.Snap.Host.Containers.Reachable {
-		title, body, _ := engineProblem(e.Snap)
-		containers = title + ". " + body
-	}
-	return common.Stack(gtx, th.Sp.S4,
-		func(gtx layout.Context) layout.Dimensions {
-			return appkit.Columns(gtx, 240, th.Sp.S3, len(ways), func(gtx layout.Context, i int) layout.Dimensions {
-				way := ways[i]
-				return h.starts[i].Card(gtx, th, way.title, unit.Dp(th.Spec().Corner.Card), model.ToneIdle, func(gtx layout.Context) layout.Dimensions {
-					semantic.DescriptionOp(way.body).Add(gtx.Ops)
-					return layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, gtx.Dp(132))
-						return common.Stack(gtx, th.Sp.S2,
-							appkit.Icon(th, way.icon, 32, th.R.Gold),
-							kit.Text(th, th.T.Title, th.R.Fg, way.title),
-							common.Note(th, th.T.Body, way.body),
-						)
-					})
-				}, nil)
-			})
-		},
-		common.Note(th, th.T.Body, containers),
-	)
 }

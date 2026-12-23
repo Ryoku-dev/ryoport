@@ -113,6 +113,7 @@ type Nav struct {
 	tabs               map[model.Kind]string
 	shown              model.ID
 	focusSearch        bool
+	system             string
 	focusPassword      bool
 	draftFromCatalogue bool
 	copied             [2]string
@@ -317,6 +318,19 @@ func (n *Nav) TakeFocusSearch() bool {
 	f := n.focusSearch
 	n.focusSearch = false
 	return f
+}
+
+// Create opens the catalogue with a system chosen.
+func (n *Nav) Create(system string) {
+	n.Go(store.PageCreate)
+	n.system = system
+}
+
+// TakeSystem is the system the catalogue was opened for, once.
+func (n *Nav) TakeSystem() string {
+	system := n.system
+	n.system = ""
+	return system
 }
 
 // Files opens the system file chooser. done runs on the UI goroutine.

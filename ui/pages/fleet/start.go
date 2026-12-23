@@ -1,0 +1,202 @@
+package fleet
+
+import (
+	"image"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+	"gioui.org/widget"
+
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoport/internal/store"
+	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/ui/icons"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
+)
+
+// firstSystems are offered by their marks before there is any machine.
+var firstSystems = [...]struct{ slug, name string }{
+	{"ubuntu", "Ubuntu"}, {"fedora", "Fedora"}, {"debian", "Debian"}, {"windows", "Windows"},
+	{"linuxmint", "Linux Mint"}, {"archlinux", "Arch Linux"}, {"nixos", "NixOS"}, {"alpine", "Alpine"},
+}
+
+// start is Home before there is anything to show on it: the ways to begin.
+type start struct {
+	asked   bool
+	systems [len(firstSystems)]startPress
+	all     kit.Plaque
+	ways    [3]startPress
+	list    appkit.List
+}
+
+type startPress struct {
+	appkit.Press
+	lift appkit.Glide
+}
+
+func (p *startPress) near(gtx layout.Context, e *env.Env) float32 {
+	return p.lift.To(gtx, e.Th, map[bool]float32{true: 1}[p.Hovered()])
+}
+
+const (
+	startWide = unit.Dp(860)
+	startHigh = unit.Dp(560)
+)
+
+func (h *Home) layoutStart(gtx layout.Context, e *env.Env) layout.Dimensions {
+	s, th, size, gap := &h.start, e.Th, gtx.Constraints.Max, gtx.Dp(10)
+	if !s.asked {
+		s.asked = true
+		e.Ops.LoadCatalog(false) // for the marks
+	}
+	for i := range s.systems {
+		if s.systems[i].Clicked(gtx) {
+			e.Nav.Create(firstSystems[i].slug)
+			e.Ops.LoadCatalog(false)
+		}
+	}
+	if s.all.Clicked(gtx) {
+		e.Nav.Go(store.PageCreate)
+		e.Ops.LoadCatalog(false)
+	}
+	containers := "Those you run with Docker or Podman show here by themselves."
+	if !e.Snap.Host.Containers.Reachable {
+		title, body, _ := engineProblem(e.Snap)
+		containers = title + ". " + body
+	}
+	ways := [len(s.ways)]struct {
+		icon        *widget.Icon
+		title, body string
+		run         func()
+	}{
+		{icons.Dns, "Add a server", "Watch and reach a computer over SSH. Its address and your name on it are enough.", func() { e.Nav.Open(env.Draft{Kind: env.DraftServer}) }},
+		{icons.Album, "Use an ISO you have", "Make a machine from an installer file on this computer.", func() { e.Nav.Open(env.Draft{Kind: env.DraftImport}) }},
+		{icons.DeployedCode, "Containers", containers, func() { e.Nav.Go(store.PageContainers) }},
+	}
+	for i := range ways {
+		if s.ways[i].Clicked(gtx) {
+			ways[i].run()
+		}
+	}
+	way := func(i int) layout.Widget {
+		return func(gtx layout.Context) layout.Dimensions {
+			size, near := gtx.Constraints.Max, s.ways[i].near(gtx, e)
+			common.Faint(gtx, th, near, func(size unit.Dp) layout.Widget { return appkit.Icon(th, ways[i].icon, size, th.R.Fg) })
+			return s.ways[i].Layout(gtx, th, ways[i].title, 0, false, false, func(gtx layout.Context) layout.Dimensions {
+				layout.NW.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min = image.Point{}
+					return layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(330))
+						return common.Stack(gtx, th.Sp.S1, kit.Text(th, th.T.Section, th.R.Fg, ways[i].title),
+							func(gtx layout.Context) layout.Dimensions {
+								return kit.Label{Style: th.T.Body, Color: th.R.Fg2, MaxLines: 3}.Layout(gtx, th, ways[i].body)
+							})
+					})
+				})
+				return layout.Dimensions{Size: size}
+			})
+		}
+	}
+	if size.X >= gtx.Dp(startWide) && size.Y >= gtx.Dp(startHigh) {
+		e.Sheet.Own = true
+		head := gtx
+		top := h.layoutTop(head, e, 0).Size.Y
+		left := size.X * 61 / 100
+		h.plate(gtx, e, 0, image.Rect(0, top, left, size.Y), appkit.Bites{}, func(gtx layout.Context) layout.Dimensions { return h.layoutSystems(gtx, e) })
+		each := (size.Y - top - 2*gap) / len(ways)
+		for i := range ways {
+			y := top + i*(each+gap)
+			h.plate(gtx, e, 1+i, image.Rect(left+gap, y, size.X, y+each), appkit.Bites{}, way(i))
+		}
+		return layout.Dimensions{Size: size}
+	}
+	card := func(height unit.Dp, w layout.Widget) layout.Widget {
+		return func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, gtx.Dp(height)))
+			return appkit.Plate{Ink: th.R.Field}.Layout(gtx, th, w)
+		}
+	}
+	systems := unit.Dp(420)
+	if size.X < gtx.Dp(560) {
+		systems = 660
+	}
+	parts := []layout.Widget{card(systems, func(gtx layout.Context) layout.Dimensions { return h.layoutSystems(gtx, e) }), card(160, way(0)), card(160, way(1)), card(160, way(2))}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return h.layoutTop(gtx, e, 0) }),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			return s.list.Layout(gtx, th, len(parts), func(gtx layout.Context, i int) layout.Dimensions {
+				return layout.Inset{Top: th.Sp.S3, Left: th.Sp.S3, Right: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return h.reveals.Part(gtx, th, i, parts[i])
+				})
+			})
+		}),
+	)
+}
+
+// layoutSystems is the way to a first machine: the systems people ask for
+// most, and all of them behind those.
+func (h *Home) layoutSystems(gtx layout.Context, e *env.Env) layout.Dimensions {
+	s, th, size, pad, gap := &h.start, e.Th, gtx.Constraints.Max, gtx.Dp(e.Th.Sp.S5), gtx.Dp(e.Th.Sp.S3)
+	offset := op.Offset(image.Pt(pad, pad)).Push(gtx.Ops)
+	words := gtx
+	words.Constraints = layout.Constraints{Max: image.Pt(size.X-2*pad, size.Y)}
+	high := common.Stack(words, th.Sp.S1,
+		func(gtx layout.Context) layout.Dimensions {
+			return kit.Label{Style: th.T.Name, Color: th.R.Fg, MaxLines: 2}.Layout(gtx, th, "Make your first machine")
+		},
+		func(gtx layout.Context) layout.Dimensions {
+			return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, "A computer inside this one, to try a system or keep work apart. Pick one and Ryoport downloads it and sets it up.")
+		},
+		func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				s.all.Kind, s.all.Icon, s.all.Label = kit.PlaqueTonal, icons.Search, "See every system"
+				return s.all.Layout(gtx, th)
+			})
+		},
+	).Size.Y + 2*pad
+	offset.Pop()
+	across := 4
+	if size.X < gtx.Dp(520) {
+		across = 2
+	}
+	lines := (len(firstSystems) + across - 1) / across
+	low := h.clear(gtx, e, 0, size.X, size.Y) - pad/2
+	if e.Dock.Empty() {
+		low = size.Y - pad
+	}
+	each := image.Pt((size.X-2*pad-(across-1)*gap)/across, min(gtx.Dp(190), (low-high-(lines-1)*gap)/lines))
+	for i, system := range firstSystems {
+		one := &s.systems[i]
+		bounds := image.Rectangle{Max: each}.Add(image.Pt(pad+i%across*(each.X+gap), high+i/across*(each.Y+gap)))
+		h.place(gtx, e, 1+i, bounds, func(gtx layout.Context) layout.Dimensions {
+			corner, near := th.Spec().Corner.Card, one.near(gtx, e)
+			mark := func(size unit.Dp) layout.Widget {
+				if e.Logos == nil {
+					return layout.Spacer{Width: size, Height: size}.Layout
+				}
+				return e.Logos.Widget(e.Snap.Catalog.Logos[system.slug], size, system.name, th.R.Fg)
+			}
+			ink := th.R.Field
+			if e.Dock.Empty() {
+				ink = appkit.PlateInk(th)
+			}
+			kit.FillPart(gtx, th, image.Rectangle{Max: each}, corner, ink)
+			return one.Layout(gtx, th, "New "+system.name+" machine", corner, false, false, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints = layout.Exact(each)
+				layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min = image.Point{}
+					return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							defer op.Offset(image.Pt(0, -int(float32(gtx.Dp(4))*near))).Push(gtx.Ops).Pop()
+							return mark(40)(gtx)
+						}),
+						layout.Rigid(kit.Text(th, th.T.Row, th.R.Fg, system.name)))
+				})
+				return layout.Dimensions{Size: each}
+			})
+		})
+	}
+	return layout.Dimensions{Size: size}
+}

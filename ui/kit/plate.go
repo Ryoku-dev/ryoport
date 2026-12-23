@@ -178,19 +178,22 @@ func Night(th *theme.Theme) color.NRGBA {
 	return night
 }
 
-// Shade darkens the lower part of a picture, so white words read on it.
-func Shade(gtx layout.Context, th *theme.Theme, bounds image.Rectangle, strength float32) {
+// Shade darkens the foot of a picture for words that take the last high pixels
+// of it. It clears up over as much again above them.
+func Shade(gtx layout.Context, th *theme.Theme, bounds image.Rectangle, high int, strength float32) {
 	dark := Night(th)
 	dark.A = uint8(255 * strength)
 	clear := dark
 	clear.A = 0
-	area := clip.Rect(bounds).Push(gtx.Ops)
+	line := max(bounds.Min.Y, bounds.Max.Y-high)
+	top := max(bounds.Min.Y, line-high)
+	paint.FillShape(gtx.Ops, dark, clip.Rect(image.Rect(bounds.Min.X, line, bounds.Max.X, bounds.Max.Y)).Op())
+	defer clip.Rect(image.Rect(bounds.Min.X, top, bounds.Max.X, line)).Push(gtx.Ops).Pop()
 	paint.LinearGradientOp{
-		Stop1: f32.Pt(0, float32(bounds.Max.Y)), Color1: dark,
-		Stop2: f32.Pt(0, float32(bounds.Min.Y)), Color2: clear,
+		Stop1: f32.Pt(0, float32(line)), Color1: dark,
+		Stop2: f32.Pt(0, float32(top)), Color2: clear,
 	}.Add(gtx.Ops)
 	paint.PaintOp{}.Add(gtx.Ops)
-	area.Pop()
 }
 
 // FillPart draws a part in the style's shape on fractions of its corner, for a

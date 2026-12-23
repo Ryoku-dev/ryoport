@@ -64,6 +64,8 @@ type Catalog struct {
 	// picked says the reader chose the selected entry. Until then the first
 	// one is selected, also when install media arrive after the cloud images.
 	picked bool
+	// wanted is a system to choose once it is in the catalogue.
+	wanted string
 }
 
 func New() *Catalog {
@@ -98,13 +100,35 @@ func (c *Catalog) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		c.choosing, c.focusSetup, c.focus = false, false, true
 	}
 	c.narrow = gtx.Constraints.Max.X < gtx.Dp(870)
+	if system := e.Nav.TakeSystem(); system != "" {
+		c.search.SetText("")
+		c.source, c.snapshot, c.wanted = allImages, nil, system
+	}
 	c.updateResults(e.Snap)
+	c.takeWanted(e.Snap)
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return c.header(gtx, e) }),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return layout.UniformInset(e.Th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return c.workspace(gtx, e) })
 		}),
 	)
+}
+
+// takeWanted chooses the system the catalogue was opened for, which may come
+// some time after the page does.
+func (c *Catalog) takeWanted(snap *store.Snapshot) {
+	if c.wanted == "" || c.query != "" {
+		c.wanted = ""
+		return
+	}
+	at := slices.IndexFunc(c.hits, func(entry catalogEntry) bool { return entry.id == catalogID{installMedia, c.wanted} })
+	if at >= 0 {
+		c.cursor, c.selected, c.picked, c.choosing = at, c.hits[at].id, true, c.narrow
+		c.shelf.reveal(at)
+	}
+	if at >= 0 || snap.Loaded[store.SourceCatalog] {
+		c.wanted = ""
+	}
 }
 
 func (c *Catalog) header(gtx layout.Context, e *env.Env) layout.Dimensions {

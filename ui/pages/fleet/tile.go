@@ -96,7 +96,11 @@ func (t *tile) layoutScreen(gtx layout.Context, e *env.Env, r model.Resource, bi
 	ink, quiet := th.R.Fg, th.R.Fg2
 	if onPicture {
 		ink, quiet = th.R.White, palette.WithAlpha(th.R.White, .82)
-		appkit.Shade(gtx, th, image.Rect(0, size.Y*4/10, size.X, size.Y), .92)
+		words := gtx.Dp(72)
+		if big {
+			words = gtx.Dp(132)
+		}
+		appkit.Shade(gtx, th, image.Rectangle{Max: size}, words, .94)
 	}
 	if _, _, _, progress, _, becoming := common.BecomingWords(e, r); becoming {
 		// it fills up as it is made
