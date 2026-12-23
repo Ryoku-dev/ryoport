@@ -80,7 +80,7 @@ func (b *Builder) Create(ctx context.Context, options CreateOptions, emit func(E
 		b.cleanPartial(name, newDir)
 		return "", failEvent(emit, err)
 	}
-	if err := applySize(b.VM.ConfPath(made), options.Size); err != nil {
+	if err := finish(b.VM.ConfPath(made), options.Size); err != nil {
 		return made, failEvent(emit, fmt.Errorf("created %s but could not apply its size: %w", made, err))
 	}
 	if options.Name != "" && options.Name != made {
@@ -118,10 +118,17 @@ func lockQuickget(ctx context.Context, root string) (*os.File, error) {
 	return nil, ctx.Err()
 }
 
-func applySize(path string, size Size) error {
+// finish gives what quickget wrote the size that was asked for, and shares no
+// folder: left out, quickemu hands the machine the reader's Public folder.
+func finish(path string, size Size) error {
 	conf, err := qconf.Read(path)
 	if err != nil {
 		return err
+	}
+	if conf.Get("public_dir") == "" {
+		if err := conf.Set("public_dir", "none"); err != nil {
+			return err
+		}
 	}
 	if err := setSize(conf, size); err != nil {
 		return err

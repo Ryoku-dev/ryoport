@@ -109,6 +109,7 @@ func (b *Builder) Instant(ctx context.Context, options InstantOptions, emit func
 		{"ryovm_os", options.OS},
 		{"ryovm_ssh_user", "ryoku"},
 		{"ryovm_burn", "1"},
+		{"public_dir", "none"},
 	}
 	if len(options.Tools) > 0 {
 		settings = append(settings, [2]string{"ryovm_tools", strings.Join(options.Tools, ",")})

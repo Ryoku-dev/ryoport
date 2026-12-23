@@ -265,7 +265,12 @@ func machine(e *env.Env, r model.Resource) []env.Act {
 		add(env.Act{ID: "start-disposable", Label: "Start and throw away what it writes", Icon: icons.ContentCut, Group: groupUse, Why: cmp.Or(noEngine, installed), Run: func() { e.Ops.Start(name, vm.DisplayWindow, true) }})
 	case on:
 		add(env.Act{ID: "open", Label: "Open", Icon: icons.DesktopWindows, Key: "O", Place: env.AsMain, Group: groupUse, Run: func() { e.Ops.Primary(r.ID) }})
-		add(env.Act{ID: "terminal", Label: "Terminal", Icon: icons.Terminal, Key: "T", Place: env.AsButton, Group: groupUse, Why: needs(m != nil && m.SSHReady, "SSH isn't answering in it yet"), Run: func() { e.Ops.OpenSSH(name) }})
+		terminal := env.Act{ID: "terminal", Label: "Terminal", Icon: icons.Terminal, Key: "T", Place: env.AsButton, Group: groupUse, Why: needs(m != nil && m.SSHReady, "SSH isn't answering in it yet"), Run: func() { e.Ops.OpenSSH(name) }}
+		if terminal.Off() && m != nil && m.Serial {
+			// the serial console answers from the first line of the boot
+			terminal.Why, terminal.Run = "", func() { e.Ops.OpenSerial(name) }
+		}
+		add(terminal)
 		if m != nil && m.SSHReady && m.SSH != "" {
 			command := SSHCommand(m)
 			add(env.Act{ID: "copy-ssh", Label: "Copy the SSH command", Icon: icons.ContentCopy, Group: groupUse, Run: func() { e.Nav.Copy(command, command) }})
@@ -295,7 +300,7 @@ func machine(e *env.Env, r model.Resource) []env.Act {
 	if on {
 		cycle = " It is shut down for that and started again, which takes about a minute."
 	}
-	add(env.Act{ID: "snapshot", Label: "Take a snapshot…", Icon: icons.Backup, Group: groupChange, Place: placeIf(off), Why: cmp.Or(settled, installed), Run: func() {
+	add(env.Act{ID: "snapshot", Label: "Take a snapshot…", Icon: icons.Backup, Key: "B", Group: groupChange, Place: placeIf(off), Why: cmp.Or(settled, installed), Run: func() {
 		e.Nav.AskText(env.Prompt{
 			Title: "Take a snapshot of " + name, Body: "A snapshot keeps the disk as it is now, so you can go back to it." + cycle,
 			Label: "Name", Value: e.Now.Format("2006-01-02-1504"), Action: "Take snapshot", Check: checkTag(m),

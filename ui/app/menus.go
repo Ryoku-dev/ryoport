@@ -120,6 +120,18 @@ func (m *menuOverlay) Layout(gtx layout.Context, e *env.Env, at f32.Point) {
 			m.at = image.Pt(gtx.Constraints.Max.X*2/5, gtx.Constraints.Max.Y/4)
 		}
 		m.items, m.index = acts.Items(asked.Acts)
+		// a menu that would run out at the foot stands higher, so its end is
+		// in sight without scrolling
+		size, tall := &e.Th.Spec().Size, 0
+		for _, item := range m.items {
+			if item.Divider {
+				tall += 2*gtx.Dp(e.Th.Sp.S2) + gtx.Dp(1)
+			} else {
+				tall += gtx.Dp(unit.Dp(size.MenuItem + size.MenuItemGap))
+			}
+		}
+		tall += gtx.Dp(unit.Dp(2*size.MenuPaddingVertical+size.PopoverAnchorGap)) + 2*gtx.Dp(e.Th.Sp.S3)
+		m.at.Y = max(0, min(m.at.Y, gtx.Constraints.Max.Y-tall))
 		m.popover.Open = true
 	} else if asked == nil {
 		m.popover.Open = false
@@ -313,6 +325,7 @@ var helpKeys = [...]struct {
 		{"L", "Logs"},
 		{"F", "Files or folder"},
 		{"E", "Change its settings"},
+		{"B", "Take a snapshot"},
 		{"C", "Clone a machine"},
 		{"Del", "Delete or remove"},
 	}},

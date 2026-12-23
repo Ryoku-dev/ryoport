@@ -152,11 +152,9 @@ func (o *overviewTab) silent(gtx layout.Context, e *env.Env, r model.Resource, s
 	}
 	title, why := "Looking for it", "Ryoport is asking "+server.HostName+" for the first time."
 	switch {
-	case server.Reach != nil && !server.Reach.Up:
-		title, why = "It does not answer", server.Reach.Error
-		if why == "" {
-			why = "Nothing answers at " + server.HostName + ", port " + strconv.Itoa(server.Port) + "."
-		}
+	case server.Reach != nil && !server.Reach.Up, server.Reach == nil && server.Probe != nil && server.Probe.Error != "":
+		title = "It does not answer"
+		why = "Nothing answers at " + server.HostName + ", port " + strconv.Itoa(server.Port) + ". Is it on, and is the address right?"
 	case server.Probe != nil && server.Probe.Error != "":
 		title, why = "It answers, but signing in failed", server.Probe.Error
 	}

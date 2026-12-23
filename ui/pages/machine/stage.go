@@ -204,8 +204,8 @@ func (p *past) Layout(gtx layout.Context, e *env.Env, resource model.Resource, m
 			})
 		}
 	}
-	p.keep.Kind, p.keep.Label = kit.PlaqueTonal, "Keep this"
-	detail := "Nothing kept yet"
+	p.keep.Kind, p.keep.Label = kit.PlaqueTonal, "Take a snapshot"
+	detail := "No snapshot yet"
 	if act.Off() {
 		detail = "Not now: " + act.Why
 	} else if len(kept) > 0 {
@@ -239,7 +239,7 @@ func (p *past) Layout(gtx layout.Context, e *env.Env, resource model.Resource, m
 	return common.Stack(gtx, th.Sp.S2,
 		func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, kit.Text(th, th.T.Title, th.R.Fg, "Go back in time")),
+				layout.Flexed(1, kit.Text(th, th.T.Title, th.R.Fg, "Snapshots")),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					if len(kept) == 0 {
 						return layout.Dimensions{}

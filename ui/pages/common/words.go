@@ -36,6 +36,9 @@ func StateWords(e *env.Env, r model.Resource) (claim, proof string) {
 			if server != nil && server.Reach != nil {
 				proof = format.Latency(server.Reach.RTTMs)
 			}
+			if failed == 0 {
+				return "Sign-in failed", proof
+			}
 			if failed == 1 {
 				return "1 failed unit", proof
 			}

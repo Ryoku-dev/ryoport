@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/launch"
 	"github.com/ryoku-dev/ryoport/internal/qmp"
 	"github.com/ryoku-dev/ryoport/internal/xdg"
 )
@@ -329,7 +330,8 @@ func waitStopped(ctx context.Context, pidFile string, timeout time.Duration) boo
 	}
 }
 
-// OpenViewer opens the running machine's SPICE endpoint.
+// OpenViewer opens the running machine's SPICE endpoint, or brings the window
+// it runs in to the front.
 func (m *Manager) OpenViewer(name string) error {
 	_, dir, pid, ports, err := m.runtimePaths(name)
 	if err != nil {
@@ -340,7 +342,10 @@ func (m *Manager) OpenViewer(name string) error {
 	}
 	target := spiceTarget(ports, dir)
 	if target == "" {
-		return fmt.Errorf("%s has no SPICE console; relaunch it in SPICE or Headless mode", name)
+		if err := launch.FocusProcess(pidOf(pid)); err != nil {
+			return fmt.Errorf("%s runs in a window of its own, and %w", name, err)
+		}
+		return nil
 	}
 	var executable string
 	var args []string

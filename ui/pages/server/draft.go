@@ -1,6 +1,8 @@
 package server
 
 import (
+	"cmp"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -137,7 +139,7 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		&d.alias, &d.host, &d.user, &d.port, &d.identity, &d.proxy,
 		&d.group, &d.tags, &d.notes, &d.pveURL, &d.pveToken,
 	)
-	values := validationInput{Alias: d.alias.Text(), Host: d.host.Text(), Port: d.port.Text()}
+	values := validationInput{Alias: d.name(), Host: d.host.Text(), Port: d.port.Text()}
 	errors := validateDraft(values)
 	d.observeValidation(gtx)
 	visibleErrors := validationErrors{
@@ -146,7 +148,7 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		Port:  d.validation.port.visible(errors.Port),
 	}
 	editing := d.target != ""
-	name := strings.TrimSpace(d.alias.Text())
+	name := d.name()
 	if name == "" {
 		name = "New server"
 		if editing {
@@ -156,6 +158,12 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	proof := "Add a server you can reach over SSH."
 	if editing {
 		proof = "Change how Ryoport reaches this server."
+	}
+	switch {
+	case strings.TrimSpace(d.host.Text()) == "":
+		proof = "Give its address to save it."
+	case errors.Any():
+		proof = cmp.Or(errors.Host, errors.Alias, errors.Port)
 	}
 	resource := model.Resource{Kind: model.KindServer, Name: name, Icon: "server", State: model.StateStopped}
 	header := func(gtx layout.Context) layout.Dimensions {
@@ -297,21 +305,25 @@ func (d *Draft) layoutForm(gtx layout.Context, e *env.Env, errors validationErro
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(common.SectionTitle(e.Th, "Connection", nil)),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			dims := layoutValidatedField(gtx, &d.validation.alias, &d.alias, errors.Alias, func(errText string) layout.Dimensions {
-				d.alias.Label, d.alias.Placeholder, d.alias.Help, d.alias.Error = "Alias", "ally", "The short name used by SSH and Ryoport.", errText
-				return d.alias.Layout(gtx, e.Th)
+			dims := layoutValidatedField(gtx, &d.validation.host, &d.host, errors.Host, func(errText string) layout.Dimensions {
+				d.host.Label, d.host.Placeholder, d.host.Help, d.host.Error = "Address", "192.168.1.10 or server.example.com", "The only thing Ryoport has to know.", errText
+				return d.host.Layout(gtx, e.Th)
 			})
 			if d.focusFirst {
-				gtx.Execute(key.FocusCmd{Tag: &d.alias.Editor})
+				gtx.Execute(key.FocusCmd{Tag: &d.host.Editor})
 				d.focusFirst = false
 			}
 			return dims
 		}),
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layoutValidatedField(gtx, &d.validation.host, &d.host, errors.Host, func(errText string) layout.Dimensions {
-				d.host.Label, d.host.Placeholder, d.host.Help, d.host.Error = "Host", "192.168.1.10 or server.example.com", "A host name or address.", errText
-				return d.host.Layout(gtx, e.Th)
+			return layoutValidatedField(gtx, &d.validation.alias, &d.alias, errors.Alias, func(errText string) layout.Dimensions {
+				placeholder := "ally"
+				if d.alias.Text() == "" && d.name() != "" {
+					placeholder = d.name()
+				}
+				d.alias.Label, d.alias.Placeholder, d.alias.Help, d.alias.Error = "Name", placeholder, "What the list shows, and what you type after ssh.", errText
+				return d.alias.Layout(gtx, e.Th)
 			})
 		}),
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
@@ -461,10 +473,24 @@ func layoutValidatedField(gtx layout.Context, state *fieldValidation, field *kit
 	return dims
 }
 
+// name is what the server is called: what was typed, or else its address, whose
+// first part names a host well enough.
+func (d *Draft) name() string {
+	if typed := strings.TrimSpace(d.alias.Text()); typed != "" {
+		return typed
+	}
+	host := strings.TrimSpace(d.host.Text())
+	if _, err := netip.ParseAddr(host); err == nil {
+		return strings.ReplaceAll(host, ":", "-")
+	}
+	short, _, _ := strings.Cut(host, ".")
+	return short
+}
+
 func (d *Draft) hostInput() remote.HostInput {
 	port, _ := strconv.Atoi(strings.TrimSpace(d.port.Text()))
 	input := d.original
-	input.Alias = strings.TrimSpace(d.alias.Text())
+	input.Alias = d.name()
 	input.HostName = strings.TrimSpace(d.host.Text())
 	input.User = strings.TrimSpace(d.user.Text())
 	input.Port = port
@@ -507,7 +533,7 @@ func validateDraft(input validationInput) validationErrors {
 	alias := strings.TrimSpace(input.Alias)
 	switch {
 	case alias == "":
-		errors.Alias = "Enter an alias."
+		errors.Alias = "Enter an address or a name."
 	case !remote.ValidAlias(alias):
 		errors.Alias = "Use letters, numbers, dots, underscores, or hyphens."
 	}

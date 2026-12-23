@@ -367,29 +367,25 @@ func (v *View) offers(gtx layout.Context, e *env.Env) {
 	first, second := v.create.Clicked(gtx), v.second.Clicked(gtx)
 	switch {
 	case !first && !second:
-	case v.page == store.PageServers && first:
-		e.Nav.Open(env.Draft{Kind: env.DraftServer})
 	case v.page == store.PageServers:
-		e.Nav.Open(env.Draft{Kind: env.DraftConsole})
+		e.Nav.Open(env.Draft{Kind: env.DraftServer})
 	case v.page == store.PageContainers:
 		if _, _, alert := engineProblem(e.Snap); alert.Fix != model.FixNone {
 			common.ApplyFix(e, alert)
 		}
-	case first:
+	default:
 		e.Nav.Go(store.PageCreate)
 		e.Ops.LoadCatalog(false)
-	default:
-		e.Nav.Open(env.Draft{Kind: env.DraftImport})
 	}
 }
 
 func (v *View) layoutEmpty(gtx layout.Context, e *env.Env) layout.Dimensions {
 	e.Nav.Rows = nil
-	v.second.Small, v.second.Kind = true, kit.PlaqueTonal
+	v.second.Small, v.second.Kind = false, kit.PlaqueGold
 	switch v.page {
 	case store.PageServers:
-		v.second.Icon, v.second.Label = icons.SettingsEthernet, "Add a console"
-		return kit.Empty{Icon: icons.Dns, Title: "No servers yet", Body: "Add a server you reach over SSH, or a serial, Telnet, RDP or VNC console.", Actions: []*kit.Plaque{&v.second}}.Layout(gtx, e.Th)
+		v.second.Icon, v.second.Label = icons.Add, "Add a server"
+		return kit.Empty{Icon: icons.Dns, Title: "No servers yet", Body: "Add a computer you reach over SSH. The arrow beside Add server is for serial, Telnet, RDP and VNC.", Actions: []*kit.Plaque{&v.second}}.Layout(gtx, e.Th)
 	case store.PageContainers:
 		if !e.Snap.Host.Containers.Reachable {
 			title, body, alert := engineProblem(e.Snap)
@@ -402,6 +398,6 @@ func (v *View) layoutEmpty(gtx layout.Context, e *env.Env) layout.Dimensions {
 		}
 		return kit.Empty{Icon: icons.DeployedCode, Title: "No containers yet", Body: "Containers you run with Docker or Podman show here as soon as they exist."}.Layout(gtx, e.Th)
 	}
-	v.second.Icon, v.second.Label = icons.Upload, "Import an ISO"
-	return kit.Empty{Icon: icons.Computer, Title: "No machines yet", Body: "Make one from the catalogue, which downloads the system for you, or import an ISO you have.", Actions: []*kit.Plaque{&v.second}}.Layout(gtx, e.Th)
+	v.second.Icon, v.second.Label = icons.Add, "Make a machine"
+	return kit.Empty{Icon: icons.Computer, Title: "No machines yet", Body: "Pick a system and Ryoport downloads it and sets it up. The arrow beside New machine takes an ISO you have.", Actions: []*kit.Plaque{&v.second}}.Layout(gtx, e.Th)
 }

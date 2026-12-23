@@ -182,16 +182,17 @@ func (v *View) layoutOverview(gtx layout.Context, e *env.Env, resource model.Res
 		return kit.Text(th, th.T.Body, th.R.Fg2, "Machine details are still arriving.")(gtx)
 	}
 	recent := common.Recent(e, resource.ID)
-	if e.Snap.Screens[resource.ID.Key()] != nil && resource.State.Tone() != model.ToneIdle {
-		width := gtx.Constraints.Max.X
-		screen := func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints = layout.Exact(image.Pt(width, min(width*9/16, gtx.Dp(420))))
-			return appkit.Plate{}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions { return v.layoutScreen(gtx, e, resource, machine) })
+	width := gtx.Constraints.Max.X
+	screen := func(gtx layout.Context) layout.Dimensions {
+		most := gtx.Dp(420)
+		if e.Snap.Screens[resource.ID.Key()] == nil || resource.State.Tone() == model.ToneIdle {
+			most = gtx.Dp(220)
 		}
-		rest := func(gtx layout.Context) layout.Dimensions { return v.layoutParts(gtx, e, resource, machine, recent) }
-		return common.Stack(gtx, th.Sp.S5, screen, rest)
+		gtx.Constraints = layout.Exact(image.Pt(width, min(width*9/16, most)))
+		return appkit.Plate{}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions { return v.layoutScreen(gtx, e, resource, machine) })
 	}
-	return v.layoutParts(gtx, e, resource, machine, recent)
+	rest := func(gtx layout.Context) layout.Dimensions { return v.layoutParts(gtx, e, resource, machine, recent) }
+	return common.Stack(gtx, th.Sp.S5, screen, rest)
 }
 
 func (v *View) layoutParts(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine, recent layout.Widget) layout.Dimensions {

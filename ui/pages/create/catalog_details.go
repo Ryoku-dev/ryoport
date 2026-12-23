@@ -72,6 +72,7 @@ func (d *catalogSetup) prepare(gtx layout.Context, e *env.Env, entry catalogEntr
 		d.editions.reset(gtx)
 		d.name.SetText("")
 		d.nameValidation.reset()
+		d.size.reset() // four gigabytes for Alpine are not a wish for Windows
 		d.id = entry.id
 	}
 	if entry.id.source == cloudImages {

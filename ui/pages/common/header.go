@@ -70,7 +70,15 @@ func (h *Header) title(gtx layout.Context, e *env.Env, c HeaderContent) layout.D
 	lines := []layout.FlexChild{layout.Rigid(name)}
 	if len(c.Proof) > 0 {
 		lines = append(lines, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return Sentence(gtx, th, th.T.Body, th.R.Fg2, c.Proof)
+			if e.Class == env.Expanded {
+				return Sentence(gtx, th, th.T.Body, th.R.Fg2, c.Proof)
+			}
+			// one line leaves the room to the page
+			words := ""
+			for _, span := range c.Proof {
+				words += span.Text
+			}
+			return kit.Label{Style: th.T.Body, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th, words)
 		}))
 	}
 	if c.Note != "" {

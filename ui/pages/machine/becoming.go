@@ -63,18 +63,12 @@ func stepStates(job model.Job) [4]stepStatus {
 
 func creationSteps(job model.Job, machine *store.Machine, e *env.Env) [4]creationStep {
 	states := stepStates(job)
-	cores := e.Snap.Settings.Defaults.Cores
-	ram := e.Snap.Settings.Defaults.RAMGB
-	disk := e.Snap.Settings.Defaults.DiskGB
+	// what was asked for is known here once it is in the machine's file
+	size := "The processor, memory and disk you chose"
 	if machine != nil {
-		if parsed := leadingInt(machine.Cores); parsed > 0 {
-			cores = parsed
-		}
-		if parsed := sizeGB(machine.RAM); parsed > 0 {
-			ram = parsed
-		}
-		if parsed := sizeGB(machine.Disk); parsed > 0 {
-			disk = parsed
+		cores, ram, disk := leadingInt(machine.Cores), sizeGB(machine.RAM), sizeGB(machine.Disk)
+		if cores > 0 && ram > 0 && disk > 0 {
+			size = fmt.Sprintf("%d cores, %d GB, %d GB disk", cores, ram, disk)
 		}
 	}
 	imageName := strings.TrimSpace(strings.TrimPrefix(job.Title, "Create "))
@@ -84,7 +78,7 @@ func creationSteps(job model.Job, machine *store.Machine, e *env.Env) [4]creatio
 	steps := [4]creationStep{
 		{title: "Find the image", detail: imageName, status: states[0]},
 		{title: "Download", detail: "Receiving the machine image", status: states[1]},
-		{title: "Write the config", detail: fmt.Sprintf("%d cores, %d GB, %d GB disk", cores, ram, disk), status: states[2]},
+		{title: "Write the config", detail: size, status: states[2]},
 		{title: "First boot", detail: "Prepare the window and SSH key", status: states[3]},
 	}
 	if detail := strings.TrimSpace(job.Detail); detail != "" {

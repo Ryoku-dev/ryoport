@@ -479,7 +479,7 @@ func (h *Home) layoutPage(gtx layout.Context, e *env.Env, d deck) layout.Dimensi
 	var parts []layout.Widget
 	if len(d.machines) > 0 {
 		front := d.machines[0]
-		parts = append(parts, room(300, func(gtx layout.Context) layout.Dimensions {
+		parts = append(parts, room(232, func(gtx layout.Context) layout.Dimensions {
 			one := h.tiles.of(front.ID)
 			one.follow(gtx, e, front.ID, image.Rectangle{})
 			return appkit.Plate{}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions {

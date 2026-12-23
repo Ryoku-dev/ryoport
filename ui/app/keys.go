@@ -164,7 +164,7 @@ var listFilters = func() []event.Filter {
 		key.Filter{Name: key.NameReturn, Optional: key.ModShortcut}, key.Filter{Name: key.NameEnter, Optional: key.ModShortcut},
 		key.Filter{Name: key.NameDeleteForward}, key.Filter{Name: "A", Required: key.ModShortcut},
 	}
-	for _, letter := range "JKXMSRPTOLFEC" {
+	for _, letter := range "JKXMSRPTOLFECB" {
 		filters = append(filters, key.Filter{Name: key.Name(letter)})
 	}
 	return filters

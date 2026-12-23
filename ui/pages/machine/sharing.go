@@ -244,6 +244,9 @@ func (v *View) layoutUSB(gtx layout.Context, e *env.Env, resource model.Resource
 		detail := "Used by this computer"
 		if device.Assigned {
 			detail = "Handed to " + resource.Name + " while it runs"
+			if machine.RestartToApply {
+				detail = "Goes to " + resource.Name + " when it restarts"
+			}
 		}
 		rows[i] = common.Row{Title: device.Name, Detail: detail, Control: func(gtx layout.Context) layout.Dimensions {
 			before := control.Value

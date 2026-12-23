@@ -170,3 +170,24 @@ func TestProjectCountNamesWhatIsWrong(t *testing.T) {
 		t.Errorf("got %q, %v while one stops", got, tone)
 	}
 }
+
+func TestHeldKeepsTilesUnderThePointer(t *testing.T) {
+	rows := func(names ...model.ID) (out []model.Resource) {
+		for _, name := range names {
+			out = append(out, model.Resource{ID: name})
+		}
+		return out
+	}
+	names := func(rows []model.Resource) (out string) {
+		for _, r := range rows {
+			out += string(r.ID)
+		}
+		return out
+	}
+	if got := names(held(rows("b", "a", "c"), []model.ID{"a", "b", "c"})); got != "abc" {
+		t.Errorf("one that started moved to %q", got)
+	}
+	if got := names(held(rows("b", "a", "d"), []model.ID{"a", "b", "c"})); got != "bad" {
+		t.Errorf("a new one is not where it belongs: %q", got)
+	}
+}

@@ -105,7 +105,7 @@ func TestValidateDraft(t *testing.T) {
 			name:  "missing required fields",
 			input: validationInput{},
 			want: validationErrors{
-				Alias: "Enter an alias.",
+				Alias: "Enter an address or a name.",
 				Host:  "Enter a host name or address.",
 				Port:  "Port must be from 1 to 65535.",
 			},

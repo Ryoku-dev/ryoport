@@ -31,7 +31,7 @@ var screens = []choice{
 
 var networks = []choice{
 	{"", "Shared", "Uses this computer's connection. Others can't reach it."},
-	{"restrict", "Forwarded ports only", "It reaches nothing itself. Only the ports you forward lead in."},
+	{"restrict", "Isolated", "It reaches neither the internet, your network nor this computer. Only ports you forward lead in."},
 	{"none", "No network card", "Nothing gets in or out, forwarded ports included."},
 }
 

@@ -49,6 +49,7 @@ func (b *Builder) Import(name, iso, guest, osName string, size Size) error {
 		{"iso", iso},
 		{"disk_size", "64G"},
 		{"ryovm_os", osName},
+		{"public_dir", "none"},
 	}
 	if guest == "windows" || guest == "windows-server" {
 		values = append(values,

@@ -31,6 +31,8 @@ type wall struct {
 	order   []model.ID
 	// at is where the wall starts on its page, for a page that grows from a tile.
 	at image.Point
+	// pointed is while the pointer is on one of them.
+	pointed bool
 }
 
 const (
@@ -48,7 +50,6 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 	}
 	w.tiles.prune(e)
 	w.reveals.Begin(gtx, e.Frame)
-	w.order = w.order[:0]
 	var rows []model.Resource
 	for _, g := range groups {
 		rows = append(rows, g.Rows...)
@@ -64,6 +65,15 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 			rows = append(rows, g.Rows...)
 		}
 	}
+	pointed := false
+	for _, one := range w.tiles {
+		pointed = pointed || one.pointed()
+	}
+	w.pointed = pointed
+	if pointed && w.page != store.PageContainers {
+		rows = held(rows, w.order)
+	}
+	w.order = w.order[:0]
 	for _, r := range rows {
 		w.order = append(w.order, r.ID)
 	}
@@ -122,6 +132,26 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 	})
 }
 
+// held keeps the tiles where they were while the pointer is among them: one
+// that starts would jump away from under it.
+func held(rows []model.Resource, before []model.ID) []model.Resource {
+	if len(rows) != len(before) {
+		return rows
+	}
+	at := make(map[model.ID]int, len(before))
+	for i, id := range before {
+		at[id] = i
+	}
+	for _, r := range rows {
+		if _, ok := at[r.ID]; !ok {
+			return rows
+		}
+	}
+	rows = slices.Clone(rows)
+	slices.SortFunc(rows, func(a, b model.Resource) int { return at[a.ID] - at[b.ID] })
+	return rows
+}
+
 // reveal brings a line of tiles into sight.
 func (w *wall) reveal(line int) {
 	switch at := w.list.Position; {
@@ -170,7 +200,7 @@ func (w *wall) layoutTile(gtx layout.Context, e *env.Env, r model.Resource, boun
 	if w.page != store.PageServers {
 		corner = float32(gtx.Metric.PxToDp(int(appkit.PlateCorner(gtx, e.Th))))
 	}
-	one.over(gtx, e, r, slotsOf(w.page), corner)
+	one.over(gtx, e, r, slotsOf(w.page), corner, r.ID == e.Nav.Cursor && !w.pointed)
 	return layout.Dimensions{Size: size}
 }
 
@@ -194,16 +224,21 @@ func (t *tile) answer(gtx layout.Context, e *env.Env, id model.ID) {
 	}
 }
 
-// over is what a tile shows while the pointer is on it: the acts of its table
-// row, and the box that chooses it, which stays while any is chosen. They lie
-// over the tile's button and not in it, so a press on one is only that.
-func (t *tile) over(gtx layout.Context, e *env.Env, r model.Resource, places [][]string, corner float32) {
-	th, size := e.Th, gtx.Constraints.Max
-	marked := e.Nav.Marked[r.ID]
-	near := t.Hovered() || t.box.Hovered() || t.more.Hovered() || r.ID == e.Nav.Cursor
+func (t *tile) pointed() bool {
+	near := t.Hovered() || t.box.Hovered() || t.more.Hovered()
 	for _, b := range t.buttons {
 		near = near || b.Hovered()
 	}
+	return near
+}
+
+// over is what a tile shows while the pointer is on it: the acts of its table
+// row, and the box that chooses it, which stays while any is chosen. They lie
+// over the tile's button and not in it, so a press on one is only that.
+func (t *tile) over(gtx layout.Context, e *env.Env, r model.Resource, places [][]string, corner float32, cursor bool) {
+	th, size := e.Th, gtx.Constraints.Max
+	marked := e.Nav.Marked[r.ID]
+	near := t.pointed() || cursor
 	shown, chosen := t.acts.On(gtx, th, near), t.chosen.On(gtx, th, near || len(e.Nav.Marked) > 0)
 	if marked {
 		kit.StrokePart(gtx, th, image.Rectangle{Max: size}, corner, th.R.Gold)
@@ -230,7 +265,11 @@ func (t *tile) over(gtx layout.Context, e *env.Env, r model.Resource, places [][
 		lay(image.Pt(-1, inset-int(float32(gtx.Dp(6))*(1-shown))), shown, t.slots(e, list, has, true))
 	}
 	if chosen > 0 && size.Y > 2*high {
-		lay(image.Pt(inset, inset), chosen, func(gtx layout.Context) layout.Dimensions {
+		at := image.Pt(inset, inset)
+		if r.Kind == model.KindServer || r.Kind == model.KindConsole {
+			at.Y = size.Y - inset - high // their name is at the top
+		}
+		lay(at, chosen, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Max.X = high
 			return t.checkbox(e, r.ID, marked, th.R.Fg)(gtx)
 		})
@@ -245,7 +284,7 @@ func (w *wall) layoutStack(gtx layout.Context, e *env.Env, g Group) layout.Dimen
 			one.answer(gtx, e, r.ID)
 			dims := one.layoutBlock(gtx, e, r, blockName(e, r), 46)
 			gtx.Constraints = layout.Exact(dims.Size)
-			one.over(gtx, e, r, slotsOf(w.page)[:3], min(e.Th.Spec().Corner.Tile, 8))
+			one.over(gtx, e, r, slotsOf(w.page)[:3], min(e.Th.Spec().Corner.Tile, 8), r.ID == e.Nav.Cursor && !w.pointed)
 			return dims
 		})
 	}

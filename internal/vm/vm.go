@@ -203,16 +203,25 @@ func (m *Manager) runtimePathsFor(name string, conf *qconf.Conf) (disk, dir, pid
 	return disk, dir, pid, ports, nil
 }
 
-func running(pidFile string) bool {
+// pidOf is 0 where the file names no process.
+func pidOf(pidFile string) int {
 	data, err := os.ReadFile(pidFile)
 	if err != nil {
-		return false
+		return 0
 	}
 	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
-	if err != nil || pid <= 0 {
+	if err != nil || pid < 0 {
+		return 0
+	}
+	return pid
+}
+
+func running(pidFile string) bool {
+	pid := pidOf(pidFile)
+	if pid == 0 {
 		return false
 	}
-	err = unix.Kill(pid, 0)
+	err := unix.Kill(pid, 0)
 	return err == nil || errors.Is(err, unix.EPERM)
 }
 
