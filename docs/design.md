@@ -120,7 +120,13 @@ back to where you were, across sections.
 
 **The bar.** At the foot of every page. It finds anything and runs any act on
 it, and grows into the palette when it is pressed or on Ctrl K. While a job
-runs it shows how far that is.
+runs it shows how far that is, and for a few seconds it says what just
+happened, with Undo where there is a way back; nothing pops up over the page.
+On a page made of plates it glides under the main column, which ends above it
+(`env.Sheet.Column`, `env.BarRoom`), so it covers nothing.
+
+**A question.** Enter answers it when the act is safe or the name has been
+typed. For an act that can't be taken back, Cancel has the focus.
 
 **Home.** A deck that fits one window with nothing to scroll: the machine in
 front by its live screen, with its acts over it and up to two others at its
@@ -263,7 +269,7 @@ rest.
 | focus: the focus ring fades in | 120 ms | the keyboard is here |
 | become: the outlined name fills and the blade's edge eases to each new value | with the job | it is being made |
 | scroll: a wheel notch glides 120 dp; a trackpad follows the fingers exactly | 140 ms | the page went where you sent it |
-| remove: the Undo placard drains | 5 s | you can still take it back |
+| remove: the bar says so and keeps Undo | 9 s | you can still take it back |
 
 Reduced motion (Ryoku's setting or the app's) turns every movement into an
 instant change.

@@ -6,12 +6,13 @@
 - **Home is one deck with nothing to scroll.** The machine in front shows its live screen. Around it are what needs you with the button that fixes it, how this computer's memory is shared out, your servers by their load and your containers in their stacks. An empty Home offers the systems people start with.
 - **See every machine's screen.** Running machines show a live picture of their screen on Home, in Machines and on their page. Press it to open the machine.
 - **Tiles or a list.** Machines, servers and containers show as tiles, or as a table you can sort by any column. Start, stop, restart, open or log in from either. Choose several with Ctrl or Shift and act on all of them. Right-click for everything a thing can do.
-- **One bar at the foot of every page.** It finds anything and runs any act on it (Ctrl K), and shows how a download is going.
-- **Go back in time.** Snapshots stand as a line on the machine's page. Keep this moment, or go back to one, also while the machine runs. Clone a machine, or make one that is thrown away.
-- **Change a machine from its page.** Cores, memory, network, screen, shared folder, ports and USB, also while it runs. Open its serial console. Stop every running machine at once.
+- **One bar at the foot of every page.** It finds anything and runs any act on it (Ctrl K), shows how a download is going, and says what just happened, with Undo where there is a way back. It covers nothing on the page.
+- **Go back in time.** Snapshots stand as a line on the machine's page. Take one, or go back to one. A running machine shuts down for it and starts again. Clone a machine, or make one that is thrown away.
+- **Change a machine from its page.** Cores, memory, network, screen, shared folder, ports and USB; what a running machine can't take now, it takes when it restarts. Open its serial console. Open brings the machine's own window to the front. Stop every running machine at once.
+- **Keep a machine to itself.** An isolated machine reaches no network, and a new machine shares no folder with this computer until you ask for one.
 - **Pick a system by its mark.** The catalogue shows installers and cloud images together, the most wanted first.
-- **Work from the keyboard.** Move with the arrows or J and K, use one letter for each act, and go back with Alt and Left. Press ? for the list.
-- **More for servers.** See failed units and restart them, read a service's log, open tunnels in either direction or as a SOCKS proxy, and run one command on several servers. A server that doesn't answer says why.
+- **Work from the keyboard.** Move with the arrows or J and K, use one letter for each act, answer a question with Enter, and go back with Alt and Left. Press ? for the list.
+- **More for servers.** Adding one needs only its address. See failed units and restart them, read a service's log, open tunnels in either direction or as a SOCKS proxy, and run one command on several servers. A server that doesn't answer says why.
 - **More for containers.** A compose project has its own page, buttons and combined log. Search a log, show only its errors, see a container's environment, and look after images, volumes and networks.
 - Activity is one history you can search and narrow to problems.
 

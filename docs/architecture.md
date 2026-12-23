@@ -32,7 +32,7 @@ keep working.
 | `internal/cli` | the `ryoport`, `ryovm`, `ryossh`, `ryovm-mon` and `ryovm-fetch` verbs and their JSON |
 | `ui/icons` | every symbol the window draws, named once, all from the Lithic library |
 | `ui/kit` | the pieces the Lithic library does not carry: OS logos, a steerable list, the fleet's row list, a column grid, plates, cards, pressable rows, the land that shows load, pictures of screens |
-| `ui/app` | window, rail, bar, routing, overlays, keyboard, adaptive layout |
+| `ui/app` | window, rail, bar and what it says, questions, routing, overlays, keyboard, adaptive layout |
 | `ui/pages/...` | Home, the sections as tiles and tables, the stage an open thing stands on, the acts every page shares, machine, server, console, passthrough, container, create, activity, settings |
 
 The theme, the type, the motion and the components come from the Lithic Go
