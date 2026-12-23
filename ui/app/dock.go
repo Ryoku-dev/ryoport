@@ -159,10 +159,7 @@ func (d *dock) Layout(gtx layout.Context, e *env.Env, p *palettepage.Palette) {
 	}
 
 	spec := th.Spec()
-	rest, panel := th.R.Stone3, th.R.Stone3
-	if spec.Look.Layer {
-		rest, panel = th.R.Paint(spec.Paint.Search), th.R.Paint(spec.Paint.Dialog)
-	}
+	rest, panel := th.R.Paint(spec.Paint.Search), th.R.Paint(spec.Paint.Dialog)
 	offset := op.Offset(d.rect.Min).Push(gtx.Ops)
 	bounds := image.Rectangle{Max: d.rect.Size()}
 	appkit.FillPart(gtx, th, bounds, spec.Corner.Search, spec.Corner.Dialog, shown, palette.Mix(rest, panel, shown))
@@ -202,7 +199,7 @@ func (d *dock) layoutBar(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if job, ok := running(e.Snap.Jobs); ok {
 		words, note, ink = job.Title+": "+job.Phase, format.Percent(job.Progress), th.R.Fg
 		done := clip.Rect(image.Rect(0, 0, int(float32(size.X)*d.making.To(gtx, th, float32(job.Progress))), size.Y)).Push(gtx.Ops)
-		kit.FillPart(gtx, th, image.Rectangle{Max: size}, corner, palette.WithAlpha(th.R.Gold, .26))
+		kit.FillPart(gtx, th, image.Rectangle{Max: size}, corner, appkit.WorkInk(th))
 		done.Pop()
 	}
 	if narrowed {

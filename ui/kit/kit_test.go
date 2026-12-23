@@ -272,8 +272,7 @@ func TestMaterialRowsAreOneSegmentedGroup(t *testing.T) {
 	}
 }
 
-// The other styles keep their rows as they were: Lithic square and flush, the
-// row list's own gap between its rows.
+// The other styles draw their rows flush, with the row list's own gap between them.
 func TestRowsStayInTheOtherStyles(t *testing.T) {
 	gtx := layout.Context{Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
 	for _, style := range []design.Style{design.Lithic, design.Adwaita, design.Fluent} {
@@ -287,9 +286,6 @@ func TestRowsStayInTheOtherStyles(t *testing.T) {
 		if got, want := (&RowList{Grouped: true}).RowGap(gtx, th), gtx.Dp(tokens.SizeRowListGap); got != want {
 			t.Errorf("%s list gap = %d, want %d", style, got, want)
 		}
-	}
-	if got := RowCorner(styleTheme(design.Lithic)); got != 0 {
-		t.Errorf("a Lithic row's corner = %v, want square", got)
 	}
 }
 

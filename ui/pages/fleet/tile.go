@@ -38,6 +38,7 @@ type tile struct {
 	load   appkit.Count
 	fill   appkit.Glide
 	lift   appkit.Glide
+	light  appkit.Light
 	// what stands over the tile while the pointer is on it
 	acts, chosen appkit.Tint
 }
@@ -112,7 +113,7 @@ func (t *tile) layoutScreen(gtx layout.Context, e *env.Env, r model.Resource, bi
 	if _, _, _, progress, _, becoming := common.BecomingWords(e, r); becoming {
 		// it fills up as it is made
 		done := t.fill.To(gtx, th, float32(progress))
-		paint.FillShape(gtx.Ops, palette.WithAlpha(th.R.Gold, .26), clip.Rect(image.Rect(0, 0, int(float32(size.X)*done), size.Y)).Op())
+		paint.FillShape(gtx.Ops, appkit.WorkInk(th), clip.Rect(image.Rect(0, 0, int(float32(size.X)*done), size.Y)).Op())
 	}
 	// a plate is cut already, so its wash goes to the edge
 	return t.button(gtx, e, r, 0, func(gtx layout.Context) layout.Dimensions {
@@ -156,7 +157,7 @@ func (t *tile) layoutOff(gtx layout.Context, e *env.Env, r model.Resource) layou
 	th, corner := e.Th, e.Th.Spec().Corner.Card
 	bounds := image.Rectangle{Max: gtx.Constraints.Max}
 	up := t.lift.To(gtx, th, map[bool]float32{true: 1}[t.Hovered() || r.ID == e.Nav.Cursor])
-	kit.FillPart(gtx, th, bounds, corner, palette.WithAlpha(th.R.Field, .35+.45*up))
+	kit.FillPart(gtx, th, bounds, corner, palette.WithAlpha(appkit.TileInk(th), .35+.45*up))
 	kit.StrokePart(gtx, th, bounds, corner, th.R.Vein)
 	return t.button(gtx, e, r, corner, func(gtx layout.Context) layout.Dimensions {
 		return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -208,16 +209,16 @@ func (t *tile) layoutLoad(gtx layout.Context, e *env.Env, r model.Resource) layo
 	corner := th.Spec().Corner.Card
 	bounds := image.Rectangle{Max: size}
 	up := t.lift.To(gtx, th, map[bool]float32{true: 1}[t.Hovered() || r.ID == e.Nav.Cursor])
-	kit.FillPart(gtx, th, bounds, corner, palette.Mix(th.R.Field, th.R.Fg, .08*up))
+	appkit.FillTile(gtx, th, bounds, corner, palette.Mix(appkit.TileInk(th), th.R.Fg, .08*up))
 	tone, problem := r.State.Tone(), IsProblem(r)
 	cpu, mem := e.Snap.Series(r.ID, model.MetricCPU), e.Snap.Series(r.ID, model.MetricMem)
 	answers := cpu != nil && r.State != model.StateOffline && r.State != model.StateNeedsAuth
 	around := cornerPx(gtx, th, corner)
 	area := clip.Outline{Path: kit.Shape(gtx, th, bounds, around, around, around, around)}.Op().Push(gtx.Ops)
 	if answers {
-		ink := common.LandInk(th, th.R.Field)
+		ink := common.LandInk(th, appkit.TileInk(th))
 		if problem {
-			ink = palette.Mix(th.R.Field, th.R.Amber, .7)
+			ink = palette.Mix(appkit.TileInk(th), th.R.Amber, .7)
 		}
 		// it only rises to where the words end, and as high on every tile
 		high := max(size.Y/5, min(size.Y/2, size.Y-gtx.Dp(loadWords)))
@@ -339,7 +340,7 @@ func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, nam
 		kit.StrokePart(gtx, th, bounds, corner, th.R.Vein)
 		ink, reading = th.R.Fg2, "Off"
 	default:
-		kit.FillPart(gtx, th, bounds, corner, th.R.Field)
+		appkit.FillTile(gtx, th, bounds, corner, appkit.TileInk(th))
 		if r.State != model.StateRunning {
 			reading, _ = common.StateWords(e, r) // paused, or on its way
 		}
@@ -347,7 +348,7 @@ func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, nam
 			break
 		}
 		done := clip.Rect(image.Rect(0, 0, int(float32(size.X)*t.fill.To(gtx, th, busy)), size.Y)).Push(gtx.Ops)
-		kit.FillPart(gtx, th, bounds, corner, palette.Mix(th.R.Field, common.LandInk(th, th.R.Field), .5))
+		kit.FillPart(gtx, th, bounds, corner, palette.Mix(appkit.TileInk(th), common.LandInk(th, appkit.TileInk(th)), .5))
 		done.Pop()
 	}
 	if r.Host != "" && r.State == model.StateRunning && reading == "" {
@@ -395,7 +396,7 @@ func (t *tile) layoutTall(gtx layout.Context, e *env.Env, r model.Resource, corn
 	th, size := e.Th, gtx.Constraints.Max
 	bounds := image.Rectangle{Max: size}
 	picture, _, _ := strings.Cut(r.Detail, ",")
-	field := th.R.Field
+	field := appkit.TileInk(th)
 	if IsProblem(r) {
 		field = th.R.MineralField(appkit.Tone(r.State.Tone()))
 	}

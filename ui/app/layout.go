@@ -167,7 +167,7 @@ func (s *shell) layoutWide(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if e.Class == env.Expanded && besideList(*e.Nav, e.Snap) {
 		list, width := s.sectionList(e.Nav.Page), gtx.Dp(listWidth)
 		layoutAt(gtx, area.Min, image.Pt(width, area.Dy()), func(gtx layout.Context) layout.Dimensions {
-			return appkit.Plate{}.Layout(gtx, e.Th, func(gtx layout.Context) layout.Dimensions { return list.Beside(gtx, e) })
+			return appkit.Plate{Light: &s.listLight}.Layout(gtx, e.Th, func(gtx layout.Context) layout.Dimensions { return list.Beside(gtx, e) })
 		})
 		area.Min.X += width + gap
 	}
@@ -234,7 +234,7 @@ func (s *shell) layoutWork(gtx layout.Context, e *env.Env, area image.Rectangle)
 			NE:   image.Pt(edge(2, e.Sheet.NE.X), edge(3, e.Sheet.NE.Y)),
 			Foot: e.Dock,
 		}
-		appkit.Plate{Bites: bites}.Layout(sheet, th, nil)
+		appkit.Plate{Bites: bites, Light: &s.workLight}.Layout(sheet, th, nil)
 		// the first line is off the plate, so only the foot cuts what is on it
 		cut := appkit.Plate{Bites: appkit.Bites{Foot: e.Dock}}.Clip(sheet, th).Push(gtx.Ops)
 		call.Add(gtx.Ops)

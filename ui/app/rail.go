@@ -51,18 +51,12 @@ func (r *rail) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	// each page has its own button for what it makes, and Ctrl N makes anything
 	r.kit.HideNew = true
-	// the rail lies on the window, and in Lithic its chosen place is a plane
-	// of the page's own, so gold is left for the page's main button
-	th := *e.Th
-	if th.Spec().Look.Engraved {
-		th.R.Stone1, th.R.Sel, th.R.OnSel = windowPlane(e.Th), th.R.Stone2, th.R.Fg
-	}
-	r.kit.Brand = appkit.Torii(&th)
+	r.kit.Brand = appkit.Torii(e.Th)
 	class := kit.FrameExpanded
 	if compact {
 		class = kit.FrameCompact
 	}
-	dims := r.kit.Layout(gtx, &th, r.dest, selected, class)
+	dims := r.kit.Layout(gtx, e.Th, r.dest, selected, class)
 	if r.kit.HomeClicked() {
 		e.Nav.Home()
 	}

@@ -312,7 +312,7 @@ func (w *wall) layoutTile(gtx layout.Context, e *env.Env, r model.Resource, boun
 	} else if w.page == store.PageServers {
 		one.layoutLoad(gtx, e, r)
 	} else {
-		appkit.Plate{Ink: e.Th.R.Field}.Layout(gtx, e.Th, func(gtx layout.Context) layout.Dimensions { return one.layoutScreen(gtx, e, r, false) })
+		appkit.Plate{Ink: appkit.TileInk(e.Th), Light: &one.light}.Layout(gtx, e.Th, func(gtx layout.Context) layout.Dimensions { return one.layoutScreen(gtx, e, r, false) })
 	}
 	corner := e.Th.Spec().Corner.Card
 	if w.page != store.PageServers && !off {

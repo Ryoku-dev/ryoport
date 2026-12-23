@@ -48,6 +48,8 @@ type shell struct {
 	rail        rail
 	dock        dock
 	edges       [4]appkit.Glide
+	listLight   appkit.Light
+	workLight   appkit.Light
 	keys        keys
 	decorations decorations
 	overlays    overlays
@@ -92,7 +94,7 @@ type shell struct {
 
 func newShell(window *gioapp.Window, state *store.Store, post func(func()), desktop palette.Desktop) *shell {
 	th := theme.NewFor(desktop)
-	appkit.Lift(th)
+	appkit.Fit(th)
 	s := &shell{
 		window:           window,
 		store:            state,
@@ -210,7 +212,7 @@ func (s *shell) buildTheme() {
 		s.theme = theme.New(palette.FromPalette(palette.Load(mode), palette.Look{}), theme.WithShaper(s.shaper))
 		anim.SetReduce(s.appearance.reduce)
 	}
-	appkit.Lift(s.theme)
+	appkit.Fit(s.theme)
 	s.density = ""
 }
 
@@ -268,9 +270,6 @@ func (s *shell) Frame(frame gioapp.FrameEvent, ops *op.Ops, snapshot *store.Snap
 
 // windowPlane is what the rail and the plates lie on.
 func windowPlane(th *theme.Theme) color.NRGBA {
-	if th.Spec().Look.Engraved {
-		return th.R.Ground
-	}
 	return th.Planes().Side
 }
 

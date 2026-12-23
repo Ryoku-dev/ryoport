@@ -128,7 +128,7 @@ func (l *RowList) Layout(gtx layout.Context, th *theme.Theme, n int, selected in
 	}
 	// outside Lithic a chosen row draws its own plane
 	if visible && !th.Spec().Look.Layer {
-		target := spatial.Span{Start: float64(targetY), End: float64(targetY + slabH), Cross: 1}
+		target := spatial.Span{Start: float64(targetY), End: float64(targetY + slabH)}
 		switch {
 		case !l.selectedReady || !l.slabVisible || anim.Reduced() || !sameListPosition(l.slabPosition, l.Position):
 			l.slabDuration = 0
@@ -149,8 +149,7 @@ func (l *RowList) Layout(gtx layout.Context, th *theme.Theme, n int, selected in
 			}
 		}
 		span := l.slabPainted
-		width := int(math.Round(float64(dims.Size.X) * span.Cross))
-		bounds := image.Rect(0, int(math.Round(span.Start)), width, int(math.Round(span.End)))
+		bounds := image.Rect(0, int(math.Round(span.Start)), dims.Size.X, int(math.Round(span.End)))
 		stack := clip.Rect(image.Rectangle{Max: dims.Size}).Push(gtx.Ops)
 		lithic.FillPart(gtx, th, bounds, RowCorner(th), th.R.Select())
 		stack.Pop()

@@ -22,7 +22,7 @@ func Torii(th *theme.Theme) kit.BrandMarkFunc {
 		// the other styles set the mark on their accent, where a second colour is lost
 		gate, sea := th.R.OnSel, th.R.OnSel
 		if th.Spec().Look.Engraved {
-			sea = th.R.Jasper
+			gate, sea = th.R.Fg, th.R.Jasper
 		}
 		at := func(x, y float32) f32.Point {
 			return f32.Pt((x-24)/208, (y-32)/208).Mul(float32(side))

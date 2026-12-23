@@ -138,7 +138,7 @@ func LoadCard(th *theme.Theme, land layout.Widget) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(loadCard))
 		gtx.Constraints = layout.Exact(size)
-		return appkit.Plate{Ink: th.R.Field}.Layout(gtx, th, land)
+		return appkit.Plate{Ink: appkit.TileInk(th)}.Layout(gtx, th, land)
 	}
 }
 

@@ -231,7 +231,7 @@ func (u *runs) block(gtx layout.Context, e *env.Env, key string, item runItem) l
 		quiet = th.R.Stone(appkit.Tone(tone))
 	case model.ToneIdle:
 		if volume {
-			kit.FillPart(gtx, th, bounds, corner, th.R.Field)
+			appkit.FillTile(gtx, th, bounds, corner, appkit.TileInk(th))
 			break
 		}
 		kit.StrokePart(gtx, th, bounds, corner, th.R.Vein)
@@ -239,7 +239,7 @@ func (u *runs) block(gtx layout.Context, e *env.Env, key string, item runItem) l
 			ink = th.R.Fg2
 		}
 	default:
-		kit.FillPart(gtx, th, bounds, corner, th.R.Field)
+		appkit.FillTile(gtx, th, bounds, corner, appkit.TileInk(th))
 	}
 	if volume {
 		quiet = th.R.Fg2 // it stands on what is filled
@@ -274,7 +274,7 @@ func (u *runs) block(gtx layout.Context, e *env.Env, key string, item runItem) l
 	}
 	if volume {
 		full := clip.Rect(image.Rect(0, 0, int(float32(size.X)*b.fill.To(gtx, th, item.share)), size.Y)).Push(gtx.Ops)
-		field := th.R.Field
+		field := appkit.TileInk(th)
 		if tone != model.ToneIdle {
 			field = th.R.MineralField(appkit.Tone(tone))
 		}

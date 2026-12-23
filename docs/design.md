@@ -55,19 +55,23 @@ tonal containers, motion that answers a cause) in cut stone. Its thesis is
 adopt, with the design sheets and runnable web, QML and Go kits, lives in the
 Ryoku repository under `docs/lithic/`.
 
-1. **Cut, not molded.** Corners are cut at 45 degrees or square, never
-   rounded. The cut follows scale: 16 dp on panes and dialogs (top corners of
-   panes), 7 dp on buttons and fields, 6 dp on small buttons, 3 to 4 dp on
-   tokens. Only content (logos, charts) curves.
+1. **Cut, not molded.** Every corner is one straight face at 45 degrees that
+   turns into its edges by a small shoulder, on plates too. The library's style
+   file sets how long it is: 14 on plates and dialogs, 8 on cards, tiles and
+   rows, 4 on buttons and fields, 3 on tokens. Only content (logos, charts)
+   curves.
 2. **Plates on a desk.** The window is the desk, and a page lies on it as one
    or more plates (`ui/kit/plate.go`). A plate gives way to what stands on the
    desk: it rises around the tabs, and is bitten out around the bar at the foot
    and the machines beside the one in front. The bites take the style's own
-   corner. Cards stand a clear step above a plate, buttons and fields above the
-   cards. A log is a well back down to the desk. No glows and no soft shadows.
-3. **Where you are is a raised row.** The selected row and the current place in
-   the rail are one tone up. The current filter and a switch that is on are
-   bone.
+   corner. The desk, a plate and a card are the library's three planes
+   (`theme.Planes`), never a mix made here. A fine line runs round a plate and a
+   card, and a plate's lights up near the pointer. A log is a well back down to
+   the desk. No soft shadows.
+3. **Where you are is neutral, what you picked is tinted.** The current place in
+   the rail, the open view and the current filter stand one neutral tone up, the
+   place with its icon in the accent. A chosen row or server wears the accent as
+   a tint. Only a switch that is on fills with it.
 4. **Gold is the one main thing to do.** A page has one gold button. Every
    other button is a tonal plaque, with no outline. On a Ryoku desktop the gold is the
    palette's primary colour; elsewhere it is the host distro's own colour.

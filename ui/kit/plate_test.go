@@ -51,6 +51,21 @@ func TestPlateCornersGoRoundTheBites(t *testing.T) {
 	}
 }
 
+// In Lithic the window, a plate and a tile on it are three tones, and a tile is
+// a card of the library's: they were one flat plane told apart by a line.
+func TestLithicPlatesAreLayers(t *testing.T) {
+	for _, mode := range []palette.Mode{palette.Dark, palette.Light} {
+		th := theme.New(palette.FromPalette(palette.Load(mode), palette.Look{}))
+		planes := th.Planes()
+		if PlateInk(th) != planes.Pane || TileInk(th) != planes.Card {
+			t.Errorf("mode %v: a plate or a tile leaves the library's planes", mode)
+		}
+		if planes.Side == planes.Pane || planes.Pane == planes.Card {
+			t.Errorf("mode %v: two layers have one tone", mode)
+		}
+	}
+}
+
 func TestHillsEndWithTheNewestReading(t *testing.T) {
 	points := hillPoints([]float64{0, 0, 1}, image.Pt(350, 100), 1, 0, LandscapeSteps)
 	last := points[len(points)-1]

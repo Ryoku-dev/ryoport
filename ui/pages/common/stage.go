@@ -36,6 +36,7 @@ type Stage struct {
 	grow    anim.Tween
 	reveals appkit.Reveals
 	side    appkit.List
+	lights  [8]appkit.Light // the hero's, then each plate's by its order
 }
 
 // Scene is what stands on a stage.
@@ -153,7 +154,7 @@ func (s *Stage) Layout(gtx layout.Context, e *env.Env, header layout.Widget, sce
 	hero := func(gtx layout.Context) layout.Dimensions {
 		offset := op.Offset(bounds.Min).Push(gtx.Ops)
 		gtx.Constraints = layout.Exact(bounds.Size())
-		appkit.Plate{Bites: bites}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions {
+		appkit.Plate{Bites: bites, Light: &s.lights[0]}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions {
 			defer op.Offset(image.Pt(0, top)).Push(gtx.Ops).Pop()
 			gtx.Constraints = layout.Exact(image.Pt(bounds.Dx(), max(0, bounds.Dy()-top)))
 			return scene.Hero(gtx)
@@ -180,7 +181,7 @@ func (s *Stage) plate(gtx layout.Context, e *env.Env, order int, bounds image.Re
 	defer op.Offset(bounds.Min).Push(gtx.Ops).Pop()
 	gtx.Constraints = layout.Exact(bounds.Size())
 	s.reveals.Part(gtx, e.Th, order, func(gtx layout.Context) layout.Dimensions {
-		return appkit.Plate{Bites: appkit.Bites{Foot: e.Dock.Sub(bounds.Min)}}.Layout(gtx, e.Th, w)
+		return appkit.Plate{Bites: appkit.Bites{Foot: e.Dock.Sub(bounds.Min)}, Light: &s.lights[order%len(s.lights)]}.Layout(gtx, e.Th, w)
 	})
 }
 

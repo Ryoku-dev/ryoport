@@ -35,6 +35,7 @@ type View struct {
 	install    kit.Plaque
 	machineKey string
 	front      front
+	light      appkit.Light
 
 	// The overview's own controls.
 	copies           []kit.IconPlaque

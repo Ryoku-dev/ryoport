@@ -123,7 +123,7 @@ func (h *Home) layoutStart(gtx layout.Context, e *env.Env) layout.Dimensions {
 	card := func(height unit.Dp, w layout.Widget) layout.Widget {
 		return func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, gtx.Dp(height)))
-			return appkit.Plate{Ink: th.R.Field}.Layout(gtx, th, w)
+			return appkit.Plate{Ink: appkit.TileInk(th)}.Layout(gtx, th, w)
 		}
 	}
 	systems := unit.Dp(420)
@@ -190,7 +190,7 @@ func (h *Home) layoutMarks(gtx layout.Context, e *env.Env, area image.Rectangle,
 				}
 				return e.Logos.Widget(e.Snap.Catalog.Logos[system.slug], size, system.name, th.R.Fg)
 			}
-			ink := th.R.Field
+			ink := appkit.TileInk(th)
 			if e.Dock.Empty() {
 				ink = appkit.PlateInk(th)
 			}

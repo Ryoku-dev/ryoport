@@ -37,13 +37,8 @@ func Tone(t model.Tone) palette.Tone {
 	return palette.Idle
 }
 
-// RowCorner is the corner of a row: square in Lithic.
-func RowCorner(th *theme.Theme) float32 {
-	if spec := th.Spec(); spec.Look.Layer {
-		return spec.Corner.Row
-	}
-	return 0
-}
+// RowCorner is the corner of a row.
+func RowCorner(th *theme.Theme) float32 { return th.Spec().Corner.Row }
 
 // segmented says the style sets a run of rows apart as segments of one group
 // (Material), rather than one plane with lines between or a card each.
@@ -60,10 +55,10 @@ func SegmentGap(th *theme.Theme) unit.Dp {
 
 // SelectionFill is the plane of a chosen row.
 func SelectionFill(th *theme.Theme) color.NRGBA {
-	if spec := th.Spec(); spec.Look.Layer {
-		return th.R.Paint(spec.Paint.RowOn)
+	if !th.Spec().Look.Layer {
+		return th.R.Select()
 	}
-	return th.R.Select()
+	return th.R.Paint(th.Spec().Paint.RowOn)
 }
 
 // SelectionInks are the inks on a chosen row: its title and its quiet second
@@ -111,8 +106,6 @@ func CardSurface(gtx layout.Context, th *theme.Theme, bounds image.Rectangle, cu
 	if spec := th.Spec(); spec.Look.Layer {
 		for cut = 1; cut < 99 && th.Design.Corner(float32(cut), 999, 999) < spec.Corner.Card; cut++ {
 		}
-	} else {
-		lithic.Fill(gtx, th, bounds, gtx.Dp(cut), th.R.Stone4)
 	}
 	lithic.SlabSurface(gtx, th, bounds, gtx.Dp(cut), th.R.Slab)
 }

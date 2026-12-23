@@ -13,6 +13,7 @@ import (
 	"gioui.org/unit"
 
 	lithic "github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 )
 
@@ -25,28 +26,50 @@ type Bites struct {
 	Foot       image.Rectangle
 }
 
+// Light is the glow on a plate's edge near the pointer.
+type Light = lithic.EdgeLight
+
 // Plate is a big surface whose edge flows round what is docked at it.
 type Plate struct {
 	Bites
 	Ink color.NRGBA
+	// Light, where it is kept between frames, lights the plate's edge near the pointer in Lithic
+	Light *Light
 }
 
 // PlateInk is the plane of a plate.
-func PlateInk(th *theme.Theme) color.NRGBA {
+func PlateInk(th *theme.Theme) color.NRGBA { return th.Planes().Pane }
+
+// TileInk is the plane of a tile on a plate: a card in Lithic, the style's
+// control tone elsewhere.
+func TileInk(th *theme.Theme) color.NRGBA {
 	if th.Spec().Look.Engraved {
-		return th.R.Stone2
+		return th.Planes().Card
 	}
-	return th.Planes().Pane
+	return th.R.Field
+}
+
+// FillTile lays a tile on its plate, with the style's line round a card.
+func FillTile(gtx layout.Context, th *theme.Theme, bounds image.Rectangle, corner float32, ink color.NRGBA) {
+	lithic.FillPart(gtx, th, bounds, corner, ink)
+	if line := th.Planes().CardStroke; line.A > 0 && th.Spec().Look.Engraved {
+		lithic.StrokePart(gtx, th, bounds, corner, line)
+	}
+}
+
+// WorkInk washes the part of a plane whose work is done. Gio blends in linear
+// light, where a wash comes out stronger on dark; the other styles keep it so.
+func WorkInk(th *theme.Theme) color.NRGBA {
+	if th.Spec().Look.Engraved && th.R.Dark {
+		return palette.WithAlpha(th.R.Gold, .08)
+	}
+	return palette.WithAlpha(th.R.Gold, .26)
 }
 
 // PlateCorner is the corner of a plate in pixels: a dialog's, the largest a
 // style has for a surface.
 func PlateCorner(gtx layout.Context, th *theme.Theme) float32 {
-	corner := th.Spec().Corner.Dialog
-	if !th.Spec().Round {
-		corner = float32(th.Cut.Notch)
-	}
-	return float32(gtx.Dp(unit.Dp(corner)))
+	return float32(gtx.Dp(unit.Dp(th.Spec().Corner.Dialog)))
 }
 
 // Layout draws the plate as large as it may be and body cut to its shape.
@@ -64,8 +87,16 @@ func (p Plate) Layout(gtx layout.Context, th *theme.Theme, body layout.Widget) l
 		body(gtx)
 	}
 	area.Pop()
-	if line := th.Planes().PaneStroke; line.A > 0 && !th.Spec().Look.Engraved {
-		paint.FillShape(gtx.Ops, line, clip.Stroke{Path: p.path(gtx, th, size), Width: float32(max(1, gtx.Dp(1)))}.Op())
+	if line := th.Planes().PaneStroke; line.A > 0 {
+		// half of it falls outside the plate, so it is cut to the plate and drawn twice as wide
+		inside := clip.Outline{Path: p.path(gtx, th, size)}.Op().Push(gtx.Ops)
+		paint.FillShape(gtx.Ops, line, clip.Stroke{Path: p.path(gtx, th, size), Width: float32(2 * max(1, gtx.Dp(1)))}.Op())
+		inside.Pop()
+	}
+	if p.Light != nil {
+		p.Light.Along(gtx, th, image.Rectangle{Max: size}, func() clip.Op {
+			return clip.Stroke{Path: p.path(gtx, th, size), Width: float32(gtx.Dp(1.5))}.Op()
+		})
 	}
 	return layout.Dimensions{Size: size}
 }
@@ -138,6 +169,10 @@ func (p Plate) corners(size f32.Point, slant float32) []f32.Point {
 	return append(out, f32.Pt(0, h))
 }
 
+// The shoulders of the library's cut: how far they reach along an edge, a share of the
+// cut's leg, and into its face (spatial.Cut: .27 and .19 of the cut).
+const shoulderEdge, shoulderFace = .27, .19
+
 // smooth closes corners into a path, each cut straight or turned by r, and by
 // less where two corners are near each other.
 func smooth(ops *op.Ops, corners []f32.Point, r float32, round bool) clip.PathSpec {
@@ -148,9 +183,27 @@ func smooth(ops *op.Ops, corners []f32.Point, r float32, round bool) clip.PathSp
 		a, c := corners[(i+n-1)%n], corners[(i+1)%n]
 		in, on := length(a.Sub(b)), length(c.Sub(b))
 		cut := min(r, in/2, on/2)
+		if !round {
+			// room for the shoulders on the edges beside the cut
+			cut = min(r, in/2/(1+shoulderEdge), on/2/(1+shoulderEdge))
+		}
 		from, to := b, b
 		if in > 0 && on > 0 {
 			from, to = b.Add(a.Sub(b).Mul(cut/in)), b.Add(c.Sub(b).Mul(cut/on))
+		}
+		if !round && in > 0 && on > 0 {
+			// the library's cut: a straight face that turns into each edge by a small curve
+			start, end := from.Add(a.Sub(b).Mul(cut*shoulderEdge/in)), to.Add(c.Sub(b).Mul(cut*shoulderEdge/on))
+			face := to.Sub(from).Mul(shoulderFace)
+			if i == 0 {
+				path.MoveTo(start)
+			} else {
+				path.LineTo(start)
+			}
+			path.QuadTo(from, from.Add(face))
+			path.LineTo(to.Sub(face))
+			path.QuadTo(to, end)
+			continue
 		}
 		if i == 0 {
 			path.MoveTo(from)

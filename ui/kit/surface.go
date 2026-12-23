@@ -14,39 +14,24 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 )
 
-// Lift sets Lithic's planes apart. Its ladder lays the window, the pane and
-// the card on one ground and tells them apart by a hairline, which leaves an
-// app this full of tables a flat sheet. Here the window keeps the ground, the
-// pane stands above it, a card above the pane and a tonal button above the
-// card. The other styles have their own.
-func Lift(th *theme.Theme) {
-	// a menu here is long, and is shown whole where the window has the room;
-	// a notice stands over a table, so it is as small as its words allow
+// Fit sets the sizes this app needs its own way: a menu here is long, and is
+// shown whole where the window has the room; a notice stands over a table, so
+// it is as small as its words allow.
+func Fit(th *theme.Theme) {
 	size := &th.Spec().Size
 	size.MenuVisibleItemsCount, size.PlacardWidthMax, size.FactsRowHeight = 30, 400, 34
-	if th.Spec().Look.Layer {
-		return
-	}
-	pane := palette.Mix(th.R.Ground, th.R.Stone3, .6)
-	th.R.Stone1, th.R.Stone2, th.R.Field = pane, pane, palette.Mix(th.R.Field, th.R.Vein, .3)
 }
 
 // BareKey in gtx.Values lays slabs straight on the plate they are on, where
 // that plate is no wider than one card.
 const BareKey = "ryoport.bare"
 
-// Slab is the library's slab: body inside a card and its inset. In Lithic the
-// library draws a card by its line alone, so its plane is laid here.
+// Slab is the library's slab: body inside a card and its inset.
 func Slab(gtx layout.Context, th *theme.Theme, body layout.Widget) layout.Dimensions {
 	if gtx.Values[BareKey] != nil {
 		return body(gtx)
 	}
-	if th.Spec().Look.Layer {
-		return lithic.SlabContent(gtx, th, body)
-	}
-	return Card(gtx, th, unit.Dp(th.Spec().Corner.Card), func(gtx layout.Context) layout.Dimensions {
-		return layout.UniformInset(unit.Dp(th.Spec().Size.SlabInset)).Layout(gtx, body)
-	})
+	return lithic.SlabContent(gtx, th, body)
 }
 
 // Sheet is a table on a card: its titles on a band of their own at the top,

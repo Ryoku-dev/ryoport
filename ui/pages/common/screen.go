@@ -42,7 +42,7 @@ func (s *Screen) Layout(gtx layout.Context, e *env.Env, r model.Resource, near, 
 	}
 	s.picture.Layout(gtx, th, nil, whole, 0)
 	if !whole {
-		paint.FillShape(gtx.Ops, th.R.Field, clip.Rect{Max: size}.Op())
+		paint.FillShape(gtx.Ops, appkit.TileInk(th), clip.Rect{Max: size}.Op())
 	}
 	Backdrop(gtx, e, r, closer)
 	return layout.Dimensions{Size: size}

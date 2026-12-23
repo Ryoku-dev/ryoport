@@ -48,6 +48,7 @@ type Home struct {
 	stacks  stackHeads
 	heads   [3]appkit.Press
 	near    [3]appkit.Tint
+	lights  [8]appkit.Light // each plate's, by its order
 	more    [3]appkit.Press
 
 	create kit.Plaque
@@ -177,7 +178,7 @@ func (h *Home) place(gtx layout.Context, e *env.Env, order int, bounds image.Rec
 func (h *Home) plate(gtx layout.Context, e *env.Env, order int, bounds image.Rectangle, bites appkit.Bites, w layout.Widget) {
 	bites.Foot = e.Dock.Sub(bounds.Min)
 	h.place(gtx, e, order, bounds, func(gtx layout.Context) layout.Dimensions {
-		return appkit.Plate{Bites: bites}.Layout(gtx, e.Th, w)
+		return appkit.Plate{Bites: bites, Light: &h.lights[order%len(h.lights)]}.Layout(gtx, e.Th, w)
 	})
 }
 
@@ -354,7 +355,7 @@ func (h *Home) layoutFront(gtx layout.Context, e *env.Env, front model.Resource,
 	one := h.tiles.of(front.ID)
 	one.follow(gtx, e, front.ID, image.Rectangle{Max: size}.Add(at).Add(e.At))
 	one.taken = bites.SE.X + tools.Size.X + pad
-	appkit.Plate{Bites: bites}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions { return one.layoutScreen(gtx, e, front, true) })
+	appkit.Plate{Bites: bites, Light: &one.light}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions { return one.layoutScreen(gtx, e, front, true) })
 	offset := op.Offset(image.Pt(room-pad-tools.Size.X, size.Y-pad-tools.Size.Y)).Push(gtx.Ops)
 	toolsCall.Add(gtx.Ops)
 	offset.Pop()
@@ -364,7 +365,7 @@ func (h *Home) layoutFront(gtx layout.Context, e *env.Env, front model.Resource,
 			other := h.tiles.of(r.ID)
 			other.follow(gtx, e, r.ID, bounds.Add(at).Add(e.At))
 			other.taken = 0
-			return appkit.Plate{}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions { return other.layoutScreen(gtx, e, r, false) })
+			return appkit.Plate{Light: &other.light}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions { return other.layoutScreen(gtx, e, r, false) })
 		})
 	}
 	return layout.Dimensions{Size: size}
@@ -544,7 +545,7 @@ func (h *Home) layoutPage(gtx layout.Context, e *env.Env, d deck) layout.Dimensi
 		parts = append(parts, room(232, func(gtx layout.Context) layout.Dimensions {
 			one := h.tiles.of(front.ID)
 			one.follow(gtx, e, front.ID, image.Rectangle{})
-			return appkit.Plate{}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions {
+			return appkit.Plate{Light: &one.light}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions {
 				return one.layoutScreen(gtx, e, front, false)
 			})
 		}))

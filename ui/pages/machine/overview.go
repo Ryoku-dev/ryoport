@@ -195,7 +195,7 @@ func (v *View) layoutOverview(gtx layout.Context, e *env.Env, resource model.Res
 			most = gtx.Dp(220)
 		}
 		gtx.Constraints = layout.Exact(image.Pt(width, min(width*9/16, most)+more))
-		return appkit.Plate{}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions { return v.layoutScreen(gtx, e, resource, machine) })
+		return appkit.Plate{Light: &v.light}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions { return v.layoutScreen(gtx, e, resource, machine) })
 	}
 	rest := func(gtx layout.Context) layout.Dimensions { return v.layoutParts(gtx, e, resource, machine, recent) }
 	return common.Stack(gtx, th.Sp.S5, screen, rest)
