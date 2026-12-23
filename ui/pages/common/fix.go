@@ -22,7 +22,7 @@ func FixAction(fix model.Fix) (string, *widget.Icon) {
 	case model.FixEnableKVM:
 		return "Review engine", icons.DeveloperBoard
 	case model.FixOpenHubGPU:
-		return "Open GPU settings", icons.Hub
+		return "GPU settings", icons.Hub
 	case model.FixOpenSettings:
 		return "Open settings", icons.Settings
 	case model.FixStartContainers:

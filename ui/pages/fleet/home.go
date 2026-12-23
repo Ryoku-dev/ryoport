@@ -29,6 +29,8 @@ const (
 	// deckSide is a machine beside the one in front.
 	deckSide = unit.Dp(248)
 	needRow  = unit.Dp(41)
+	// moreHigh is the least room for the systems to make another machine of.
+	moreHigh = unit.Dp(216)
 )
 
 // Home is everything at a glance, each thing drawn as what it is: the machine
@@ -237,6 +239,13 @@ func (h *Home) layoutDeck(gtx layout.Context, e *env.Env, d deck) {
 			return h.layoutNeeds(gtx, e, d.needs)
 		})
 	}
+	// with nothing else to show there is room to make another
+	if marks := gtx.Dp(moreHigh); len(d.servers)+len(d.stacks) == 0 && computer.Dy() >= gtx.Dp(200)+gap+marks {
+		more := computer
+		computer.Max.Y = more.Max.Y - min(gtx.Dp(420), more.Dy()-gtx.Dp(200)-gap) - gap
+		more.Min.Y = computer.Max.Y + gap
+		h.plate(gtx, e, 3, more, appkit.Bites{}, func(gtx layout.Context) layout.Dimensions { return h.layoutMore(gtx, e) })
+	}
 	h.plate(gtx, e, 2, computer, appkit.Bites{}, func(gtx layout.Context) layout.Dimensions {
 		return layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return h.share.Layout(gtx, e) })
 	})
@@ -251,6 +260,19 @@ func (h *Home) layoutDeck(gtx layout.Context, e *env.Env, d deck) {
 			return h.layoutStacks(gtx, e, d.stacks, stacks.Min.Add(at))
 		})
 	})
+}
+
+// layoutMore offers the systems for another machine.
+func (h *Home) layoutMore(gtx layout.Context, e *env.Env) layout.Dimensions {
+	th, size, pad := e.Th, gtx.Constraints.Max, gtx.Dp(e.Th.Sp.S4)
+	h.start.ready(gtx, e)
+	offset := op.Offset(image.Pt(pad, pad)).Push(gtx.Ops)
+	words := gtx
+	words.Constraints = layout.Constraints{Max: size}
+	title := kit.Text(th, th.T.Title, th.R.Fg, "Make another machine")(words).Size.Y
+	offset.Pop()
+	h.layoutMarks(gtx, e, image.Rect(pad, pad+title+gtx.Dp(th.Sp.S3), size.X-pad, size.Y-pad), gtx.Dp(th.Sp.S2), 28)
+	return layout.Dimensions{Size: size}
 }
 
 // layoutFront is the machine in front under the page's name and the machine's

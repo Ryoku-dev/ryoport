@@ -220,26 +220,34 @@ func (s *shell) Frame(frame gioapp.FrameEvent, ops *op.Ops, snapshot *store.Snap
 	s.frame++
 
 	e := &env.Env{
-		Th:       s.theme,
-		Desktop:  s.appearance.desktop,
-		Visible:  s.config.Mode != gioapp.Minimized,
-		Focused:  s.config.Focused,
-		Snap:     snapshot,
-		Ops:      s.store,
-		Nav:      &s.nav,
-		Logos:    s.logos,
-		Placards: &s.overlays.placards,
-		Class:    windowClass(frame.Metric.PxToDp(gtx.Constraints.Max.X)),
-		Now:      frame.Now,
-		Frame:    s.frame,
-		Files:    s.files,
-		Post:     s.post,
+		Th:      s.theme,
+		Desktop: s.appearance.desktop,
+		Visible: s.config.Mode != gioapp.Minimized,
+		Focused: s.config.Focused,
+		Snap:    snapshot,
+		Ops:     s.store,
+		Nav:     &s.nav,
+		Logos:   s.logos,
+		Say: func(text string, wrong bool) {
+			level := model.EventInfo
+			if wrong {
+				level = model.EventWarn
+			}
+			s.dock.notice.say(frame.Now, level, text, "")
+			gtx.Execute(op.InvalidateCmd{})
+		},
+		Class: windowClass(frame.Metric.PxToDp(gtx.Constraints.Max.X)),
+		Now:   frame.Now,
+		Frame: s.frame,
+		Files: s.files,
+		Post:  s.post,
 	}
 
 	beforeNavigation := navigationStamp(s.nav)
 	s.prepareWorkTransition(gtx, beforeNavigation)
 	paint.Fill(gtx.Ops, windowPlane(e.Th))
 	s.overlays.pointer.Update(gtx, e)
+	s.overlays.hear(gtx, e, &s.dock.notice)
 	s.nav.Rows = nil // the list drawn in this frame says which rows there are
 	s.Layout(gtx, e)
 	s.overlays.Layout(gtx, e, s)

@@ -45,8 +45,8 @@ const (
 	startHigh = unit.Dp(560)
 )
 
-func (h *Home) layoutStart(gtx layout.Context, e *env.Env) layout.Dimensions {
-	s, th, size, gap := &h.start, e.Th, gtx.Constraints.Max, gtx.Dp(10)
+// ready answers the systems on offer.
+func (s *start) ready(gtx layout.Context, e *env.Env) {
 	if !s.asked {
 		s.asked = true
 		e.Ops.LoadCatalog(false) // for the marks
@@ -57,6 +57,11 @@ func (h *Home) layoutStart(gtx layout.Context, e *env.Env) layout.Dimensions {
 			e.Ops.LoadCatalog(false)
 		}
 	}
+}
+
+func (h *Home) layoutStart(gtx layout.Context, e *env.Env) layout.Dimensions {
+	s, th, size, gap := &h.start, e.Th, gtx.Constraints.Max, gtx.Dp(10)
+	s.ready(gtx, e)
 	if s.all.Clicked(gtx) {
 		e.Nav.Go(store.PageCreate)
 		e.Ops.LoadCatalog(false)
@@ -157,19 +162,27 @@ func (h *Home) layoutSystems(gtx layout.Context, e *env.Env) layout.Dimensions {
 		},
 	).Size.Y + 2*pad
 	offset.Pop()
-	across := 4
-	if size.X < gtx.Dp(520) {
-		across = 2
-	}
-	lines := (len(firstSystems) + across - 1) / across
 	low := h.clear(gtx, e, 0, size.X, size.Y) - pad/2
 	if e.Dock.Empty() {
 		low = size.Y - pad
 	}
-	each := image.Pt((size.X-2*pad-(across-1)*gap)/across, min(gtx.Dp(190), (low-high-(lines-1)*gap)/lines))
+	h.layoutMarks(gtx, e, image.Rect(pad, high, size.X-pad, low), gap, 40)
+	return layout.Dimensions{Size: size}
+}
+
+// layoutMarks sets out the systems by their marks in area, four to a row where
+// that fits.
+func (h *Home) layoutMarks(gtx layout.Context, e *env.Env, area image.Rectangle, gap int, high unit.Dp) {
+	s, th := &h.start, e.Th
+	across := 4
+	if area.Dx() < gtx.Dp(380) {
+		across = 2
+	}
+	lines := (len(firstSystems) + across - 1) / across
+	each := image.Pt((area.Dx()-(across-1)*gap)/across, min(gtx.Dp(190), (area.Dy()-(lines-1)*gap)/lines))
 	for i, system := range firstSystems {
 		one := &s.systems[i]
-		bounds := image.Rectangle{Max: each}.Add(image.Pt(pad+i%across*(each.X+gap), high+i/across*(each.Y+gap)))
+		bounds := image.Rectangle{Max: each}.Add(area.Min.Add(image.Pt(i%across*(each.X+gap), i/across*(each.Y+gap))))
 		h.place(gtx, e, 1+i, bounds, func(gtx layout.Context) layout.Dimensions {
 			corner, near := th.Spec().Corner.Card, one.near(gtx, e)
 			mark := func(size unit.Dp) layout.Widget {
@@ -187,10 +200,10 @@ func (h *Home) layoutSystems(gtx layout.Context, e *env.Env) layout.Dimensions {
 				gtx.Constraints = layout.Exact(each)
 				layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Min = image.Point{}
-					return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
+					return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle, Gap: gtx.Dp(high) / 4}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							defer op.Offset(image.Pt(0, -int(float32(gtx.Dp(4))*near))).Push(gtx.Ops).Pop()
-							return mark(40)(gtx)
+							return mark(high)(gtx)
 						}),
 						layout.Rigid(kit.Text(th, th.T.Row, th.R.Fg, system.name)))
 				})
@@ -198,5 +211,4 @@ func (h *Home) layoutSystems(gtx layout.Context, e *env.Env) layout.Dimensions {
 			})
 		})
 	}
-	return layout.Dimensions{Size: size}
 }

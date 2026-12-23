@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -44,8 +47,15 @@ type testWindow struct {
 
 func newTestWindow(t testing.TB, style design.Style, mode palette.Mode, width, height int) *testWindow {
 	t.Helper()
+	// not t.TempDir: the store still writes there for a moment after a test,
+	// which fails that one's cleaning up
+	home, err := os.MkdirTemp("", "ryoport-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
 	for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME"} {
-		t.Setenv(key, t.TempDir())
+		t.Setenv(key, filepath.Join(home, key))
 	}
 	desktop := palette.ReadDesktop(palette.WithEnv(false), palette.WithDirs(t.TempDir(), t.TempDir(), ""))
 	desktop.Design, desktop.Mode, desktop.ReduceMotion = style, mode, true
@@ -104,7 +114,7 @@ func TestPagesRest(t *testing.T) {
 	for _, style := range []design.Style{design.Lithic, design.Material, design.Adwaita, design.Fluent} {
 		for _, page := range stylePages {
 			switch page.name {
-			case "machine-creating", "loading", "server-run", "toast":
+			case "machine-creating", "loading", "server-run", "toast", "toasts":
 				continue
 			case "home", "machines", "machine", "server", "containers", "container":
 			default:
@@ -244,6 +254,13 @@ var stylePages = []struct {
 	}},
 	{"toast", func(w *testWindow) {
 		w.snapshot.Notices = []store.Notice{{ID: 1, Text: "Removed the server cirrus", Undo: "token"}}
+	}},
+	{"toasts", func(w *testWindow) {
+		w.shell.nav.Go(store.PageMachines)
+		w.snapshot.Notices = []store.Notice{{ID: 1, Text: "Shut down arch-kernel"}, {ID: 2, Text: "Shut down fedora-43"}, {ID: 3, Text: "Shut down debian-k3s-1"}}
+	}},
+	{"home-one", func(w *testWindow) {
+		w.snapshot.Resources = slices.DeleteFunc(slices.Clone(w.snapshot.Resources), func(r model.Resource) bool { return r.ID != "machine:windows-11" })
 	}},
 	{"loading", func(w *testWindow) {
 		w.snapshot.Loaded = nil

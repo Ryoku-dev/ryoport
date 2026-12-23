@@ -9,7 +9,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/unit"
 
-	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
@@ -345,15 +344,16 @@ type Env struct {
 	Desktop bool
 	// Visible is false while the window is minimised: views that poll for
 	// what they show (a container's logs) stop then, as the store does.
-	Visible  bool
-	Focused  bool
-	Snap     *store.Snapshot
-	Ops      store.Ops
-	Nav      *Nav
-	Logos    *appkit.Logos
-	Placards *kit.Placard
-	Class    Class
-	Now      time.Time
+	Visible bool
+	Focused bool
+	Snap    *store.Snapshot
+	Ops     store.Ops
+	Nav     *Nav
+	Logos   *appkit.Logos
+	// Say shows one line on the bar for a while; wrong is for what can't be.
+	Say   func(text string, wrong bool)
+	Class Class
+	Now   time.Time
 	// Sheet is what the page tells the window about the plate it lies on.
 	Sheet *Sheet
 	// Dock is the room the bar takes from the page's foot, and Controls how

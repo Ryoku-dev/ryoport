@@ -110,8 +110,8 @@ func Run(e *env.Env, id model.ID, name string) {
 func ask(e *env.Env, act env.Act) {
 	switch {
 	case act.Off():
-		if e.Placards != nil {
-			e.Placards.Push(e.Now, act.Label+": "+act.Why, "")
+		if e.Say != nil {
+			e.Say(act.Label+": "+act.Why, true)
 		}
 	case act.Ask != "":
 		e.Nav.Ask(env.Confirm{Title: act.Ask, Action: act.Label, Safe: !act.Danger, Run: act.Run})

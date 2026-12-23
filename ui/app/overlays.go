@@ -6,7 +6,6 @@ import (
 
 	"gioui.org/io/clipboard"
 	"gioui.org/layout"
-	"gioui.org/op"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/ui/env"
@@ -20,8 +19,6 @@ type overlays struct {
 	late          lateClick
 	confirm       kit.Confirm
 	activeConfirm *env.Confirm
-	placards      kit.Placard
-	undo          map[int]string
 	lastNotice    uint64
 }
 
@@ -34,16 +31,7 @@ func (o *overlays) Layout(gtx layout.Context, e *env.Env, shell *shell) {
 	o.layoutConfirm(gtx, e)
 	if what, text, ok := e.Nav.TakeCopy(); ok {
 		gtx.Execute(clipboard.WriteCmd{Type: "text/plain", Data: io.NopCloser(strings.NewReader(text))})
-		o.placards.Push(e.Now, "Copied "+what, "")
-	}
-	o.pushNotices(e)
-	o.placards.Layout(gtx, e.Th)
-	if id, ok := o.placards.Action(gtx); ok {
-		if token := o.undo[id]; token != "" {
-			e.Ops.Undo(token)
-			delete(o.undo, id)
-		}
-		gtx.Execute(op.InvalidateCmd{})
+		e.Say("Copied "+what, false)
 	}
 	o.late.Layout(gtx, e, o.pointer)
 	o.pointer.Layout(gtx)
@@ -89,32 +77,13 @@ func (o *overlays) layoutConfirm(gtx layout.Context, e *env.Env) {
 	}
 }
 
-func (o *overlays) pushNotices(e *env.Env) {
-	if o.undo == nil {
-		o.undo = make(map[int]string)
-	}
+// hear passes on what the store has to say since the last frame.
+func (o *overlays) hear(gtx layout.Context, e *env.Env, bar *notice) {
 	previous := o.lastNotice
-	latest := previous
 	for _, notice := range e.Snap.Notices {
-		if notice.ID <= previous {
-			continue
-		}
-		action := ""
-		if notice.Undo != "" {
-			action = "Undo"
-		}
-		id := o.placards.Push(e.Now, notice.Text, action)
-		if notice.Undo != "" {
-			o.undo[id] = notice.Undo
-		}
-		for old := range o.undo {
-			if old < id-3 {
-				delete(o.undo, old)
-			}
-		}
-		if notice.ID > latest {
-			latest = notice.ID
+		if notice.ID > previous {
+			bar.say(gtx.Now, notice.Level, notice.Text, notice.Undo)
+			o.lastNotice = max(o.lastNotice, notice.ID)
 		}
 	}
-	o.lastNotice = latest
 }

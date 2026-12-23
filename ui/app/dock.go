@@ -48,6 +48,7 @@ type dock struct {
 	bar           acts.Bar
 	clear         kit.Plaque
 	tray          image.Point
+	notice        notice
 	rect, rest    image.Rectangle
 	amount        float32
 	shown         bool
@@ -57,6 +58,7 @@ type dock struct {
 // the foot of area, or of the column of it a page keeps for the bar. Pages are
 // laid out round it.
 func (d *dock) Place(gtx layout.Context, e *env.Env, area image.Rectangle) image.Rectangle {
+	d.notice.update(gtx, e, d.press.Hovered())
 	motion, target := &e.Th.Spec().Motion, float32(0)
 	if e.Nav.Palette {
 		target = 1
@@ -78,8 +80,10 @@ func (d *dock) Place(gtx layout.Context, e *env.Env, area image.Rectangle) image
 	switch {
 	case len(e.Nav.Marked) > 0 && d.tray.X > 0:
 		size = d.tray
-	case e.Class == env.Compact:
+	case e.Class == env.Compact && !d.notice.showing:
 		size = image.Point{X: size.X}
+	case e.Class == env.Compact:
+		size.X = area.Dx() - 2*gtx.Dp(e.Th.Sp.S5)
 	}
 	size.X = int(d.width.To(gtx, e.Th, float32(size.X)))
 	size.Y = int(d.height.To(gtx, e.Th, float32(size.Y)))
@@ -148,7 +152,7 @@ func (d *dock) Layout(gtx layout.Context, e *env.Env, p *palettepage.Palette) {
 		p.Layout(body, e)
 	case len(e.Nav.Marked) > 0:
 		d.layoutTray(body, e)
-	case e.Class != env.Compact:
+	case e.Class != env.Compact || d.notice.showing:
 		d.layoutBar(body, e)
 	}
 	inside.Pop()
@@ -171,10 +175,17 @@ func (d *dock) layoutBar(gtx layout.Context, e *env.Env) layout.Dimensions {
 		kit.FillPart(gtx, th, image.Rectangle{Max: size}, corner, palette.WithAlpha(th.R.Gold, .26))
 		done.Pop()
 	}
-	return d.press.Layout(gtx, th, "Find or run anything", corner, false, false, func(gtx layout.Context) layout.Dimensions {
+	if d.notice.showing {
+		d.notice.light(gtx, e, size, corner)
+	}
+	inset := layout.Inset{Left: th.Sp.S4, Right: th.Sp.S4}
+	dims := d.press.Layout(gtx, th, "Find or run anything", corner, false, false, func(gtx layout.Context) layout.Dimensions {
+		if d.notice.showing {
+			return layout.Dimensions{Size: size}
+		}
 		return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = image.Pt(size.X, 0)
-			return layout.Inset{Left: th.Sp.S4, Right: th.Sp.S4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
 					layout.Rigid(appkit.Icon(th, icons.Search, 20, th.R.Fg)),
 					layout.Flexed(1, kit.Text(th, th.T.Body, th.R.Fg2, words)),
@@ -183,6 +194,14 @@ func (d *dock) layoutBar(gtx layout.Context, e *env.Env) layout.Dimensions {
 			})
 		})
 	})
+	if d.notice.showing {
+		// over the bar's own press, so its Undo is not also a press of the bar
+		layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min = image.Pt(size.X, 0)
+			return inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return d.notice.Layout(gtx, e) })
+		})
+	}
+	return dims
 }
 
 // running is what is being made now, with a share to show.
@@ -215,6 +234,14 @@ func (d *dock) layoutTray(gtx layout.Context, e *env.Env) {
 	offset := op.Offset(image.Pt(side, over)).Push(gtx.Ops)
 	dims := common.Acts(room, th.Sp.S2, buttons...)
 	offset.Pop()
+	if d.notice.showing {
+		said := op.Offset(image.Pt(side, over+dims.Size.Y+over)).Push(gtx.Ops)
+		line := gtx
+		line.Constraints = layout.Constraints{Max: image.Pt(max(dims.Size.X, gtx.Dp(260)), 1<<16)}
+		dims.Size.Y += over + d.notice.Layout(line, e).Size.Y
+		dims.Size.X = max(dims.Size.X, gtx.Dp(260))
+		said.Pop()
+	}
 	want := image.Pt(dims.Size.X+2*side, max(gtx.Dp(dockHeight), dims.Size.Y+2*over))
 	if want != d.tray {
 		d.tray = want
