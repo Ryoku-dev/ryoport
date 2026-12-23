@@ -112,7 +112,10 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 	}
 	w.list.ScrollPages(gtx, e.Nav.TakeScroll())
 	from := w.list.Position
-	return w.list.Layout(gtx, th, lines, func(gtx layout.Context, line int) layout.Dimensions {
+	// the scroll bar stands in the page's margin, clear of the last column
+	limits := gtx.Constraints
+	gtx.Constraints.Max.X += gtx.Dp(th.Sp.S3)
+	dims := w.list.Layout(gtx, th, lines, func(gtx layout.Context, line int) layout.Dimensions {
 		high := 0
 		for i := line * across; i < min(count, (line+1)*across); i++ {
 			cell := gtx
@@ -128,8 +131,10 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 			offset.Pop()
 			high = max(high, dims.Size.Y)
 		}
-		return layout.Dimensions{Size: image.Pt(width, high+gap)}
+		return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, high+gap)}
 	})
+	dims.Size = limits.Constrain(dims.Size)
+	return dims
 }
 
 // held keeps the tiles where they were while the pointer is among them: one
