@@ -76,11 +76,12 @@ func (l *Load) Layout(gtx layout.Context, e *env.Env, readings []Reading, layers
 		offset.Pop()
 	}
 	if l.Sky != nil {
-		defer func() {
-			defer op.Offset(image.Pt(pad, pad+high+gtx.Dp(th.Sp.S5))).Push(gtx.Ops).Pop()
-			gtx.Constraints = layout.Constraints{Max: image.Pt(room, size.Y)}
-			l.Sky(gtx)
-		}()
+		high += gtx.Dp(th.Sp.S4)
+		offset := op.Offset(image.Pt(pad, pad+high)).Push(gtx.Ops)
+		part := gtx
+		part.Constraints = layout.Constraints{Max: image.Pt(room, size.Y)}
+		high += l.Sky(part).Size.Y
+		offset.Pop()
 	}
 	if len(layers) == 0 || layers[0] == nil || layers[0].Len() == 0 {
 		return layout.Dimensions{Size: size}

@@ -40,7 +40,7 @@ func TestProofSentenceNeedsAuth(t *testing.T) {
 		Probe: &remote.Probe{Alias: "mika-server", NeedAuth: true},
 	}
 	spans := proofSentence(server, nil, model.StateNeedsAuth, now.Add(-2*time.Minute), now)
-	want := "Reachable, answers in 68 ms. Sign-in as root failed 2 min ago."
+	want := "Sign-in as root failed 2 min ago."
 	if len(spans) != 1 || spans[0].Text != want {
 		t.Fatalf("proofSentence() = %#v, want %q", spans, want)
 	}

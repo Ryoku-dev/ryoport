@@ -118,6 +118,7 @@ type Nav struct {
 	focusSearch        bool
 	system             string
 	focusPassword      bool
+	focusTunnel        bool
 	draftFromCatalogue bool
 	copied             [2]string
 	reveal             bool
@@ -193,6 +194,16 @@ func (n *Nav) Home() { n.Go(store.PageHome) }
 func (n *Nav) AskPassword(id model.ID) {
 	n.Select(id)
 	n.focusPassword = true
+}
+
+// FocusTunnel asks the tunnel form to focus its first field.
+func (n *Nav) FocusTunnel() { n.focusTunnel = true }
+
+// TakeFocusTunnel reports and clears that.
+func (n *Nav) TakeFocusTunnel() bool {
+	f := n.focusTunnel
+	n.focusTunnel = false
+	return f
 }
 
 // TakeFocusPassword reports and clears a pending password-field focus.

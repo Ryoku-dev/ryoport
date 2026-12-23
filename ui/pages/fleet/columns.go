@@ -72,7 +72,10 @@ func tight(columns []column) []column {
 		if !c.share {
 			continue
 		}
-		columns[i].width = 68
+		columns[i].width = 53
+		if len(c.title) > 4 {
+			columns[i].width = 68
+		}
 		columns[i].of = func(e *env.Env, r model.Resource) cell {
 			out := c.of(e, r)
 			out.meter = -1

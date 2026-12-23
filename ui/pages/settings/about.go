@@ -10,6 +10,7 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 var aboutNotes = releaseNoteLines(version.Notes())
@@ -55,9 +56,12 @@ func (v *View) layoutAbout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 21}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return sectionAction(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
+					v.showKeys.Small, v.showKeys.Kind, v.showKeys.Label = true, kit.PlaqueTonal, "Keyboard shortcuts"
 					v.openRepo.Small = true
 					v.openRepo.Kind, v.openRepo.Icon, v.openRepo.Label = kit.PlaqueTonal, icons.OpenInNew, "Open the repository"
-					return v.openRepo.Layout(gtx, e.Th)
+					return common.Acts(gtx, e.Th.Sp.S2,
+						func(gtx layout.Context) layout.Dimensions { return v.showKeys.Layout(gtx, e.Th) },
+						func(gtx layout.Context) layout.Dimensions { return v.openRepo.Layout(gtx, e.Th) })
 				})
 			})
 		}),

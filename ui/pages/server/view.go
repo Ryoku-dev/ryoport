@@ -117,13 +117,6 @@ func proofSentence(server *store.Server, peers map[string]*store.Server, state m
 	}
 	var parts []string
 	if state == model.StateNeedsAuth || (server.Probe != nil && server.Probe.NeedAuth) {
-		if server.Reach != nil && server.Reach.Up {
-			line := "Reachable"
-			if server.Reach.RTTMs >= 0 {
-				line += ", answers in " + format.Latency(server.Reach.RTTMs)
-			}
-			parts = append(parts, line+".")
-		}
 		user := server.User
 		if user == "" {
 			user = "the configured user"

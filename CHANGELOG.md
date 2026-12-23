@@ -1,5 +1,20 @@
 # Changelog
 
+## v2.0.9
+
+- **Containers use the room they have.** While every stack still fits, each container stands taller and shows its load as hills, with its memory beside it. One that failed says why and when.
+- Home shows more of what needs you before it scrolls.
+- A container's page shows more of its log, and the load of something quiet is drawn at a scale you can read.
+- Answers of one line from a command run on several servers stand beside their names.
+- A machine's shared folder comes before its forwarded ports.
+- Servers list their disk in half a window too, and one with a failed service still shows its figures. Home says so when its disk is nearly full as well.
+- Load from before the first reading is drawn faint, and memory stands behind the processor as a light hill.
+- Ryoport says it opened a terminal, not that it connected. A change that waits for a restart says so beside the figures.
+- The list beside a page brings what is open into sight, and a failed container's last words stand under why it failed.
+- Ctrl N opens its menu under the New button with the first line chosen, and a tunnel asked for by name starts in its first field.
+- When nothing on the desktop can ask for your password, starting Docker opens a terminal that does.
+- Long machine names fit on Home, chosen text in a question can be read, and Settings leads to the keyboard shortcuts.
+
 ## v2.0.8
 
 - **A new look, made to be looked at.** Pages lie on plates that give way to what stands beside them. Tiles grow into their page, figures count, and load is drawn as hills with their scale, which you can walk back through with the pointer. It is made for Lithic, Material, Adwaita and Fluent, light and dark, and draws nothing while it rests.

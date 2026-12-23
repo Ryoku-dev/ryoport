@@ -334,6 +334,10 @@ const diskFull = 90
 // answered is left out: it may be a computer that is simply off.
 func serverTrouble(server *Server) (title, body string) {
 	probe := server.Probe
+	also := ""
+	if probe != nil && probe.DiskPct >= diskFull {
+		also = fmt.Sprintf(". Its disk is %d%% full", probe.DiskPct)
+	}
 	switch {
 	case !server.DownSince.IsZero():
 		return " stopped answering", server.Reach.Error
@@ -342,9 +346,9 @@ func serverTrouble(server *Server) (title, body string) {
 	case !probe.OK:
 		return " answers, but its figures can't be read", sentenceStart(probe.Error)
 	case probe.FailedUnits == 1 && len(probe.FailedNames) == 1:
-		return " has a failed service", probe.FailedNames[0]
+		return " has a failed service", probe.FailedNames[0] + also
 	case probe.FailedUnits > 0:
-		return fmt.Sprintf(" has %d failed services", probe.FailedUnits), strings.Join(probe.FailedNames, ", ")
+		return fmt.Sprintf(" has %d failed services", probe.FailedUnits), strings.Join(probe.FailedNames, ", ") + also
 	case probe.DiskPct >= diskFull:
 		return fmt.Sprintf(" is %d%% full", probe.DiskPct), "The disk mounted at / is running out of space."
 	}

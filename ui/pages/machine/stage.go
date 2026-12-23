@@ -103,7 +103,11 @@ func (v *View) layoutTaken(gtx layout.Context, e *env.Env, resource model.Resour
 		readings[0].Value = "Measuring"
 	}
 	if mem != nil && memory > 0 {
-		readings = append(readings, common.Reading{What: "of " + format.Bytes(memory) + " memory", Series: mem, Words: func(share float64) string {
+		what := "of " + format.Bytes(memory) + " memory"
+		if machine.RestartToApply {
+			what = "memory" // it may still run with another size
+		}
+		readings = append(readings, common.Reading{What: what, Series: mem, Words: func(share float64) string {
 			return format.Bytes(int64(share * float64(memory)))
 		}})
 	}

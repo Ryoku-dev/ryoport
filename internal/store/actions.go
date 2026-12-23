@@ -527,7 +527,7 @@ func (s *Store) OpenHubStyle() {
 
 func (s *Store) Connect(alias string) {
 	id := model.NewID(model.KindServer, alias)
-	s.runAction(id, "Connected to "+alias, "connect to "+alias, func(context.Context) error { return s.o.Remote.Connect(alias) }, nil)
+	s.runAction(id, "Opened a terminal to "+alias, "open a terminal to "+alias, func(context.Context) error { return s.o.Remote.Connect(alias) }, nil)
 }
 
 func (s *Store) OpenFiles(alias string) {

@@ -154,7 +154,7 @@ func (o *overviewTab) scene(gtx layout.Context, e *env.Env, r model.Resource, c 
 }
 
 // layoutEnd is how a container ended: that in large words over its mark, and
-// at the foot the end of its log, with as many lines as there is room for.
+// under them the end of its log, with as many lines as there is room for.
 func (o *overviewTab) layoutEnd(gtx layout.Context, e *env.Env, r model.Resource, c *store.Container) layout.Dimensions {
 	th, size := e.Th, gtx.Constraints.Max
 	pad, line := gtx.Dp(th.Sp.S5), gtx.Sp(th.T.MonoSm.Line)+gtx.Dp(th.Sp.S1)
@@ -188,7 +188,7 @@ func (o *overviewTab) layoutEnd(gtx layout.Context, e *env.Env, r model.Resource
 	log := inside.Stop()
 	appkit.Well(gtx, th, image.Rect(0, 0, size.X-2*pad, high))
 	log.Add(gtx.Ops)
-	put(size.Y-pad-high, record.Stop())
+	put(min(size.Y-pad-high, 2*pad+words), record.Stop())
 	return layout.Dimensions{Size: size}
 }
 

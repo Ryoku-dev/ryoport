@@ -73,16 +73,30 @@ func (l *Landscape) Layout(gtx layout.Context, th *theme.Theme, ink color.NRGBA,
 	if l.Scrubs {
 		l.level(gtx, th, size, top)
 	}
-	for i := len(layers) - 1; i >= 0; i-- {
-		if layers[i] == nil {
-			continue
+	draw := func() {
+		for i := len(layers) - 1; i >= 0; i-- {
+			if layers[i] == nil {
+				continue
+			}
+			hill := ink
+			if i > 0 {
+				hill = Behind(ink)
+			}
+			l.hill(gtx, th, hill, hillPoints(layers[i].Values(), size, height/top, behind), size, i == 0)
 		}
-		hill := ink
-		if i > 0 {
-			hill = Behind(ink)
-		}
-		l.hill(gtx, th, hill, hillPoints(layers[i].Values(), size, height/top, behind), size, i == 0)
 	}
+	// before the first reading nothing is known, so the land there is a ghost
+	known := size.X - int((float32(layers[0].Len()-1)+behind)*float32(size.X)/float32(LandscapeSteps-1))
+	if known > 0 {
+		ghost := clip.Rect(image.Rect(0, 0, min(known, size.X), size.Y)).Push(gtx.Ops)
+		faint := paint.PushOpacity(gtx.Ops, .3)
+		draw()
+		faint.Pop()
+		ghost.Pop()
+	}
+	sure := clip.Rect(image.Rect(max(0, known), 0, size.X, size.Y)).Push(gtx.Ops)
+	draw()
+	sure.Pop()
 	if l.Scrubs {
 		l.mark(gtx, th, layers[0], size)
 	}
@@ -121,7 +135,11 @@ func (l *Landscape) hill(gtx layout.Context, th *theme.Theme, ink color.NRGBA, p
 		top = min(top, p.Y)
 	}
 	lit, low := ink, ink
-	lit.A, low.A = uint8(float32(ink.A)*.42), uint8(float32(ink.A)*.03)
+	fill := float32(.42)
+	if !near {
+		fill = .2 // a steady one behind would read as a slab
+	}
+	lit.A, low.A = uint8(float32(ink.A)*fill), uint8(float32(ink.A)*.03)
 	body := clip.Outline{Path: hillPath(gtx, points, size, round, true)}.Op().Push(gtx.Ops)
 	paint.LinearGradientOp{Stop1: f32.Pt(0, top), Color1: lit, Stop2: f32.Pt(0, ground), Color2: low}.Add(gtx.Ops)
 	paint.PaintOp{}.Add(gtx.Ops)

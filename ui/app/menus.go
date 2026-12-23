@@ -17,6 +17,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/pages/acts"
@@ -111,12 +112,17 @@ type menuOverlay struct {
 	at      image.Point
 	items   []kit.MenuItem
 	index   []int
+	fresh   bool
 }
 
 func (m *menuOverlay) Layout(gtx layout.Context, e *env.Env, at f32.Point) {
 	if asked := e.Nav.Menu; asked != nil && asked != m.open {
 		m.open, m.at = asked, at.Round()
-		if asked.FromKey {
+		m.fresh = asked.FromKey
+		switch {
+		case asked.Top:
+			m.at = image.Pt(gtx.Constraints.Max.X, gtx.Dp(56))
+		case asked.FromKey:
 			m.at = image.Pt(gtx.Constraints.Max.X*2/5, gtx.Constraints.Max.Y/4)
 		}
 		m.items, m.index = acts.Items(asked.Acts)
@@ -150,6 +156,10 @@ func (m *menuOverlay) Layout(gtx layout.Context, e *env.Env, at f32.Point) {
 		func(layout.Context) layout.Dimensions { return layout.Dimensions{Size: image.Pt(1, 1)} },
 		func(gtx layout.Context) layout.Dimensions {
 			dims := m.menu.Layout(gtx, e.Th, m.items)
+			if m.fresh {
+				m.menu.FocusItem(gtx, 0) // shows which one Enter takes
+				m.fresh = false
+			}
 			if i, ok := m.menu.Clicked(gtx); ok && i < len(m.index) && m.index[i] >= 0 {
 				m.run(e, m.open.Acts[m.index[i]])
 			}
@@ -258,7 +268,10 @@ func (p *promptOverlay) Layout(gtx layout.Context, e *env.Env) {
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				p.field.Label, p.field.Placeholder, p.field.Error = asked.Label, asked.Placeholder, p.problem
-				dims := p.field.Layout(gtx, e.Th)
+				// its text comes selected, in light ink: the plane under it is dimmed
+				th := *e.Th
+				th.R.Sel = palette.Mix(th.R.Field, th.R.Sel, .3)
+				dims := p.field.Layout(gtx, &th)
 				if p.focus {
 					p.focus = false
 					p.field.Focus(gtx)

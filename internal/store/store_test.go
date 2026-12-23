@@ -176,7 +176,7 @@ func TestServerTroubleIsAnAlert(t *testing.T) {
 		got = append(got, alert.Title+": "+alert.Body)
 	}
 	want := []string{
-		"db has a failed service: pgbouncer.service",
+		"db has a failed service: pgbouncer.service. Its disk is 93% full",
 		"gone stopped answering: gone doesn't answer on port 22",
 		"nas is 90% full: The disk mounted at / is running out of space.",
 		"web: Photos doesn't answer: https://photos.example.org",

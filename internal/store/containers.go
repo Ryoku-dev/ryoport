@@ -955,6 +955,11 @@ func runPrivileged(ctx context.Context, argv ...string) error {
 		case 126:
 			return errors.New("authentication was dismissed")
 		case 127:
+			// nothing on this desktop asks for the password, but sudo can
+			asks := append([]string{"sh", "-c", `sudo "$@" || { printf '\nPress Enter to close\n'; read _; }`, "sh"}, argv...)
+			if launch.Terminal(asks, containerTerminalClass, "Password needed") == nil {
+				return errors.New("it needs your password. Type it in the terminal that opened")
+			}
 			return errors.New("not authorised. In a terminal: sudo " + strings.Join(argv, " "))
 		}
 	}

@@ -48,6 +48,8 @@ func (a Act) Off() bool { return a.Why != "" }
 type Menu struct {
 	Acts    []Act
 	FromKey bool
+	// Top puts it under the New button, at the window's top right.
+	Top bool
 }
 
 // Prompt asks for one line of text before an action.

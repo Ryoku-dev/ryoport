@@ -117,7 +117,7 @@ func (keys) Layout(gtx layout.Context, e *env.Env, shell *shell) {
 			e.Nav.Palette = false
 			gtx.Execute(op.InvalidateCmd{})
 		case shortcutNew:
-			e.Nav.Menu = &env.Menu{Acts: acts.New(e, ""), FromKey: true}
+			e.Nav.Menu = &env.Menu{Acts: acts.New(e, ""), FromKey: true, Top: true}
 			e.Nav.Palette = false
 			gtx.Execute(op.InvalidateCmd{})
 		case shortcutDestination:

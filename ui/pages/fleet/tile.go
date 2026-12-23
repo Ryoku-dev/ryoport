@@ -134,6 +134,10 @@ func (t *tile) layoutScreen(gtx layout.Context, e *env.Env, r model.Resource, bi
 					)
 				}
 				name := func(gtx layout.Context) layout.Dimensions {
+					style := style
+					if big {
+						style = fitted(gtx, th, style, r.Name)
+					}
 					return kit.Label{Style: style, Color: ink, MaxLines: 1}.Layout(gtx, th, r.Name)
 				}
 				if !big && size.Y < gtx.Dp(120) {
@@ -146,6 +150,20 @@ func (t *tile) layoutScreen(gtx layout.Context, e *env.Env, r model.Resource, bi
 			})
 		})
 	})
+}
+
+// fitted is style small enough for words to stand on one line, down to half.
+func fitted(gtx layout.Context, th *theme.Theme, style theme.TextStyle, words string) theme.TextStyle {
+	room := gtx.Constraints.Max.X
+	gtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
+	record := op.Record(gtx.Ops)
+	wide := kit.Text(th, style, th.R.Fg, words)(gtx).Size.X
+	record.Stop()
+	if wide > room {
+		share := unit.Sp(max(.5, .98*float32(room)/float32(wide)))
+		style.Size, style.Line = style.Size*share, style.Line*share
+	}
+	return style
 }
 
 // tileLine is how a machine is, short enough for its tile.
@@ -217,7 +235,9 @@ func (t *tile) layoutLoad(gtx layout.Context, e *env.Env, r model.Resource) layo
 					if !problem {
 						return kit.Label{Style: th.T.Caption, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th, restWords(e, r, mem))
 					}
-					return kit.Label{Style: th.T.Caption, Color: th.R.Amber, MaxLines: 1}.Layout(gtx, th, problemWords(e, r))
+					return common.Stack(gtx, 2,
+						kit.Text(th, th.T.Caption, th.R.Fg2, restWords(e, r, mem)),
+						kit.Text(th, th.T.Caption, th.R.Amber, problemWords(e, r)))
 				},
 			)
 		})

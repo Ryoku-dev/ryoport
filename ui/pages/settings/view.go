@@ -79,6 +79,7 @@ type View struct {
 	applyUpdate   kit.Plaque
 	relaunch      kit.Plaque
 	openRepo      kit.Plaque
+	showKeys      kit.Plaque
 }
 
 func New() *View {
@@ -326,6 +327,9 @@ func (v *View) handleButtons(gtx layout.Context, e *env.Env) {
 	}
 	if v.relaunch.Clicked(gtx) && e.Snap.Update.RestartPending {
 		e.Ops.Relaunch()
+	}
+	if v.showKeys.Clicked(gtx) {
+		e.Nav.Help = true
 	}
 	if v.openRepo.Clicked(gtx) {
 		e.Ops.OpenURL(repositoryURL)

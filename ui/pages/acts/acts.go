@@ -512,7 +512,7 @@ func server(e *env.Env, r model.Resource) []env.Act {
 		env.Act{ID: "run", Label: "Run a command…", Icon: icons.KeyboardReturn, Key: "R", Place: env.AsButton, Group: groupUse, Run: func() { e.Nav.Open(env.Draft{Kind: env.DraftRun, Targets: alias}) }},
 		env.Act{ID: "copy-ssh", Label: "Copy the SSH command", Icon: icons.ContentCopy, Group: groupUse, Run: func() { e.Nav.Copy(address, address) }},
 		env.Act{ID: "edit", Label: "Edit", Icon: icons.Edit, Key: "E", Group: groupChange, Run: func() { e.Nav.Open(env.Draft{Kind: env.DraftServer, Target: r.ID}) }},
-		env.Act{ID: "tunnel", Label: "Open a tunnel", Icon: icons.SwapHoriz, Group: groupChange, Run: func() { e.Nav.Select(r.ID); e.Nav.SetTab(model.KindServer, "Tunnels") }},
+		env.Act{ID: "tunnel", Label: "Open a tunnel", Icon: icons.SwapHoriz, Group: groupChange, Run: func() { e.Nav.Select(r.ID); e.Nav.SetTab(model.KindServer, "Tunnels"); e.Nav.FocusTunnel() }},
 		env.Act{ID: "hostkey", Label: "Forget its host key", Icon: icons.VpnKey, Group: groupChange, Run: func() {
 			e.Nav.Ask(env.Confirm{Title: "Forget the host key of " + alias + "?", Body: "Do this only when you know the server was reinstalled. The next connection shows its new key and asks you to trust it.", Action: "Forget host key", Run: func() { e.Ops.ForgetHostKey(alias) }})
 		}},

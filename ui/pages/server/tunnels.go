@@ -55,6 +55,9 @@ func (t *tunnelsTab) reset() {
 func (t *tunnelsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server) layout.Dimensions {
 	th := e.Th
 	t.settle(e, server)
+	if e.Nav.TakeFocusTunnel() {
+		t.port.Focus(gtx)
+	}
 	if t.close == nil {
 		t.close = make(map[string]*tunnelButtons)
 	}

@@ -33,6 +33,8 @@ type Table struct {
 	// Narrow is the plain list beside an open page: a row is a name and its
 	// state, and one click shows it.
 	Narrow bool
+	// shown is what the narrow list has brought into sight.
+	shown model.ID
 	// Fixed keeps the caller's order, with no sorting by a column.
 	Fixed bool
 	// Embedded is a table inside a page: the keys and the choosing of rows
@@ -103,10 +105,12 @@ func (t *Table) shape(gtx layout.Context, e *env.Env) shape {
 	}
 	width := unit.Dp(gtx.Metric.PxToDp(gtx.Constraints.Max.X))
 	all := columnsOf(t.Page)
+	name := nameMinimum
 	if width < 720 {
 		all = tight(all)
+		name = 110
 	}
-	left := width - leadWidth - markSize - stateWidth - nameMinimum - slotWidth - 36
+	left := width - leadWidth - markSize - stateWidth - name - slotWidth - 36
 	// a column nothing has a value for is room for those that say something
 	columns := slices.DeleteFunc(all, func(c column) bool { return t.sort != c.title && !t.spoke[c.title] && !t.says(e, c) })
 	// and keeps it while its things restart
@@ -236,6 +240,13 @@ func (t *Table) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Di
 	for i, line := range t.entries {
 		if line.group == nil && e.Nav.Shows(line.r.ID) {
 			selected = i
+		}
+	}
+	if t.Narrow && selected >= 0 && t.shown != t.entries[selected].r.ID {
+		if t.shown = t.entries[selected].r.ID; t.list.Position.Count == 0 {
+			t.list.ScrollTo(max(0, selected-4))
+		} else {
+			t.reveal(t.shown)
 		}
 	}
 	t.list.Grouped, t.list.Dense = true, true
