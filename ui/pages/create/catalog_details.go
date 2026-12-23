@@ -1,11 +1,14 @@
 package create
 
 import (
+	"image"
 	"slices"
 	"strings"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/build"
@@ -13,6 +16,7 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 type catalogSetup struct {
@@ -103,6 +107,12 @@ func (d *catalogSetup) Layout(gtx layout.Context, e *env.Env, entry catalogEntry
 	}
 	gtx.Constraints.Min.Y = 0
 	dims := appkit.Card(gtx, e.Th, e.Th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
+		side := gtx.Dp(260)
+		mark := op.Offset(image.Pt(gtx.Constraints.Max.X-side, 0)).Push(gtx.Ops)
+		room := gtx
+		room.Constraints = layout.Exact(image.Pt(side, side))
+		common.Faint(room, e.Th, 0, func(size unit.Dp) layout.Widget { return catalogLogo(e, entry, size, e.Th.R.Fg) })
+		mark.Pop()
 		return layout.UniformInset(e.Th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.heading(gtx, e, entry) }),
@@ -146,7 +156,7 @@ func (d *catalogSetup) Layout(gtx layout.Context, e *env.Env, entry catalogEntry
 }
 
 func (d *catalogSetup) heading(gtx layout.Context, e *env.Env, entry catalogEntry) layout.Dimensions {
-	subtitle := "Install media, " + d.release
+	subtitle := "Installer, " + d.release
 	if d.edition != "" {
 		subtitle += ", " + editionName(d.edition)
 	}

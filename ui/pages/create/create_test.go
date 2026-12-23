@@ -142,12 +142,12 @@ func TestCatalogueBackPreservesSelectionAndPosition(t *testing.T) {
 		t.Fatal("expected multiple cloud images")
 	}
 	c.cursor, c.selected, c.picked = 1, c.hits[1].id, true
-	c.table.list.ScrollTo(1)
+	c.shelf.list.ScrollTo(1)
 	c.narrow, c.choosing = true, true
 	if !c.Back() || c.Back() || c.choosing || !c.focus {
 		t.Fatal("Back should return to the search exactly once")
 	}
-	if c.cursor != 1 || c.selected != c.hits[1].id || c.table.list.Position.First != 1 || c.search.Text() != "linux" {
+	if c.cursor != 1 || c.selected != c.hits[1].id || c.shelf.list.Position.First != 1 || c.search.Text() != "linux" {
 		t.Fatal("leaving setup lost catalogue position")
 	}
 }
@@ -225,5 +225,21 @@ func TestISOErrorRequiresISOExtension(t *testing.T) {
 				t.Fatalf("isoError(%q) valid = %v, want %v", test.path, got, test.ok)
 			}
 		})
+	}
+}
+
+func TestShelfMovesByLines(t *testing.T) {
+	// 7 large in lines of 4, then 9 small in lines of 3
+	shelf := catalogShelf{large: 7, largeAcross: 4, smallAcross: 3}
+	for _, step := range []struct{ from, down, want int }{
+		{0, 1, 4}, {3, 1, 6}, {4, 1, 7}, {6, 1, 8}, {7, 1, 10}, {13, 1, 15}, {15, 1, 15},
+		{7, -1, 4}, {9, -1, 6}, {10, -1, 7}, {4, -1, 0}, {2, -1, 2}, {0, 2, 7},
+	} {
+		if got := shelf.under(step.from, step.down, 16); got != step.want {
+			t.Errorf("under(%d, %d) = %d, want %d", step.from, step.down, got, step.want)
+		}
+	}
+	if a, b, c := shelf.line(6), shelf.line(7), shelf.line(10); a != 1 || b != 3 || c != 4 {
+		t.Errorf("lines = %d, %d, %d", a, b, c)
 	}
 }

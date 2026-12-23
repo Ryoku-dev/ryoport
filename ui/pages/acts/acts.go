@@ -70,12 +70,19 @@ func Find(acts []env.Act, id string) (env.Act, bool) {
 
 // Main runs the one act a double click stands for.
 func Main(e *env.Env, id model.ID) {
+	if act := MainOf(e, id); act.Run != nil {
+		act.Run()
+	}
+}
+
+// MainOf is the act Main runs, or none.
+func MainOf(e *env.Env, id model.ID) env.Act {
 	for _, act := range For(e, id) {
 		if act.Place == env.AsMain && !act.Off() {
-			act.Run()
-			return
+			return act
 		}
 	}
+	return env.Act{}
 }
 
 // Key runs the act of that letter on every target. Where a slip would hurt

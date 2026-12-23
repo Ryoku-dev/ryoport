@@ -6,7 +6,6 @@ import (
 	"strconv"
 
 	"gioui.org/layout"
-	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
@@ -28,8 +27,7 @@ import (
 type front struct {
 	stage  common.Stage
 	screen common.Screen
-	press  appkit.Press
-	hint   appkit.Tint
+	door   common.Door
 	load   common.Load
 	past   past
 	ways   []way
@@ -72,81 +70,28 @@ func (v *View) scene(gtx layout.Context, e *env.Env, resource model.Resource, ma
 		if ways := waysInto(machine); on && len(ways) > 0 {
 			parts = append(parts, func(gtx layout.Context) layout.Dimensions { return v.layoutWays(gtx, e, ways) })
 		}
-		parts = append(parts, asidePart(e, "About", kit.Facts(th, aboutFacts(e, resource, machine))))
+		parts = append(parts, common.Aside(e.Th, "About", kit.Facts(th, aboutFacts(e, resource, machine))))
 		return common.Stack(gtx, th.Sp.S5, parts...)
 	}
 	scene.Side = append(scene.Side, rest)
 	return scene
 }
 
-func asidePart(e *env.Env, title string, body layout.Widget) layout.Widget {
-	return func(gtx layout.Context) layout.Dimensions {
-		return common.Stack(gtx, e.Th.Sp.S2, kit.Text(e.Th, e.Th.T.Title, e.Th.R.Fg, title), body)
-	}
-}
-
 // layoutScreen is all of the machine's screen, which opens it when pressed.
 // One that is off shows what it is and starts.
 func (v *View) layoutScreen(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Dimensions {
-	th, size, f := e.Th, gtx.Constraints.Max, &v.front
-	if f.press.Clicked(gtx) {
-		acts.Main(e, resource.ID)
-	}
-	near := f.press.Hovered()
+	th, f := e.Th, &v.front
 	f.screen.Layout(gtx, e, resource, false, true)
-	main := mainAct(e, resource)
-	if main.ID == "" {
-		return layout.Dimensions{Size: size}
-	}
 	live := e.Snap.Screens[resource.ID.Key()] != nil && resource.State.Tone() != model.ToneIdle
-	return f.press.Layout(gtx, th, main.Label+" "+resource.Name, 0, false, false, func(gtx layout.Context) layout.Dimensions {
-		shown := f.hint.On(gtx, th, near)
-		if !live {
-			shown = 1
-			layout.SW.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Min = image.Point{}
-				return layout.UniformInset(th.Sp.S5).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					words := kit.Text(th, th.T.Name, th.R.Fg, guestOS(e, machine))
-					state, _ := common.StateWords(e, resource)
-					return common.Stack(gtx, th.Sp.S1, kit.Text(th, th.T.Body, th.R.Fg2, state), words)
-				})
-			})
+	return f.door.Layout(gtx, e, resource.Name, acts.MainOf(e, resource.ID), !live, func(gtx layout.Context) layout.Dimensions {
+		if live {
+			return layout.Dimensions{}
 		}
-		// what a press does, where the eye is already
-		hint := gtx
-		hint.Constraints = layout.Exact(size)
-		opacity := paint.PushOpacity(gtx.Ops, shown)
-		layout.Center.Layout(hint, func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Min = image.Point{}
-			offset := op.Offset(image.Pt(0, int(float32(gtx.Dp(8))*(1-shown)))).Push(gtx.Ops)
-			defer offset.Pop()
-			return hintPill(gtx, e, main)
+		return layout.UniformInset(th.Sp.S5).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			state, _ := common.StateWords(e, resource)
+			return common.Stack(gtx, th.Sp.S1, kit.Text(th, th.T.Body, th.R.Fg2, state), kit.Text(th, th.T.Name, th.R.Fg, guestOS(e, machine)))
 		})
-		opacity.Pop()
-		return layout.Dimensions{Size: size}
 	})
-}
-
-func mainAct(e *env.Env, resource model.Resource) env.Act {
-	for _, act := range acts.For(e, resource.ID) {
-		if act.Place == env.AsMain && !act.Off() {
-			return act
-		}
-	}
-	return env.Act{}
-}
-
-func hintPill(gtx layout.Context, e *env.Env, act env.Act) layout.Dimensions {
-	th := e.Th
-	record := op.Record(gtx.Ops)
-	dims := layout.Inset{Top: th.Sp.S3, Bottom: th.Sp.S3, Left: th.Sp.S4, Right: th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-			layout.Rigid(appkit.Icon(th, act.Icon, 22, th.R.Fg)), layout.Rigid(kit.Text(th, th.T.Title, th.R.Fg, act.Label)))
-	})
-	call := record.Stop()
-	kit.FillPart(gtx, th, image.Rectangle{Max: dims.Size}, th.Spec().Corner.Search, palette.Mix(appkit.PlateInk(th), th.R.Field, .9))
-	call.Add(gtx.Ops)
-	return dims
 }
 
 // layoutTaken is what the running machine takes of this computer.
@@ -175,7 +120,7 @@ func (v *View) layoutWays(gtx layout.Context, e *env.Env, ways []wayIn) layout.D
 	for len(f.ways) < len(ways) {
 		f.ways = append(f.ways, way{})
 	}
-	return asidePart(e, "Ways in", func(gtx layout.Context) layout.Dimensions {
+	return common.Aside(e.Th, "Ways in", func(gtx layout.Context) layout.Dimensions {
 		rows := make([]layout.Widget, len(ways))
 		for i, in := range ways {
 			row := &f.ways[i]

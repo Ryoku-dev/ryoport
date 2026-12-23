@@ -22,6 +22,9 @@ type View struct {
 	pane   common.Pane
 	header common.Header
 	bar    acts.Bar
+	stage  common.Stage
+	door   common.Door
+	load   common.Load
 	setup  kit.Plaque
 }
 
@@ -47,27 +50,49 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			Acts:    func(gtx layout.Context) layout.Dimensions { return v.bar.Layout(gtx, e, acts.For(e, id)) },
 		})
 	}
+	if v.stage.Fits(gtx) {
+		return v.stage.Layout(gtx, e, v.pane.Headed(e, header, nil, 0), v.scene(e, resource, stored))
+	}
 	return v.pane.Layout(gtx, e, header, nil, 0, func(gtx layout.Context) layout.Dimensions {
 		return v.body(gtx, e, resource, stored)
 	})
+}
+
+// scene is what the machine takes while it runs, or else the way to start it.
+// Its screen is on its own graphics card, where no picture of it can be taken.
+func (v *View) scene(e *env.Env, resource model.Resource, stored *store.Passthrough) common.Scene {
+	th := e.Th
+	scene := common.Scene{Hero: func(gtx layout.Context) layout.Dimensions {
+		if resource.State == model.StateRunning && stored.Stats != nil {
+			return v.layoutLoad(gtx, e, resource.ID, stored)
+		}
+		common.Backdrop(gtx, e, resource, 0)
+		return v.door.Layout(gtx, e, resource.Name, acts.MainOf(e, resource.ID), true, func(gtx layout.Context) layout.Dimensions {
+			return layout.UniformInset(th.Sp.S5).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				state, _ := common.StateWords(e, resource)
+				return common.Stack(gtx, th.Sp.S1, kit.Text(th, th.T.Body, th.R.Fg2, state), kit.Text(th, th.T.Name, th.R.Fg, guestOS(stored.OS)))
+			})
+		})
+	}}
+	if !e.Snap.GPU.Ready {
+		scene.Side = append(scene.Side, func(gtx layout.Context) layout.Dimensions { return v.layoutSetup(gtx, e) })
+	}
+	scene.Side = append(scene.Side, func(gtx layout.Context) layout.Dimensions {
+		return common.Stack(gtx, th.Sp.S5, common.Aside(th, "About", kit.Facts(th, facts(stored))), common.Recent(e, resource.ID))
+	})
+	return scene
 }
 
 func (v *View) body(gtx layout.Context, e *env.Env, resource model.Resource, stored *store.Passthrough) layout.Dimensions {
 	th := e.Th
 	var load, setup layout.Widget
 	if resource.State == model.StateRunning && stored.Stats != nil {
-		load = func(gtx layout.Context) layout.Dimensions { return layoutLoad(gtx, e, resource.ID, stored) }
+		load = common.LoadCard(th, func(gtx layout.Context) layout.Dimensions { return v.layoutLoad(gtx, e, resource.ID, stored) })
 	}
 	if !e.Snap.GPU.Ready {
 		setup = common.OnCard(th, func(gtx layout.Context) layout.Dimensions { return v.layoutSetup(gtx, e) })
 	}
-	about := common.Section(th, "About", common.Facts(th, []kit.Fact{
-		{Label: "System", Value: guestOS(stored.OS)},
-		{Label: "Processor", Value: fmt.Sprintf("%d cores", stored.VCPUs), Mono: true},
-		{Label: "Memory", Value: format.Bytes(int64(stored.RAMMB) << 20), Mono: true},
-		{Label: "Disk", Value: fmt.Sprintf("%d GB", stored.DiskGB), Mono: true},
-		{Label: "Opens in", Value: "Looking Glass"},
-	}))
+	about := common.Section(th, "About", common.Facts(th, facts(stored)))
 	recent := common.Recent(e, resource.ID)
 	return common.Stack(gtx, th.Sp.S5, setup, func(gtx layout.Context) layout.Dimensions {
 		if load == nil && recent == nil {
@@ -82,25 +107,22 @@ func (v *View) body(gtx layout.Context, e *env.Env, resource model.Resource, sto
 	})
 }
 
-func layoutLoad(gtx layout.Context, e *env.Env, id model.ID, stored *store.Passthrough) layout.Dimensions {
-	th := e.Th
-	var cpu []float64
-	reading := ""
-	if series := e.Snap.Series(id, model.MetricCPU); series != nil && series.Len() > 0 {
-		cpu = series.Values()
-		reading = format.Percent(cpu[len(cpu)-1])
+func facts(stored *store.Passthrough) []kit.Fact {
+	return []kit.Fact{
+		{Label: "System", Value: guestOS(stored.OS)},
+		{Label: "Processor", Value: fmt.Sprintf("%d cores", stored.VCPUs), Mono: true},
+		{Label: "Memory", Value: format.Bytes(int64(stored.RAMMB) << 20), Mono: true},
+		{Label: "Disk", Value: fmt.Sprintf("%d GB", stored.DiskGB), Mono: true},
+		{Label: "Opens in", Value: "Looking Glass"},
 	}
+}
+
+func (v *View) layoutLoad(gtx layout.Context, e *env.Env, id model.ID, stored *store.Passthrough) layout.Dimensions {
+	cpu := e.Snap.Series(id, model.MetricCPU)
 	used, total := int64(stored.Stats.MemoryKB)<<10, int64(stored.RAMMB)<<20
-	share := 0.0
-	if total > 0 {
-		share = min(1, float64(used)/float64(total))
-	}
-	return common.Stack(gtx, th.Sp.S4,
-		common.Figure(th, "Processor", kit.Text(th, th.T.Mono, th.R.Fg, reading), func(gtx layout.Context) layout.Dimensions {
-			return kit.EngravedChart{Values: cpu, Min: 0, Max: 1, Height: 112, Ticks: []string{"10 min ago", "5 min", "now"}, Empty: "Measuring"}.Layout(gtx, th)
-		}),
-		common.OnCard(th, common.Meter(th, "Memory", format.Bytes(used)+" of "+format.Bytes(total), share)),
-	)
+	processor := common.Reading{What: "processor", Value: "Measuring", Series: cpu, Words: format.Percent}
+	memory := common.Reading{What: "of " + format.Bytes(total) + " memory", Value: format.Bytes(used), Share: float64(used) / float64(max(total, 1))}
+	return v.load.Layout(gtx, e, []common.Reading{processor, memory}, cpu)
 }
 
 // layoutSetup says what keeps the graphics card from being handed over, with

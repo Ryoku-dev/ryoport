@@ -33,6 +33,7 @@ var settingsSections = [...]string{
 // View is the full Settings page.
 type View struct {
 	list         appkit.List
+	reveals      appkit.Reveals
 	sectionIndex kit.SectionIndex
 	index        [len(settingsSections)]appkit.Press
 	// Heights of the sections as last drawn, the list's height, and the
@@ -109,6 +110,9 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: e.Th.Sp.S4, Left: side, Right: side}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				if gtx.Constraints.Max.X >= gtx.Dp(settingsWide) {
+					return v.layoutColumns(gtx, e)
+				}
 				switch e.Class {
 				case env.Expanded:
 					return v.layoutExpanded(gtx, e, current)
@@ -200,8 +204,36 @@ func (v *View) layoutIndex(gtx layout.Context, e *env.Env, current int) layout.D
 	})
 }
 
-func (v *View) layoutList(gtx layout.Context, e *env.Env) layout.Dimensions {
-	bodies := [len(settingsSections)]layout.Widget{
+// settingsWide is the room in which all sections stand in two columns.
+const settingsWide = unit.Dp(1000)
+
+// layoutColumns is every section at once, so there is nothing to look up.
+func (v *View) layoutColumns(gtx layout.Context, e *env.Env) layout.Dimensions {
+	th, bodies := e.Th, v.bodies(e)
+	column := func(from, to int) layout.Widget {
+		return func(gtx layout.Context) layout.Dimensions {
+			var sections []layout.Widget
+			for i := from; i < to; i++ {
+				sections = append(sections, func(gtx layout.Context) layout.Dimensions {
+					return v.reveals.Part(gtx, th, i, func(gtx layout.Context) layout.Dimensions {
+						return settingsSection(gtx, th, settingsSections[i], bodies[i])
+					})
+				})
+			}
+			return common.Stack(gtx, 0, sections...)
+		}
+	}
+	v.reveals.Begin(gtx, e.Frame)
+	v.list.Clear = true
+	return v.list.Layout(gtx, th, 1, func(gtx layout.Context, _ int) layout.Dimensions {
+		return layout.Inset{Bottom: th.Sp.S5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return common.Columns(gtx, th, 400, column(0, 2), column(2, len(settingsSections)))
+		})
+	})
+}
+
+func (v *View) bodies(e *env.Env) [len(settingsSections)]layout.Widget {
+	return [len(settingsSections)]layout.Widget{
 		func(gtx layout.Context) layout.Dimensions { return v.layoutAppearance(gtx, e) },
 		func(gtx layout.Context) layout.Dimensions { return v.layoutDefaults(gtx, e) },
 		func(gtx layout.Context) layout.Dimensions { return v.layoutEngine(gtx, e) },
@@ -212,6 +244,10 @@ func (v *View) layoutList(gtx layout.Context, e *env.Env) layout.Dimensions {
 			return common.OnCard(e.Th, func(gtx layout.Context) layout.Dimensions { return v.layoutAbout(gtx, e) })(gtx)
 		},
 	}
+}
+
+func (v *View) layoutList(gtx layout.Context, e *env.Env) layout.Dimensions {
+	bodies := v.bodies(e)
 	v.list.Clear = true
 	dims := v.list.Layout(gtx, e.Th, len(settingsSections), func(gtx layout.Context, index int) layout.Dimensions {
 		section := settingsSection(gtx, e.Th, settingsSections[index], bodies[index])

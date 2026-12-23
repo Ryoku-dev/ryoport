@@ -26,6 +26,8 @@ type View struct {
 	pane   common.Pane
 	header common.Header
 	bar    acts.Bar
+	stage  common.Stage
+	door   common.Door
 
 	// asking is the console whose password is being typed.
 	asking   model.ID
@@ -68,9 +70,40 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			Acts:    func(gtx layout.Context) layout.Dimensions { return v.bar.Layout(gtx, e, acts.For(e, id)) },
 		})
 	}
+	if v.stage.Fits(gtx) {
+		return v.stage.Layout(gtx, e, v.pane.Headed(e, header, nil, 0), v.scene(e, resource, stored))
+	}
 	return v.pane.Layout(gtx, e, header, nil, 0, func(gtx layout.Context) layout.Dimensions {
 		return v.body(gtx, e, id, stored)
 	})
+}
+
+// scene is the console with its way in in front.
+func (v *View) scene(e *env.Env, resource model.Resource, stored *store.Console) common.Scene {
+	th, id := e.Th, resource.ID
+	why := acts.ConsoleBlocker(e.Snap.Host.Consoles, stored.Profile, stored.Reach)
+	scene := common.Scene{Hero: func(gtx layout.Context) layout.Dimensions {
+		common.Backdrop(gtx, e, resource, 0)
+		return v.door.Layout(gtx, e, resource.Name, acts.MainOf(e, id), true, func(gtx layout.Context) layout.Dimensions {
+			state, _ := common.StateWords(e, resource)
+			words := []layout.Widget{kit.Text(th, th.T.Name, th.R.Fg, state)}
+			if why != "" {
+				words = append(words, common.Quiet(th, th.T.Body, "It can't be opened now: "+why))
+			}
+			return layout.UniformInset(th.Sp.S5).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return common.Stack(gtx, th.Sp.S1, words...)
+			})
+		})
+	}}
+	if v.asking == id {
+		scene.Side = append(scene.Side, common.Aside(th, "Password", func(gtx layout.Context) layout.Dimensions {
+			return v.passwordForm(gtx, e, stored.Profile.ID)
+		}))
+	}
+	scene.Side = append(scene.Side, func(gtx layout.Context) layout.Dimensions {
+		return common.Stack(gtx, th.Sp.S5, common.Aside(th, "About", kit.Facts(th, consoleFacts(stored.Profile))), common.Recent(e, id))
+	})
+	return scene
 }
 
 func (v *View) body(gtx layout.Context, e *env.Env, id model.ID, stored *store.Console) layout.Dimensions {

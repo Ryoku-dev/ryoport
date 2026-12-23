@@ -4,6 +4,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/unit"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 )
 
@@ -14,6 +15,13 @@ func Section(th *theme.Theme, title string, body layout.Widget) layout.Widget {
 			layout.Rigid(SectionTitle(th, title, nil)),
 			layout.Rigid(body),
 		)
+	}
+}
+
+// Aside is a section at the side of a stage, where the plate is its card.
+func Aside(th *theme.Theme, title string, body layout.Widget) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		return Stack(gtx, th.Sp.S2, kit.Text(th, th.T.Title, th.R.Fg, title), body)
 	}
 }
 

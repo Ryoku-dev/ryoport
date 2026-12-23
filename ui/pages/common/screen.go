@@ -7,7 +7,9 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"gioui.org/unit"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
@@ -50,6 +52,11 @@ func (s *Screen) Layout(gtx layout.Context, e *env.Env, r model.Resource, near, 
 // it reads as the picture and not as an icon that is lost in it. It rises and
 // clears up as near goes to 1.
 func Backdrop(gtx layout.Context, e *env.Env, r model.Resource, near float32) {
+	Faint(gtx, e.Th, near, func(size unit.Dp) layout.Widget { return Mark(e, r, size, e.Th.R.Fg) })
+}
+
+// Faint is Backdrop for any mark.
+func Faint(gtx layout.Context, th *theme.Theme, near float32, mark func(unit.Dp) layout.Widget) {
 	size := gtx.Constraints.Max
 	side := max(size.X, size.Y) * 7 / 10
 	at := image.Pt(size.X-side*8/10, (size.Y-side)/2-int(float32(gtx.Dp(8))*near))
@@ -58,7 +65,12 @@ func Backdrop(gtx layout.Context, e *env.Env, r model.Resource, near float32) {
 	}
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	defer op.Offset(at).Push(gtx.Ops).Pop()
-	defer paint.PushOpacity(gtx.Ops, .04+.04*near).Pop()
+	// Gio blends in linear light, where dark on light needs more to be as clear
+	clear := float32(.04)
+	if !th.R.Dark {
+		clear = .1
+	}
+	defer paint.PushOpacity(gtx.Ops, clear*(1+near)).Pop()
 	gtx.Constraints = layout.Exact(image.Pt(side, side))
-	Mark(e, r, gtx.Metric.PxToDp(side), e.Th.R.Fg)(gtx)
+	mark(gtx.Metric.PxToDp(side))(gtx)
 }

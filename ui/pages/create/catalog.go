@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -26,7 +27,7 @@ const (
 	cloudImages
 )
 
-var catalogSources = []string{"All", "Install media", "Cloud images"}
+var catalogSources = []string{"All", "Installers", "Cloud images"}
 
 type catalogID struct {
 	source catalogSource
@@ -49,7 +50,7 @@ type Catalog struct {
 	back                                kit.IconPlaque
 	localISO, install, retry            kit.Plaque
 	refresh                             kit.IconPlaque
-	table                               catalogTable
+	shelf                               catalogShelf
 	setup                               catalogSetup
 	source                              catalogSource
 	selected                            catalogID
@@ -68,7 +69,7 @@ type Catalog struct {
 func New() *Catalog {
 	c := &Catalog{focus: true}
 	c.search.Submit = true
-	c.table.rows = make(map[catalogID]*catalogRow)
+	c.shelf.marks = make(map[catalogID]*catalogMark)
 	c.setup.instant = NewInstant()
 	return c
 }
@@ -197,7 +198,7 @@ func (c *Catalog) toolbar(gtx layout.Context, e *env.Env) layout.Dimensions {
 			c.Refresh(e.Ops)
 		}
 		c.refresh.Kind, c.refresh.Small, c.refresh.Icon = kit.PlaqueQuiet, true, icons.Refresh
-		c.refresh.Description = "Refresh install media"
+		c.refresh.Description = "Refresh the installers"
 		return c.refresh.Layout(gtx, e.Th)
 	}
 	row := layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}
@@ -238,11 +239,11 @@ func (c *Catalog) results(gtx layout.Context, e *env.Env) layout.Dimensions {
 		case snap.Errors[store.SourceCatalog] != "":
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return c.mediaError(gtx, e) }))
 		case !snap.Loaded[store.SourceCatalog]:
-			children = append(children, layout.Rigid(kit.Text(e.Th, e.Th.T.Detail, e.Th.R.Fg2, "Loading install media…")))
+			children = append(children, layout.Rigid(kit.Text(e.Th, e.Th.T.Detail, e.Th.R.Fg2, "Loading the installers…")))
 		}
 	}
 	children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-		return c.layoutTable(gtx, e)
+		return c.layoutShelf(gtx, e)
 	}))
 	return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx, children...)
 }
@@ -250,9 +251,9 @@ func (c *Catalog) results(gtx layout.Context, e *env.Env) layout.Dimensions {
 func (c *Catalog) mediaError(gtx layout.Context, e *env.Env) layout.Dimensions {
 	c.install.Kind, c.install.Small = kit.PlaqueTonal, true
 	c.install.Label = "Retry"
-	message := "Couldn’t refresh install media"
+	message := "Couldn’t refresh the installers"
 	if !e.Snap.Host.Engine.Quickget {
-		message, c.install.Label = "Install media requires Quickget", "Install VM engine"
+		message, c.install.Label = "Installers need Quickget", "Install VM engine"
 	}
 	if c.install.Clicked(gtx) {
 		if e.Snap.Host.Engine.Quickget {
@@ -273,16 +274,16 @@ func (c *Catalog) catalogStatus(gtx layout.Context, e *env.Env) layout.Dimension
 	}
 	return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return kit.Working{Active: e.Focused}.Layout(gtx, e.Th) }),
-		layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, "Loading install media…")),
+		layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, "Loading the installers…")),
 	)
 }
 
 func (c *Catalog) filterSource(snap *store.Snapshot, source catalogSource) {
 	c.source, c.snapshot, c.picked = source, nil, c.selected.slug != ""
 	c.choosing, c.focusSetup, c.focus = false, false, true
-	c.table.list.ScrollTo(0)
+	c.shelf.list.ScrollTo(0)
 	c.updateResults(snap)
-	c.table.reveal(c.cursor)
+	c.shelf.reveal(c.cursor)
 }
 
 func (c *Catalog) updateResults(snap *store.Snapshot) {
@@ -293,9 +294,9 @@ func (c *Catalog) updateResults(snap *store.Snapshot) {
 	changed := query != c.query
 	c.query, c.snapshot = query, snap
 	c.hits, c.counts = catalogResults(snap.Catalog, c.source, query)
-	c.table.setGroups(c.hits)
+	c.shelf.setGroups(c.hits)
 	if changed {
-		c.table.list.ScrollTo(0)
+		c.shelf.list.ScrollTo(0)
 		c.setup.follow = false
 		c.picked = false
 	}
@@ -330,20 +331,33 @@ func (c *Catalog) choose(gtx layout.Context, index int, setup bool) {
 }
 
 func (c *Catalog) handleSearch(gtx layout.Context, e *env.Env) {
-	moved := 0
+	down, along := 0, 0
+	filters := []event.Filter{
+		key.Filter{Focus: &c.search.Editor, Name: key.NameUpArrow},
+		key.Filter{Focus: &c.search.Editor, Name: key.NameDownArrow},
+	}
+	// left and right are the caret's while there are words after it
+	if _, caret := c.search.Selection(); caret == c.search.Len() {
+		filters = append(filters, key.Filter{Focus: &c.search.Editor, Name: key.NameRightArrow})
+		if c.cursor > 0 {
+			filters = append(filters, key.Filter{Focus: &c.search.Editor, Name: key.NameLeftArrow})
+		}
+	}
 	for {
-		value, ok := gtx.Event(
-			key.Filter{Focus: &c.search.Editor, Name: key.NameUpArrow},
-			key.Filter{Focus: &c.search.Editor, Name: key.NameDownArrow},
-		)
+		value, ok := gtx.Event(filters...)
 		if !ok {
 			break
 		}
 		if press, ok := value.(key.Event); ok && press.State == key.Press {
-			if press.Name == key.NameUpArrow {
-				moved--
-			} else {
-				moved++
+			switch press.Name {
+			case key.NameUpArrow:
+				down--
+			case key.NameDownArrow:
+				down++
+			case key.NameLeftArrow:
+				along--
+			case key.NameRightArrow:
+				along++
 			}
 		}
 	}
@@ -358,12 +372,12 @@ func (c *Catalog) handleSearch(gtx layout.Context, e *env.Env) {
 		}
 	}
 	c.updateResults(e.Snap)
-	if len(c.hits) == 0 || (moved == 0 && !submit) {
+	if len(c.hits) == 0 || (down == 0 && along == 0 && !submit) {
 		return
 	}
-	index := min(max(0, c.cursor+moved), len(c.hits)-1)
+	index := c.shelf.under(min(max(0, c.cursor+along), len(c.hits)-1), down, len(c.hits))
 	c.choose(gtx, index, submit)
-	c.table.reveal(index)
+	c.shelf.reveal(index)
 }
 
 func stringIndex(values []string, value string) int {
