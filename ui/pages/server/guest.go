@@ -85,7 +85,11 @@ func (g *Guest) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		}}
 		return g.stage.Layout(gtx, e, header, scene)
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(header), layout.Flexed(1, text))
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(header), layout.Flexed(1, text), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Left: th.Sp.S4, Right: th.Sp.S4, Bottom: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return g.layoutRead(gtx, e, h.Alias, command)
+		})
+	}))
 }
 
 func (g *Guest) layoutText(gtx layout.Context, e *env.Env, alias, command string) layout.Dimensions {

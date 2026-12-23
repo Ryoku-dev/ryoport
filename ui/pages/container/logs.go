@@ -225,6 +225,9 @@ func (l *logsTab) layoutTools(gtx layout.Context, e *env.Env, single bool) layou
 		l.follow.Small, l.follow.Kind, l.follow.Icon, l.follow.Label = true, kit.PlaqueTonal, icons.Terminal, "In a terminal"
 		return l.follow.Layout(gtx, th)
 	}
+	if l.find != "" {
+		return common.Acts(gtx, th.Sp.S3, search, copyAll)
+	}
 	return common.Acts(gtx, th.Sp.S3, search, chips, copyAll, follow)
 }
 
