@@ -98,27 +98,18 @@ func (keys) Layout(gtx layout.Context, e *env.Env, shell *shell) {
 		}
 		switch action {
 		case shortcutPalette:
-			e.Nav.Palette = true
+			e.Nav.Find()
 		case shortcutSearch:
-			if e.Nav.Page == store.PageCreate || e.Nav.Page == store.PageActivity || e.Nav.Draft.Kind == env.DraftInstant || e.Nav.ReadingLog() {
+			// a log and the catalogue are searched where they are
+			if e.Nav.Page == store.PageCreate || e.Nav.Draft.Kind == env.DraftInstant || e.Nav.ReadingLog() {
 				e.Nav.FocusSearch()
 				gtx.Execute(op.InvalidateCmd{})
 				break
 			}
-			// Home and Settings are searched with the palette
-			if !e.Nav.Page.Section() {
-				e.Nav.Palette = true
-				break
-			}
-			if e.Class == env.Compact || e.Nav.Draft.Kind != env.DraftNone {
-				e.Nav.Clear()
-			}
-			e.Nav.FocusSearch()
-			e.Nav.Palette = false
-			gtx.Execute(op.InvalidateCmd{})
+			e.Nav.Find()
 		case shortcutNew:
 			e.Nav.Menu = &env.Menu{Acts: acts.New(e, ""), FromKey: true, Top: true}
-			e.Nav.Palette = false
+			e.Nav.Palette, e.Nav.Typing = false, ""
 			gtx.Execute(op.InvalidateCmd{})
 		case shortcutDestination:
 			if page := env.Destinations[found.Index].Page; env.Offers(page, e.Snap) {

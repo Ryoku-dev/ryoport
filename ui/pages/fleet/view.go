@@ -7,10 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/config"
@@ -23,13 +21,12 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
-// View is one section's list. Each section keeps its own, so its search,
-// filter, order and place survive a visit to another section.
+// View is one section's list. Each section keeps its own, so its filter,
+// order and place survive a visit to another section.
 type View struct {
-	page   store.Page
-	search kit.Search
-	chips  kit.Filters
-	chip   int
+	page  store.Page
+	chips kit.Filters
+	chip  int
 	// group is the only one shown, or empty for all.
 	group  string
 	groups kit.Plaque
@@ -47,8 +44,6 @@ type View struct {
 	up appkit.Press
 
 	ways kit.IconPlaque
-	// focused is set until something is typed after a key moved the reader here.
-	focused bool
 	// kept is the filter that was dropped for what is open, until the reader
 	// is back at the whole list.
 	kept *narrowing
@@ -58,8 +53,8 @@ type View struct {
 
 // narrowing is what a list is narrowed to.
 type narrowing struct {
-	chip          int
-	group, search string
+	chip         int
+	group, query string
 }
 
 // New makes the list of section page.
@@ -80,7 +75,9 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	v.beside = ""
 	if k := v.kept; k != nil {
 		v.chip, v.group, v.kept = k.chip, k.group, nil
-		v.search.SetText(k.search)
+		if !e.Nav.Palette && e.Nav.Query == "" {
+			e.Nav.Query = k.query
+		}
 	}
 	v.offers(gtx, e)
 	// the bar and the head ask which rows there are before the table is drawn
@@ -100,7 +97,7 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		tab = v.shelf.tab(e)
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutHead(gtx, e, tab) }),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutHead(gtx, e, shelves, tab) }),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: th.Sp.S3, Right: side, Left: side}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return v.layoutBody(gtx, e, shelves, tab) })
 		}),
@@ -110,19 +107,18 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 func (v *View) layoutBody(gtx layout.Context, e *env.Env, shelves bool, tab string) layout.Dimensions {
 	th := e.Th
 	var children []layout.FlexChild
-	if shelves {
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.shelf.layoutTabs(gtx, e) }))
-	}
 	if tab != shelfContainers {
 		e.Nav.Rows, e.Nav.Marked = nil, nil
 		children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			return v.shelf.Layout(gtx, e, tab, v.search.Text())
+			return v.shelf.Layout(gtx, e, tab)
 		}))
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 	}
-	rows := v.found(e)
-	if sectionCount(v.page, e.Snap.Resources) > 0 {
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutChips(gtx, e, rows) }))
+	rows := v.sifted(e)
+	if shelves && sectionCount(v.page, e.Snap.Resources) > 0 {
+		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Bottom: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return v.layoutChips(gtx, e) })
+		}))
 	}
 	if alerts := engineAlerts(e.Snap, v.page); len(alerts) > 0 && (v.page == store.PageMachines || sectionCount(v.page, e.Snap.Resources) > 0) {
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -153,7 +149,6 @@ func (v *View) Beside(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return layout.Inset{Top: th.Sp.S3, Right: th.Sp.S2, Bottom: th.Sp.S2, Left: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutUp(gtx, e) }),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutSearch(gtx, e, "Search") }),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if v.chip == 0 && v.group == "" {
 					return layout.Dimensions{}
@@ -163,7 +158,7 @@ func (v *View) Beside(gtx layout.Context, e *env.Env) layout.Dimensions {
 				return v.everything.Layout(gtx, th)
 			}),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				rows := filterRows(v.found(e), chipsOf(v.page)[v.chip].admits)
+				rows := v.sifted(e)
 				if len(rows) == 0 {
 					e.Nav.Rows = nil
 					none := "Nothing matches."
@@ -191,12 +186,12 @@ func (v *View) follow(e *env.Env) {
 	if !ok || !v.page.Lists(r.Kind) {
 		return
 	}
-	if !slices.ContainsFunc(filterRows(v.found(e), chipsOf(v.page)[v.chip].admits), func(r model.Resource) bool { return r.ID == id }) {
+	if !slices.ContainsFunc(v.found(e, e.Nav.Words()), func(r model.Resource) bool { return r.ID == id }) {
 		if v.kept == nil {
-			v.kept = &narrowing{v.chip, v.group, v.search.Text()}
+			v.kept = &narrowing{v.chip, v.group, e.Nav.Words()}
 		}
 		v.chip, v.group = 0, ""
-		v.search.SetText("")
+		e.Nav.Query, e.Nav.Typing = "", ""
 	}
 }
 
@@ -232,9 +227,10 @@ func headline(gtx layout.Context, e *env.Env, title string, how sentence) layout
 	)
 }
 
-// layoutHead is the title, how the section is, the search and what it makes.
-func (v *View) layoutHead(gtx layout.Context, e *env.Env, tab string) layout.Dimensions {
-	th := e.Th
+// layoutHead is the title, how the section is, its tabs or filters, how it is
+// shown and what it makes.
+func (v *View) layoutHead(gtx layout.Context, e *env.Env, shelves bool, tab string) layout.Dimensions {
+	th, some := e.Th, sectionCount(v.page, e.Snap.Resources)
 	title := func(gtx layout.Context) layout.Dimensions {
 		return headline(gtx, e, sectionTitle(v.page), sectionSentence(v.page, e.Snap))
 	}
@@ -249,6 +245,12 @@ func (v *View) layoutHead(gtx layout.Context, e *env.Env, tab string) layout.Dim
 			v.create.Label = "Run container"
 		}
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S1)}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if tab != shelfContainers || some == 0 || e.Class == env.Compact {
+					return layout.Dimensions{}
+				}
+				return layout.Inset{Right: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return v.layoutLook(gtx, e) })
+			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.create.Layout(gtx, th) }),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if v.ways.Clicked(gtx) {
@@ -259,91 +261,46 @@ func (v *View) layoutHead(gtx layout.Context, e *env.Env, tab string) layout.Dim
 			}),
 		)
 	}
-	placeholder := "Search " + strings.ToLower(sectionTitle(v.page))
-	if tab != shelfContainers {
-		placeholder = "Search " + strings.ToLower(tab)
+	var rise layout.Widget
+	switch {
+	case shelves:
+		rise = func(gtx layout.Context) layout.Dimensions { return v.shelf.layoutTabs(gtx, e) }
+	case some > 0:
+		rise = func(gtx layout.Context) layout.Dimensions { return v.layoutChips(gtx, e) }
 	}
-	search := func(gtx layout.Context) layout.Dimensions { return v.layoutSearch(gtx, e, placeholder) }
-	return common.Top(gtx, e, title, func(gtx layout.Context) layout.Dimensions {
-		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(360))
-		return search(gtx)
-	}, create)
+	return common.Top(gtx, e, title, rise, create)
 }
 
-func (v *View) layoutSearch(gtx layout.Context, e *env.Env, placeholder string) layout.Dimensions {
-	v.search.Submit = true
-	for {
-		got, ok := gtx.Event(
-			key.Filter{Focus: &v.search.Editor, Name: key.NameDownArrow},
-			key.Filter{Focus: &v.search.Editor, Name: key.NameUpArrow},
-		)
-		if !ok {
-			break
-		}
-		if press, ok := got.(key.Event); ok && press.State == key.Press {
-			delta := 1
-			if press.Name == key.NameUpArrow {
-				delta = -1
-			}
-			e.Nav.Move(delta)
-			gtx.Execute(op.InvalidateCmd{})
-		}
+// layoutLook chooses between tiles and a list.
+func (v *View) layoutLook(gtx layout.Context, e *env.Env) layout.Dimensions {
+	v.look.Labels, v.look.Selected = []string{"Tiles", "List"}, 0
+	if v.listed(e) {
+		v.look.Selected = 1
 	}
-	for {
-		got, ok := v.search.Update(gtx)
-		if !ok {
-			break
-		}
-		switch got.(type) {
-		case widget.ChangeEvent:
-			// the key that brings the reader here is not what they look for
-			if v.focused && v.search.Text() == "/" {
-				v.search.SetText("")
+	dims := v.look.Layout(gtx, e.Th)
+	if i, ok := v.look.Changed(); ok {
+		page := string(v.page)
+		e.Ops.UpdateSettings(func(settings *config.Settings) {
+			settings.Lists = slices.DeleteFunc(settings.Lists, func(p string) bool { return p == page })
+			if i == 1 {
+				settings.Lists = append(settings.Lists, page)
 			}
-			v.focused = false
-		case widget.SubmitEvent:
-			if e.Nav.Cursor == "" || !slices.Contains(e.Nav.Rows, e.Nav.Cursor) {
-				e.Nav.Move(-len(e.Nav.Rows) - 1)
-			}
-			if id := e.Nav.Cursor; id != "" && slices.Contains(e.Nav.Rows, id) {
-				gtx.Execute(key.FocusCmd{})
-				e.Nav.Select(id)
-			}
-		}
+		})
 	}
-	if e.Nav.Draft.Kind != env.DraftInstant && !e.Nav.ReadingLog() && e.Nav.TakeFocusSearch() {
-		v.search.Focus(gtx)
-		v.search.SetCaret(v.search.Len(), 0)
-		v.focused = true
-	}
-	v.search.Placeholder, v.search.Hint = placeholder, "/"
-	return appkit.Search(gtx, e.Th, &v.search)
+	return dims
 }
 
-func (v *View) layoutChips(gtx layout.Context, e *env.Env, rows []model.Resource) layout.Dimensions {
-	chips := chipsOf(v.page)
+// layoutChips are the filters, with how many rows each would show.
+func (v *View) layoutChips(gtx layout.Context, e *env.Env) layout.Dimensions {
+	chips, rows := chipsOf(v.page), v.grouped(e, e.Nav.Words())
+	if e.Nav.Palette && len(v.found(e, e.Nav.Words())) == 0 {
+		rows = v.grouped(e, "")
+	}
 	v.chips.Labels, v.chips.Counts = make([]string, len(chips)), make([]int, len(chips))
 	for i, c := range chips {
 		v.chips.Labels[i], v.chips.Counts[i] = c.label, len(filterRows(rows, c.admits))
 	}
 	v.chips.Selected = v.chip
-	looks := func(gtx layout.Context) layout.Dimensions {
-		v.look.Labels, v.look.Selected = []string{"Tiles", "List"}, 0
-		if v.listed(e) {
-			v.look.Selected = 1
-		}
-		dims := v.look.Layout(gtx, e.Th)
-		if i, ok := v.look.Changed(); ok {
-			page := string(v.page)
-			e.Ops.UpdateSettings(func(settings *config.Settings) {
-				settings.Lists = slices.DeleteFunc(settings.Lists, func(p string) bool { return p == page })
-				if i == 1 {
-					settings.Lists = append(settings.Lists, page)
-				}
-			})
-		}
-		return dims
-	}
 	named := groupsOf(v.page, e.Snap.Resources)
 	if a, b := v.groups.Clicked(gtx), v.pick.Clicked(gtx); a || b {
 		e.Nav.OpenMenu(v.groupActs(named))
@@ -374,38 +331,32 @@ func (v *View) layoutChips(gtx layout.Context, e *env.Env, rows []model.Resource
 		}
 		return dims
 	}
-	return layout.Inset{Bottom: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		beside := group
-		if gtx.Constraints.Max.X < gtx.Dp(760) {
-			beside = pick
-		}
-		line := func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx, layout.Rigid(filters), layout.Rigid(beside))
-		}
-		if gtx.Constraints.Max.X < gtx.Dp(580) {
-			looks = func(layout.Context) layout.Dimensions { return layout.Dimensions{} }
-		}
-		first := func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S4)}.Layout(gtx,
-				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints.Min.X = 0
-					dims := line(gtx)
-					dims.Size.X = gtx.Constraints.Max.X
-					return dims
-				}),
-				layout.Rigid(looks),
-			)
-		}
-		if gtx.Constraints.Max.X >= gtx.Dp(760) || v.group == "" {
-			return first(gtx)
-		}
-		return common.Stack(gtx, e.Th.Sp.S2, first, group)
-	})
+	beside := group
+	if gtx.Constraints.Max.X < gtx.Dp(760) {
+		beside = pick
+	}
+	line := func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx, layout.Rigid(filters), layout.Rigid(beside))
+	}
+	if gtx.Constraints.Max.X >= gtx.Dp(760) || v.group == "" {
+		return line(gtx)
+	}
+	return common.Stack(gtx, e.Th.Sp.S2, line, group)
 }
 
-// found are the section's rows in the chosen group that the search finds.
-func (v *View) found(e *env.Env) []model.Resource {
-	rows := rowsOf(e.Snap.Resources, v.page, v.search.Text())
+// sifted are the rows the list shows, by its filters and the bar's words.
+func (v *View) sifted(e *env.Env) []model.Resource {
+	return env.Sift(e.Nav, strings.ToLower(sectionTitle(v.page)), func(words string) []model.Resource { return v.found(e, words) })
+}
+
+// found are the rows the filters let through that hold words.
+func (v *View) found(e *env.Env, words string) []model.Resource {
+	return filterRows(v.grouped(e, words), chipsOf(v.page)[v.chip].admits)
+}
+
+// grouped are the section's rows in the chosen group that hold words.
+func (v *View) grouped(e *env.Env, words string) []model.Resource {
+	rows := rowsOf(e.Snap.Resources, v.page, words)
 	if v.group == "" {
 		return rows
 	}
@@ -474,16 +425,15 @@ func (v *View) layoutTable(gtx layout.Context, e *env.Env, rows []model.Resource
 	if !some {
 		return v.layoutEmpty(gtx, e)
 	}
-	rows = filterRows(rows, chipsOf(v.page)[v.chip].admits)
 	if len(rows) == 0 {
 		e.Nav.Rows, e.Nav.Marked = nil, nil
 		if v.everything.Clicked(gtx) {
 			v.chip, v.group = 0, ""
-			v.search.SetText("")
+			e.Nav.Query = ""
 		}
 		v.everything.Small, v.everything.Kind, v.everything.Icon, v.everything.Label = true, kit.PlaqueTonal, icons.Close, "Show everything"
 		title, body := "Nothing matches", "Try another word or another filter."
-		if v.search.Text() == "" {
+		if e.Nav.Query == "" {
 			title, body = "Nothing here", "No "+strings.ToLower(sectionTitle(v.page))+" are "+v.narrowed()+"."
 			if chipsOf(v.page)[v.chip].label == "Problems" {
 				title, body = "No problems", "Everything here is as it should be."

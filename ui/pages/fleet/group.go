@@ -126,12 +126,12 @@ func everyGroup(page store.Page, names []string) string {
 	return "Every " + groupWord(page)
 }
 
-// rowsOf are the section's rows that the search finds.
+// rowsOf are the section's rows that hold every word of query.
 func rowsOf(resources []model.Resource, page store.Page, query string) []model.Resource {
-	needle := foldedRunes(strings.TrimSpace(query))
+	words := strings.Fields(query)
 	rows := make([]model.Resource, 0, len(resources))
 	for _, r := range resources {
-		if page.Lists(r.Kind) && queryMatches(r, needle) {
+		if page.Lists(r.Kind) && !slices.ContainsFunc(words, func(word string) bool { return !queryMatches(r, foldedRunes(word)) }) {
 			rows = append(rows, r)
 		}
 	}

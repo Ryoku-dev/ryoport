@@ -118,12 +118,20 @@ in it needs you. Each section remembers what it had open while you visit the
 others; choosing the section you are already on closes it. Alt and Left goes
 back to where you were, across sections.
 
-**The bar.** At the foot of every page. It finds anything and runs any act on
-it, and grows into the palette when it is pressed or on Ctrl K. While a job
-runs it shows how far that is, and for a few seconds it says what just
-happened, with Undo where there is a way back; nothing pops up over the page.
-Every page ends above it, and on a page made of plates it glides under the main
-column (`env.Sheet.Column`, `env.Under`, `env.BarRoom`), so it covers nothing.
+**The bar.** At the foot of every page, and the only search there is, besides
+that in a log and in the catalogue, which look through their own words. It grows
+when it is pressed, on / or on Ctrl K, with its field where the bar was and what
+it finds over that. It finds anything and runs any act on it: things, what can
+be done to them, the engine's images, volumes and networks, and what happened.
+The list on screen narrows while one types and stays in sight, and what it shows
+is found first. Words no row holds, such as an act, leave the list whole. Tab,
+or a press on the list, keeps it narrowed: the bar then says to what, and gives
+the whole list back. Escape does too, and another page starts whole
+(`env.Nav.Query`, `env.Sift`). While a job runs it shows how far that is, and
+for a few seconds it says what just happened, with Undo where there is a way
+back; nothing pops up over the page. Every page ends above it, and on a page
+made of plates it glides under the main column (`env.Sheet.Column`, `env.Under`,
+`env.BarRoom`), so it covers nothing.
 
 **A question.** Enter answers it when the act is safe or the name has been
 typed. For an act that can't be taken back, Cancel has the focus.
@@ -140,7 +148,8 @@ ISO, and says how the container engine is.
 holds SSH servers and consoles; Containers holds containers, with tabs for the
 engine's images, volumes and networks. Tiles show each thing as Home does, and
 List is a table of the same rows in the same order; each section remembers
-which one you chose. Chips narrow both. A tile's acts and its checkbox show
+which one you chose. Filters where the plate rises beside the title narrow both;
+in Containers its tabs stand there and the filters under them. A tile's acts and its checkbox show
 while the pointer is on it. Rows are 40 dp, in columns that can be sorted, and
 keep their place whatever their state does, except that a machine moves between
 Running and Stopped. Servers group by the reader's own groups, containers by
@@ -311,8 +320,8 @@ Errors say what happened and what to do. Empty states offer the next step
 
 | Keys | Does |
 |---|---|
-| Ctrl K | find anything, or run any act on it |
-| / | search the list or the history (on Home and Settings it opens Find) |
+| / or Ctrl K | find anything, run any act on it, and narrow the list on screen |
+| Tab | in the bar: keep the list narrowed, and go on in it |
 | Up, Down, J, K, Page Up, Page Down, Home, End | move through the list, or scroll the open page |
 | Enter | open the row |
 | Ctrl Enter | its main act: open, connect or start |

@@ -280,7 +280,12 @@ var stylePages = []struct {
 	{"new-menu", func(w *testWindow) {
 		w.shell.nav.Menu = &env.Menu{Acts: acts.New(&env.Env{Snap: w.snapshot, Nav: &w.shell.nav}, ""), FromKey: true}
 	}},
-	{"palette", func(w *testWindow) { w.shell.nav.Palette = true }},
+	{"palette", func(w *testWindow) { w.shell.nav.Find() }},
+	{"find", func(w *testWindow) {
+		w.shell.nav.Narrow(store.PageContainers, "shop")
+		w.shell.nav.Find()
+	}},
+	{"narrowed", func(w *testWindow) { w.shell.nav.Narrow(store.PageServers, "atlas") }},
 	{"confirm", func(w *testWindow) {
 		w.shell.nav.Go(store.PageMachines)
 		w.shell.nav.Ask(env.Confirm{

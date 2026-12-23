@@ -37,7 +37,6 @@ type line struct {
 
 // View is the Activity page.
 type View struct {
-	search kit.Search
 	kinds  kit.Filters
 	kind   int
 	list   appkit.RowList
@@ -58,7 +57,11 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if gtx.Constraints.Max.X < gtx.Dp(560) {
 		side = th.Sp.S3
 	}
-	found := matching(e.Snap.Events, v.search.Text())
+	found := matching(e.Snap.Events, e.Nav.Words())
+	rows := env.Sift(e.Nav, "the history", func(words string) []model.Event { return ofKind(matching(e.Snap.Events, words), v.kind) })
+	if e.Nav.Palette && e.Nav.Found.Shown == 0 {
+		found = e.Snap.Events
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutHead(gtx, e) }),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -67,7 +70,7 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 					return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutJobs(gtx, e) }),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutKinds(gtx, e, found) }),
-						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return v.layoutHistory(gtx, e, found) }),
+						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return v.layoutHistory(gtx, e, rows) }),
 					)
 				}
 				open := fleet.Attention(e)
@@ -106,28 +109,13 @@ func (v *View) layoutNeeds(gtx layout.Context, e *env.Env, open []model.Alert) l
 
 func (v *View) layoutHead(gtx layout.Context, e *env.Env) layout.Dimensions {
 	th := e.Th
-	if e.Nav.TakeFocusSearch() {
-		v.search.Focus(gtx)
-	}
-	for {
-		if _, ok := v.search.Update(gtx); !ok {
-			break
-		}
-	}
 	title := func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
 			layout.Rigid(kit.Text(th, th.T.Section, th.R.Fg, "Activity")),
 			layout.Rigid(kit.Text(th, th.T.Body, th.R.Fg2, weekSentence(e.Snap.Events, e.Now))),
 		)
 	}
-	search := func(gtx layout.Context) layout.Dimensions {
-		v.search.Placeholder, v.search.Hint = "Search what happened", "/"
-		return appkit.Search(gtx, th, &v.search)
-	}
-	return common.Top(gtx, e, title, func(gtx layout.Context) layout.Dimensions {
-		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(360))
-		return search(gtx)
-	}, nil)
+	return common.Top(gtx, e, title, nil, nil)
 }
 
 // layoutJobs is what Ryoport is at now, each with a way to stop it.
@@ -201,16 +189,16 @@ func (v *View) layoutKinds(gtx layout.Context, e *env.Env, found []model.Event) 
 	return dims
 }
 
-func (v *View) layoutHistory(gtx layout.Context, e *env.Env, found []model.Event) layout.Dimensions {
+func (v *View) layoutHistory(gtx layout.Context, e *env.Env, rows []model.Event) layout.Dimensions {
 	th := e.Th
 	if len(e.Snap.Events) == 0 {
 		return kit.Empty{Icon: icons.History, Title: "Nothing has happened yet", Body: "What Ryoport does and what it notices is listed here."}.Layout(gtx, th)
 	}
-	groups := groupEvents(ofKind(found, v.kind), e.Now)
+	groups := groupEvents(rows, e.Now)
 	if len(groups) == 0 {
 		if v.clear.Clicked(gtx) {
 			v.kind = 0
-			v.search.SetText("")
+			e.Nav.Query = ""
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		v.clear.Small, v.clear.Kind, v.clear.Icon, v.clear.Label = true, kit.PlaqueTonal, icons.Close, "Show everything"

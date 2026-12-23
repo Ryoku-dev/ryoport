@@ -79,3 +79,23 @@ func TestRankPrefersWhatIsOpen(t *testing.T) {
 		}
 	}
 }
+
+// The list on screen is what the reader looks at, so what it shows for the
+// words is first. An act that is asked for by name still wins, and what only
+// happened once is last.
+func TestRankPutsThePageFirst(t *testing.T) {
+	items := []rankItem{
+		{Label: "db", Terms: "container", Thing: true},
+		{Label: "db-primary", Terms: "server", Thing: true, Page: true},
+		{Label: "Restart: db-primary", Terms: "server"},
+		{Label: "db-primary is 93% full", Past: true},
+		{Label: "nginx:1.27", Terms: "image", Kept: true},
+		{Label: "web", Terms: "container nginx:1.27", Thing: true, Page: true},
+		{Label: "Logs: nginx on web-1", Terms: "service"},
+	}
+	for query, want := range map[string][]int{"db": {1, 0}, "restart db": {2}, "nginx": {5, 6, 4}, "": {1, 5}, "93%": {3}, "logs": {6}, "nginx:1.27": {4, 5}} {
+		if got := rank(query, items); len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
+			t.Errorf("rank(%q) = %v, want %v first", query, got, want)
+		}
+	}
+}

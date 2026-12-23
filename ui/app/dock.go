@@ -15,6 +15,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoport/internal/model"
+	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
@@ -26,14 +27,14 @@ import (
 
 const (
 	dockWidth     = unit.Dp(460)
-	dockHeight    = unit.Dp(48)
+	dockHeight    = palettepage.BarHeight
 	paletteWidth  = unit.Dp(640)
 	paletteHeight = unit.Dp(560)
 )
 
-// dock is the bar at the foot of the page, in a notch of its plate. It finds
-// and runs anything: pressed, it grows into the palette and the plate's edge
-// makes room for it. While rows are chosen it holds what can be done to them,
+// dock is the bar at the foot of the page, in a notch of its plate. It is the
+// one search: it narrows the list on screen, and finds and runs anything.
+// Pressed, it grows into the palette and the plate's edge makes room for it. While rows are chosen it holds what can be done to them,
 // and while something is made it fills up with how far that is. On a page made
 // of several plates it slides under one of them and is as wide as that, so
 // nothing on them is cut.
@@ -47,11 +48,18 @@ type dock struct {
 	scrim         kit.Click
 	bar           acts.Bar
 	clear         kit.Plaque
-	tray          image.Point
-	notice        notice
-	rect, rest    image.Rectangle
-	amount        float32
-	shown         bool
+	// whole gives back the list the bar's words narrowed.
+	whole kit.IconPlaque
+	// tall is how high the open bar stands, and list whether a list shows
+	// behind it that must stay in sight.
+	tall       appkit.Glide
+	high       int
+	list       bool
+	tray       image.Point
+	notice     notice
+	rect, rest image.Rectangle
+	amount     float32
+	shown      bool
 }
 
 // Place settles where the bar is in this frame, in the window's pixels, over
@@ -80,7 +88,7 @@ func (d *dock) Place(gtx layout.Context, e *env.Env, area image.Rectangle) image
 	switch {
 	case len(e.Nav.Marked) > 0 && d.tray.X > 0:
 		size = d.tray
-	case e.Class == env.Compact && !d.notice.showing:
+	case e.Class == env.Compact && !d.notice.showing && !looking(e.Nav):
 		size = image.Point{X: size.X}
 	case e.Class == env.Compact:
 		size.X = area.Dx() - 2*gtx.Dp(e.Th.Sp.S5)
@@ -91,12 +99,18 @@ func (d *dock) Place(gtx layout.Context, e *env.Env, area image.Rectangle) image
 	x := max(0, min(area.Dx()-size.X, middle-size.X/2)) + area.Min.X
 	d.rest = image.Rect(x, area.Max.Y-size.Y, x+size.X, area.Max.Y)
 	margin := gtx.Dp(e.Th.Sp.S5)
-	full := image.Pt(min(gtx.Dp(paletteWidth), area.Dx()-2*margin), min(gtx.Dp(paletteHeight), area.Dy()-2*margin))
+	full := image.Pt(min(gtx.Dp(paletteWidth), area.Dx()-2*margin), min(int(d.tall.To(gtx, e.Th, float32(min(d.high, gtx.Dp(paletteHeight))))), area.Dy()-2*margin))
 	mix := func(from, to int) int { return from + int(float32(to-from)*d.amount) }
 	size = image.Pt(mix(size.X, full.X), mix(size.Y, full.Y))
 	x = area.Min.X + max(0, min(area.Dx()-size.X, mix(middle, area.Dx()/2)-size.X/2))
 	d.rect = image.Rect(x, area.Max.Y-size.Y, x+size.X, area.Max.Y)
 	return d.rect
+}
+
+// looking is a page to look round on, where the bar shows on a small window
+// too. What is open there needs the room itself.
+func looking(n *env.Nav) bool {
+	return n.Selected == "" && n.Draft.Kind == env.DraftNone && n.Page != store.PageCreate && n.Page != store.PageSettings
 }
 
 func (d *dock) target() float32 {
@@ -109,11 +123,12 @@ func (d *dock) target() float32 {
 func (d *dock) Layout(gtx layout.Context, e *env.Env, p *palettepage.Palette) {
 	th, open := e.Th, e.Nav.Palette
 	if open && !d.shown {
-		p.Open(gtx)
+		p.Open(gtx, e)
+		d.high = gtx.Dp(paletteHeight)
 	}
 	d.shown = open
 	if d.press.Clicked(gtx) {
-		e.Nav.Palette = true
+		e.Nav.Find()
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	if d.scrim.Clicked(gtx) && open {
@@ -126,14 +141,21 @@ func (d *dock) Layout(gtx layout.Context, e *env.Env, p *palettepage.Palette) {
 	window, macro := gtx.Constraints.Max, op.Record(gtx.Ops)
 	shown := min(1, max(0, d.amount))
 	if open {
+		d.list = e.Nav.Found.All > 0
+	}
+	shade := .8 * shown
+	if d.list {
+		shade = 0
+	}
+	if open {
 		pass := pointer.PassOp{}.Push(gtx.Ops)
 		d.scrim.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			paint.FillShape(gtx.Ops, palette.WithAlpha(th.R.Scrim, .8*shown), clip.Rect{Max: window}.Op())
+			paint.FillShape(gtx.Ops, palette.WithAlpha(th.R.Scrim, shade), clip.Rect{Max: window}.Op())
 			return layout.Dimensions{Size: window}
 		})
 		pass.Pop()
 	} else if shown > 0 {
-		paint.FillShape(gtx.Ops, palette.WithAlpha(th.R.Scrim, .8*shown), clip.Rect{Max: window}.Op())
+		paint.FillShape(gtx.Ops, palette.WithAlpha(th.R.Scrim, shade), clip.Rect{Max: window}.Op())
 	}
 
 	spec := th.Spec()
@@ -150,9 +172,13 @@ func (d *dock) Layout(gtx layout.Context, e *env.Env, p *palettepage.Palette) {
 	switch {
 	case open:
 		p.Layout(body, e)
+		if d.high != p.High {
+			d.high = p.High
+			gtx.Execute(op.InvalidateCmd{})
+		}
 	case len(e.Nav.Marked) > 0:
 		d.layoutTray(body, e)
-	case e.Class != env.Compact || d.notice.showing:
+	case e.Class != env.Compact || d.notice.showing || looking(e.Nav):
 		d.layoutBar(body, e)
 	}
 	inside.Pop()
@@ -168,14 +194,22 @@ func (d *dock) Layout(gtx layout.Context, e *env.Env, p *palettepage.Palette) {
 func (d *dock) layoutBar(gtx layout.Context, e *env.Env) layout.Dimensions {
 	th, size := e.Th, gtx.Constraints.Max
 	corner := th.Spec().Corner.Search
-	words, note := "Find, go to, or run something", "Ctrl K"
+	words, note, ink := "Find, go to, or run something", "Ctrl K", th.R.Fg2
+	found, narrowed := e.Nav.Found, e.Nav.Query != "" && e.Nav.Found.All > 0
+	if found.All > 0 {
+		words = "Search " + found.What + " or anything else"
+	}
 	if job, ok := running(e.Snap.Jobs); ok {
-		words, note = job.Title+": "+job.Phase, format.Percent(job.Progress)
+		words, note, ink = job.Title+": "+job.Phase, format.Percent(job.Progress), th.R.Fg
 		done := clip.Rect(image.Rect(0, 0, int(float32(size.X)*d.making.To(gtx, th, float32(job.Progress))), size.Y)).Push(gtx.Ops)
 		kit.FillPart(gtx, th, image.Rectangle{Max: size}, corner, palette.WithAlpha(th.R.Gold, .26))
 		done.Pop()
 	}
+	if narrowed {
+		words, note, ink = "Only “"+e.Nav.Query+"”", strconv.Itoa(found.Shown)+" of "+strconv.Itoa(found.All), th.R.Fg
+	}
 	if d.notice.showing {
+		narrowed = false
 		d.notice.light(gtx, e, size, corner)
 	}
 	inset := layout.Inset{Left: th.Sp.S4, Right: th.Sp.S4}
@@ -188,18 +222,37 @@ func (d *dock) layoutBar(gtx layout.Context, e *env.Env) layout.Dimensions {
 			return inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
 					layout.Rigid(appkit.Icon(th, icons.Search, 20, th.R.Fg)),
-					layout.Flexed(1, kit.Text(th, th.T.Body, th.R.Fg2, words)),
+					layout.Flexed(1, kit.Text(th, th.T.Body, ink, words)),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						if note != "Ctrl K" || size.X < gtx.Dp(400) {
 							return layout.Dimensions{}
 						}
 						return kit.Text(th, th.T.Caption, th.R.Fg3, "? for all keys")(gtx)
 					}),
-					layout.Rigid(kit.Text(th, th.T.MonoSm, th.R.Fg2, note)),
+					layout.Rigid(kit.Text(th, th.T.MonoSm, ink, note)),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						if !narrowed {
+							return layout.Dimensions{}
+						}
+						return layout.Dimensions{Size: image.Pt(gtx.Dp(28), 0)}
+					}),
 				)
 			})
 		})
 	})
+	if d.whole.Clicked(gtx) {
+		e.Nav.Query = ""
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if narrowed {
+		layout.E.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min = image.Point{}
+			return layout.Inset{Right: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				d.whole.Small, d.whole.Kind, d.whole.Icon, d.whole.Description = true, kit.PlaqueQuiet, icons.Close, "Show the whole list"
+				return d.whole.Layout(gtx, th)
+			})
+		})
+	}
 	if d.notice.showing {
 		// over the bar's own press, so its Undo is not also a press of the bar
 		layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {

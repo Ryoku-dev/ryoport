@@ -16,7 +16,7 @@ const (
 	topNarrow = unit.Dp(560)
 	// riseMost is wider than any row of tabs, in pixels: it is measured first.
 	riseMost = 4096
-	// Tabs and searches start at one place on every page, or on the next step
+	// Tabs and filters start at one place on every page, or on the next step
 	// after it where the title is longer.
 	riseAt   = unit.Dp(400)
 	riseStep = unit.Dp(40)
@@ -24,7 +24,7 @@ const (
 
 // Top is a page's first line. The title and the tools stand on the window
 // itself, one at each end, and the page's plate rises between them with rise
-// on it: its tabs or its search. Where that does not fit, rise is the first
+// on it: its tabs or its filters. Where that does not fit, rise is the first
 // line on the plate.
 func Top(gtx layout.Context, e *env.Env, title, rise, tools layout.Widget) layout.Dimensions {
 	th := e.Th
@@ -59,7 +59,7 @@ func Top(gtx layout.Context, e *env.Env, title, rise, tools layout.Widget) layou
 		}
 		y += pad / 2
 		e.Sheet.NW, e.Sheet.NE = image.Pt(width, y), image.Point{}
-		return underTop(gtx, y, pad, measureRise(gtx, rise, width-2*pad), put)
+		return underTop(gtx, y, pad, pad, measureRise(gtx, rise, width-2*pad), put)
 	}
 	set, setCall := measure(tools, room*6/10)
 	name, nameCall := measure(title, room-set.X-4*pad)
@@ -110,7 +110,8 @@ func Top(gtx layout.Context, e *env.Env, title, rise, tools layout.Widget) layou
 		return layout.Dimensions{Size: image.Pt(width, foot)}
 	}
 	e.Sheet.NW.X = width
-	return underTop(gtx, foot, pad, measureRise(gtx, rise, width-2*pad), put)
+	side := gtx.Dp(th.Sp.S5) // where the rows under it start
+	return underTop(gtx, foot, pad, side, measureRise(gtx, rise, width-2*side), put)
 }
 
 type risen struct {
@@ -128,11 +129,11 @@ func measureRise(gtx layout.Context, rise layout.Widget, width int) (out risen) 
 	return out
 }
 
-func underTop(gtx layout.Context, y, pad int, rise risen, put func(image.Point, op.CallOp)) layout.Dimensions {
+func underTop(gtx layout.Context, y, gap, side int, rise risen, put func(image.Point, op.CallOp)) layout.Dimensions {
 	width := gtx.Constraints.Max.X
 	if rise.size.Y == 0 {
 		return layout.Dimensions{Size: image.Pt(width, y)}
 	}
-	put(image.Pt(pad, y+pad), rise.call)
-	return layout.Dimensions{Size: image.Pt(width, y+pad+rise.size.Y)}
+	put(image.Pt(side, y+gap), rise.call)
+	return layout.Dimensions{Size: image.Pt(width, y+gap+rise.size.Y)}
 }

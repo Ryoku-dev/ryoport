@@ -145,7 +145,7 @@ func (s *shell) route(selected model.ID, page store.Page) {
 	if page != s.nav.Page {
 		s.nav.Go(page)
 	}
-	s.nav.Palette = false
+	s.nav.Palette, s.nav.Typing = false, ""
 	if page == store.PageCreate {
 		s.store.LoadCatalog(false)
 	}
@@ -252,6 +252,7 @@ func (s *shell) Frame(frame gioapp.FrameEvent, ops *op.Ops, snapshot *store.Snap
 	paint.Fill(gtx.Ops, windowPlane(e.Th))
 	s.overlays.pointer.Update(gtx, e)
 	s.overlays.hear(gtx, e, &s.dock.notice)
+	s.nav.Settle()
 	s.nav.Rows = nil // the list drawn in this frame says which rows there are
 	s.Layout(gtx, e)
 	s.overlays.Layout(gtx, e, s)

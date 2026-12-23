@@ -1,6 +1,7 @@
 package palette
 
 import (
+	"image"
 	"maps"
 	"slices"
 	"strconv"
@@ -9,20 +10,31 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
+	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/acts"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
+	"github.com/ryoku-dev/ryoport/ui/pages/fleet"
 	"github.com/ryoku-dev/ryoport/ui/pages/server"
 )
 
-const resultHeight = 42
+const (
+	resultHeight = 44
+	resultGap    = 4
+	// beside a list that narrows, only the best few show, so the list does too
+	resultsBeside = 5
+	// eventsMost is how many past events are among the results.
+	eventsMost = 3
+)
 
 type Palette struct {
 	search   kit.Search
@@ -30,6 +42,10 @@ type Palette struct {
 	clicks   map[string]*appkit.Press
 	selected int
 	query    string
+	// opened is set until something is typed after the bar opened.
+	opened bool
+	// High is how tall the bar wants to be, in pixels.
+	High int
 }
 
 type entry struct {
@@ -42,17 +58,20 @@ type entry struct {
 	icon  *widget.Icon
 	run   func()
 
-	main, grave, here, thing bool
+	main, grave, here, thing, page, past, kept bool
 }
 
 func New() *Palette {
 	return &Palette{clicks: make(map[string]*appkit.Press)}
 }
 
-func (p *Palette) Open(gtx layout.Context) {
+// Open starts with what the list on screen is narrowed to, to change or to
+// type over.
+func (p *Palette) Open(gtx layout.Context, e *env.Env) {
+	p.search.SetText(e.Nav.Typing)
 	p.search.Focus(gtx)
-	// what was looked for last time is there to use again, or to type over
 	p.search.SetCaret(p.search.Len(), 0)
+	p.query, p.opened = strings.TrimSpace(e.Nav.Typing), true
 	p.selected, p.list.Position = 0, layout.Position{}
 }
 
@@ -61,13 +80,32 @@ func (p *Palette) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return layout.Dimensions{}
 	}
 
+	if p.opened && p.search.Text() != e.Nav.Typing {
+		p.opened = false
+		if p.search.Text() == "/" {
+			// the key that opened the bar is not what they look for
+			p.search.SetText(e.Nav.Typing)
+			p.search.SetCaret(p.search.Len(), 0)
+		}
+	}
 	query := strings.TrimSpace(p.search.Text())
 	entries := p.entries(e, query)
 	items := make([]rankItem, len(entries))
 	for i, item := range entries {
-		items[i] = rankItem{Label: item.label, Terms: item.terms, Main: item.main, Grave: item.grave, Here: item.here, Thing: item.thing}
+		items[i] = rankItem{Label: item.label, Terms: item.terms, Main: item.main, Grave: item.grave, Here: item.here, Thing: item.thing, Page: item.page, Past: item.past, Kept: item.kept}
 	}
-	results := rank(query, items)
+	past := 0
+	results := slices.DeleteFunc(rank(query, items), func(i int) bool {
+		if entries[i].past {
+			past++
+		}
+		return entries[i].past && past > eventsMost
+	})
+	if e.Nav.Typing != query || query != p.query {
+		// the page was drawn before the bar
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	e.Nav.Typing = query
 	if query != p.query {
 		p.query = query
 		p.selected = 0
@@ -105,6 +143,7 @@ func (p *Palette) handleKeys(gtx layout.Context, e *env.Env, results []int) (int
 			key.Filter{Focus: focus, Name: key.NameReturn},
 			key.Filter{Focus: focus, Name: key.NameEnter},
 			key.Filter{Focus: focus, Name: key.NameEscape},
+			key.Filter{Focus: focus, Name: key.NameTab},
 		)
 		if !ok {
 			break
@@ -130,30 +169,50 @@ func (p *Palette) handleKeys(gtx layout.Context, e *env.Env, results []int) (int
 			}
 		case key.NameEscape:
 			e.Nav.Back()
+			gtx.Execute(op.InvalidateCmd{})
 			return 0, false, true
+		case key.NameTab:
+			// on to the list, which keeps to what was typed
+			if e.Nav.Found.All > 0 {
+				e.Nav.Palette = false
+				if len(e.Nav.Rows) > 0 {
+					e.Nav.Cursor = e.Nav.Rows[0]
+				}
+				gtx.Execute(key.FocusCmd{})
+				gtx.Execute(op.InvalidateCmd{})
+				return 0, false, true
+			}
 		}
 	}
 	return 0, false, false
 }
 
-// lines lays the field and what it finds out in the room the bar opens.
+// lines lays out the field, where the bar was, and over it what it finds.
 func (p *Palette) lines(gtx layout.Context, e *env.Env, entries []entry, results []int) layout.Dimensions {
-	return layout.UniformInset(e.Th.Sp.S3).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	th, found := e.Th, e.Nav.Found
+	field := appkit.SearchHeight(th)
+	under := max(0, BarHeight-field) / 2
+	shown := len(results)
+	if found.All > 0 {
+		shown = min(shown, resultsBeside)
+	}
+	rows := unit.Dp(max(2, shown)*(resultHeight+resultGap) - resultGap)
+	p.High = gtx.Dp(th.Sp.S3 + rows + th.Sp.S2 + field + under)
+	line := gtx.Dp(captionHigh)
+	if found.All > 0 {
+		p.High += line
+	}
+	return layout.Inset{Top: th.Sp.S3, Bottom: under, Left: th.Sp.S3, Right: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				p.search.Placeholder, p.search.Hint = "Find anything, or say what to do", "Esc"
-				return appkit.Search(gtx, e.Th, &p.search)
-			}),
-			layout.Rigid(layout.Spacer{Height: e.Th.Sp.S2}.Layout),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				if len(results) == 0 {
 					return p.empty(gtx, e)
 				}
 				p.list.Clear = true
-				return p.list.Layout(gtx, e.Th, len(results), func(gtx layout.Context, i int) layout.Dimensions {
+				return p.list.Layout(gtx, th, len(results), func(gtx layout.Context, i int) layout.Dimensions {
 					bottom := unit.Dp(0)
 					if i+1 < len(results) {
-						bottom = 4
+						bottom = resultGap
 					}
 					item := entries[results[i]]
 					return layout.Inset{Bottom: bottom}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -161,6 +220,43 @@ func (p *Palette) lines(gtx layout.Context, e *env.Env, entries []entry, results
 					})
 				})
 			}),
+			layout.Rigid(layout.Spacer{Height: th.Sp.S2}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if found.All == 0 {
+					return layout.Dimensions{}
+				}
+				gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, line))
+				return p.layoutFound(gtx, e, found)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				p.search.Placeholder, p.search.Hint = "Find anything, or say what to do", "Esc"
+				return appkit.Search(gtx, th, &p.search)
+			}),
+		)
+	})
+}
+
+// BarHeight is how tall the bar is while it rests.
+const (
+	BarHeight   = unit.Dp(48)
+	captionHigh = unit.Dp(24)
+)
+
+// layoutFound says what the words do to the list on screen, and which keys
+// keep that or undo it.
+func (p *Palette) layoutFound(gtx layout.Context, e *env.Env, found env.Found) layout.Dimensions {
+	th, says, keys := e.Th, "Type to narrow "+found.What+", and to find anything else", "Esc closes"
+	switch {
+	case p.query != "" && found.Shown == 0:
+		says, keys = "Not found in "+found.What+", so the list stays whole", "Esc closes"
+	case p.query != "":
+		says, keys = "The list shows "+strconv.Itoa(found.Shown)+" of "+strconv.Itoa(found.All), "Tab keeps it, Esc clears"
+	}
+	return layout.Inset{Left: th.Sp.S1, Right: th.Sp.S1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Min.Y = 0
+		return layout.Flex{Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
+			layout.Flexed(1, kit.Text(th, th.T.Caption, th.R.Fg2, says)),
+			layout.Rigid(kit.Text(th, th.T.Caption, th.R.Fg3, keys)),
 		)
 	})
 }
@@ -228,7 +324,8 @@ func (p *Palette) empty(gtx layout.Context, e *env.Env) layout.Dimensions {
 }
 
 func (p *Palette) execute(e *env.Env, item entry) {
-	e.Nav.Palette = false
+	// the words led here and are done with
+	e.Nav.Palette, e.Nav.Typing = false, ""
 	if item.run != nil {
 		item.run()
 	}
@@ -270,7 +367,7 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 	}
 	elsewhere := hostedNames(e)
 	add := func(id model.ID, name, detail, terms string, icon *widget.Icon) {
-		out = append(out, entry{key: "resource:" + string(id), label: name, detail: detail, terms: terms, icon: icon, thing: true, run: func() { e.Nav.Select(id) }})
+		out = append(out, entry{key: "resource:" + string(id), label: name, detail: detail, terms: terms, icon: icon, thing: true, page: e.Nav.Page.Lists(id.Kind()), run: func() { e.Nav.Select(id) }})
 		if query != "" {
 			whose := name
 			if kind := id.Kind(); elsewhere[name] && (kind == model.KindMachine || kind == model.KindContainer) {
@@ -319,6 +416,10 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 			}})
 		}
 	}
+	if len([]rune(query)) > 1 {
+		out = append(out, keptEntries(e)...)
+		out = append(out, pastEntries(e)...)
+	}
 	for _, act := range acts.New(e, "") {
 		out = append(out, entry{key: "new:" + act.ID, label: act.Label, terms: "create make vm virtual", icon: act.Icon, run: act.Run})
 	}
@@ -340,6 +441,44 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 		entry{key: "action:keys", label: "Show the keys", detail: "Every key and what it does", shortcut: "?", terms: "help shortcuts keyboard", icon: icons.Description, run: func() { e.Nav.Help = true }},
 		entry{key: "action:check-update", label: "Check for updates", detail: "Look for a newer Ryoport", terms: "release version", icon: icons.Update, run: e.Ops.CheckUpdate},
 	)
+}
+
+// keptEntries are the engine's images, volumes and networks. Each leads to its
+// own line in the list of them.
+func keptEntries(e *env.Env) []entry {
+	kept := e.Snap.Storage
+	if e.Snap.Host.Containers.Reachable && kept.At.IsZero() && kept.Error == "" && !kept.Loading {
+		e.Ops.RefreshStorage()
+	}
+	var out []entry
+	for _, shelf := range fleet.Kept(e.Snap) {
+		for _, name := range shelf.Names {
+			here := e.Nav.Page == store.PageContainers && e.Nav.Tab(env.EngineTab) == shelf.Tab
+			out = append(out, entry{key: "kept:" + shelf.Tab + ":" + name, label: name, detail: shelf.What, terms: shelf.What + " " + shelf.Tab, icon: icons.HardDrive, thing: here, page: here, kept: true, run: func() {
+				e.Nav.Narrow(store.PageContainers, name)
+				e.Nav.SetTab(env.EngineTab, shelf.Tab)
+			}})
+		}
+	}
+	return out
+}
+
+// pastEntries are what happened, the newest first and each once.
+func pastEntries(e *env.Env) []entry {
+	var out []entry
+	events := slices.Clone(e.Snap.Events)
+	slices.SortStableFunc(events, func(a, b model.Event) int { return b.At.Compare(a.At) })
+	seen := make(map[string]bool)
+	for _, event := range events {
+		if seen[event.Text] {
+			continue
+		}
+		seen[event.Text] = true
+		out = append(out, entry{key: "past:" + event.Text, label: event.Text, detail: "Happened " + format.Ago(event.At, e.Now), terms: "history activity event " + event.Detail, icon: icons.History, past: true, run: func() {
+			e.Nav.Narrow(store.PageActivity, event.Text)
+		}})
+	}
+	return out
 }
 
 // remoteEntries are the acts on what the servers run: their services, those

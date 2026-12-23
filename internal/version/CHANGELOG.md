@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.1.8
+
+- **One search instead of two.** The bar at the foot of every page is the only search now. Type in it and the list you look at narrows at once, while what matches elsewhere and what can be done stands above the words. What the list shows comes first.
+- Tab, or a press on the list, keeps it narrowed. The bar then says to what, with a button for the whole list. Escape gives it back too.
+- / and Ctrl K both open it. It also finds images, volumes, networks and what happened.
+- Pages have more room: filters and tabs stand beside the title, where the second search was.
+- The bar shows on small windows too, so the search is there without a keyboard.
+- **Tabs stay where they are.** On a machine, a server or a container they moved to the side when you left Overview, so the next press could land on another one.
+- Tiles take their full size again when a filter is cleared under the pointer.
+
 ## v2.1.7
 
 - **Tiles can be compared.** The load on the tiles of servers and containers stands on one scale, from nothing to 100%. Before, one at 19% could look as busy as one at 100%.

@@ -131,7 +131,8 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 	default:
 		rows = held(rows, w.order)
 	}
-	if !pointed || w.live > count {
+	// a list that got longer or shorter is another one, also under the pointer
+	if !pointed || len(rows) != len(w.order) {
 		w.live = count
 		if off := slices.IndexFunc(rows, func(r model.Resource) bool {
 			return r.Kind == model.KindConsole || w.page == store.PageMachines && machineRank(r) == machineOff

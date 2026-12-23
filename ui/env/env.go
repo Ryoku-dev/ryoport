@@ -101,9 +101,14 @@ type Nav struct {
 	Selected model.ID
 	Draft    Draft
 	Palette  bool
-	Confirm  *Confirm
-	Prompt   *Prompt
-	Menu     *Menu
+	// Typing is what the open bar holds, and Query what the list on screen
+	// stays narrowed to once the bar closed. Found is what that list made of
+	// them when it was last drawn.
+	Typing, Query string
+	Found         Found
+	Confirm       *Confirm
+	Prompt        *Prompt
+	Menu          *Menu
 	// Help is the sheet of keys.
 	Help bool
 
@@ -129,6 +134,63 @@ type Nav struct {
 	scroll             float32
 	opened             model.ID
 	from               image.Rectangle
+}
+
+// Found is how many of the All rows on screen the bar's words find. All is 0
+// on a page without a list.
+type Found struct {
+	Shown, All int
+	// What names the rows, as in "Search servers".
+	What string
+}
+
+// Find opens the bar, with what the list is narrowed to there to change.
+func (n *Nav) Find() {
+	if !n.Palette {
+		n.Palette, n.Typing, n.Query = true, n.Query, ""
+	}
+}
+
+// Words are what the list on screen is narrowed to now.
+func (n *Nav) Words() string {
+	if n.Palette {
+		return n.Typing
+	}
+	return n.Query
+}
+
+// Sift says which rows the list shows: those found finds for the bar's words.
+// While somebody types what no row holds, such as an act or the name of
+// something elsewhere, the list stays whole.
+func Sift[T any](n *Nav, what string, found func(words string) []T) []T {
+	words, all := n.Words(), found("")
+	rows := all
+	if words != "" {
+		rows = found(words)
+	}
+	n.Found = Found{Shown: len(rows), All: len(all), What: what}
+	if n.Palette && len(rows) == 0 {
+		return all
+	}
+	return rows
+}
+
+// Settle comes before a frame: words that found something in the list stay
+// when the bar closed over them.
+func (n *Nav) Settle() {
+	if !n.Palette && n.Typing != "" {
+		if n.Found.Shown > 0 && n.Query == "" {
+			n.Query = n.Typing
+		}
+		n.Typing = ""
+	}
+	n.Found = Found{}
+}
+
+// Narrow goes to page p with its list narrowed to query.
+func (n *Nav) Narrow(p store.Page, query string) {
+	n.Go(p)
+	n.Query = query
 }
 
 // place is a page and what is open in it.
@@ -178,14 +240,18 @@ func (n *Nav) enter(p store.Page) {
 	n.Draft = Draft{}
 	n.draftFromCatalogue = false
 	n.Palette, n.Help, n.Menu = false, false, nil
+	n.Typing, n.Query = "", ""
 }
 
 // Go changes page. Going to the section already shown returns it to its
 // overview, so its destination is also the way back to the top.
 func (n *Nav) Go(p store.Page) {
 	if p == n.Page && p.Section() {
+		if n.Selected == "" && n.Draft.Kind == DraftNone {
+			n.Query = ""
+		}
 		n.Clear()
-		n.Palette = false
+		n.Palette, n.Typing = false, ""
 		return
 	}
 	n.enter(p)
@@ -309,11 +375,13 @@ func (n *Nav) Back() bool {
 	case n.Help:
 		n.Help = false
 	case n.Palette:
-		n.Palette = false
+		n.Palette, n.Typing = false, ""
 	case n.Draft.Kind != DraftNone:
 		n.CloseDraft()
 	case n.Page == store.PageCreate:
 		n.enter(store.PageMachines)
+	case n.Query != "" && n.Selected == "" && len(n.Marked) == 0:
+		n.Query = ""
 	case n.Page == store.PageActivity || n.Page == store.PageSettings:
 		n.enter(store.PageHome)
 	case len(n.Marked) > 0:
@@ -346,8 +414,8 @@ func (n *Nav) SetTab(k model.Kind, tab string) {
 
 func (n *Nav) Ask(c Confirm) { n.Confirm = &c }
 
-// FocusSearch asks the section's list to focus its search field on the next
-// frame.
+// FocusSearch asks the page to focus its own search field on the next frame:
+// a log's, or the catalogue's.
 func (n *Nav) FocusSearch() { n.focusSearch = true }
 
 // ReadingLog reports a log in front of the reader, which is then what a

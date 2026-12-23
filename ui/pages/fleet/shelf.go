@@ -61,17 +61,17 @@ func (s *shelf) tab(e *env.Env) string {
 }
 
 func (s *shelf) layoutTabs(gtx layout.Context, e *env.Env) layout.Dimensions {
-	return layout.Inset{Bottom: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		s.tabs.Labels, s.tabs.Selected = shelfTabs, slices.Index(shelfTabs, s.tab(e))
-		dims := s.tabs.Layout(gtx, e.Th)
-		if i, ok := s.tabs.Changed(); ok {
-			e.Nav.SetTab(env.EngineTab, shelfTabs[i])
-		}
-		return dims
-	})
+	s.tabs.Labels, s.tabs.Selected = shelfTabs, slices.Index(shelfTabs, s.tab(e))
+	dims := s.tabs.Layout(gtx, e.Th)
+	if i, ok := s.tabs.Changed(); ok {
+		// words that narrowed one shelf say nothing about the next
+		e.Nav.SetTab(env.EngineTab, shelfTabs[i])
+		e.Nav.Query = ""
+	}
+	return dims
 }
 
-func (s *shelf) Layout(gtx layout.Context, e *env.Env, tab, query string) layout.Dimensions {
+func (s *shelf) Layout(gtx layout.Context, e *env.Env, tab string) layout.Dimensions {
 	th, kept := e.Th, e.Snap.Storage
 	if kept.Stale(e.Now) && kept.Error == "" || s.refresh.Clicked(gtx) {
 		e.Ops.RefreshStorage()
@@ -84,8 +84,11 @@ func (s *shelf) Layout(gtx layout.Context, e *env.Env, tab, query string) layout
 		return kit.Skeleton{Active: true, Rows: 6}.Layout(gtx, th)
 	}
 	titles, widths, items := shelfItems(e, tab)
-	needle := strings.ToLower(strings.TrimSpace(query))
-	items = slices.DeleteFunc(items, func(it item) bool { return !strings.Contains(strings.ToLower(it.name), needle) })
+	every := items
+	items = env.Sift(e.Nav, strings.ToLower(tab), func(words string) []item {
+		needle := strings.ToLower(strings.TrimSpace(words))
+		return slices.DeleteFunc(slices.Clone(every), func(it item) bool { return !strings.Contains(strings.ToLower(it.name), needle) })
+	})
 	if len(items) == 0 {
 		return kit.Empty{Icon: icons.HardDrive, Title: "No " + strings.ToLower(tab), Body: "Nothing to show here."}.Layout(gtx, th)
 	}
@@ -279,4 +282,26 @@ func volumeUsers(s *store.Snapshot, volume docker.Volume) string {
 		return counted(volume.Users, "container")
 	}
 	return "Nothing"
+}
+
+// Shelf is one of the lists of what the engine keeps: its tab, what one of it
+// is called, and their names.
+type Shelf struct {
+	Tab, What string
+	Names     []string
+}
+
+// Kept are the engine's images, volumes and networks by name.
+func Kept(s *store.Snapshot) []Shelf {
+	out := []Shelf{{Tab: shelfImages, What: "Image"}, {Tab: shelfVolumes, What: "Volume"}, {Tab: shelfNetworks, What: "Network"}}
+	for _, image := range s.Storage.Images {
+		out[0].Names = append(out[0].Names, image.Label())
+	}
+	for _, volume := range s.Storage.Volumes {
+		out[1].Names = append(out[1].Names, volume.Name)
+	}
+	for _, network := range s.Storage.Networks {
+		out[2].Names = append(out[2].Names, network.Name)
+	}
+	return out
 }

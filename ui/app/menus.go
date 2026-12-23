@@ -337,8 +337,8 @@ var helpKeys = [...]struct {
 	keys  [][2]string
 }{
 	{"Anywhere", [][2]string{
-		{"Ctrl K", "Find or do anything"},
-		{"/", "Search the list"},
+		{"/ or Ctrl K", "Find or do anything"},
+		{"Tab", "Keep the list to what was typed"},
 		{"Ctrl 1 to 6", "Go to a section"},
 		{"Ctrl N", "Make or add something"},
 		{"Ctrl S", "Save the open form"},
