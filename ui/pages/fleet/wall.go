@@ -31,6 +31,8 @@ type wall struct {
 	order   []model.ID
 	// at is where the wall starts on its page, for a page that grows from a tile.
 	at image.Point
+	// high is how tall a container stands, in dp.
+	high appkit.Glide
 	// pointed is while the pointer is on one of them.
 	pointed bool
 }
@@ -41,6 +43,10 @@ const (
 	loadHeight = unit.Dp(176)
 	loadMost   = unit.Dp(280)
 	stackTile  = unit.Dp(250)
+	blockLeast = unit.Dp(46)
+	// blockLand is where a block has the room to show its load as land
+	blockLand = unit.Dp(96)
+	blockMost = unit.Dp(128)
 )
 
 func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dimensions {
@@ -104,7 +110,10 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 		across--
 		size, lines = larger, fewer
 	}
-	each := size.X
+	each, block := size.X, blockLeast
+	if w.page == store.PageContainers {
+		block = unit.Dp(w.high.To(gtx, th, float32(blockFor(groups, across, gtx.Metric.PxToDp(room)))))
+	}
 	if e.Nav.TakeReveal() && w.page != store.PageContainers {
 		if at := slices.Index(w.order, e.Nav.Cursor); at >= 0 {
 			w.reveal(at / across)
@@ -123,7 +132,7 @@ func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dim
 			offset := op.Offset(image.Pt((i-line*across)*(each+gap), 0)).Push(gtx.Ops)
 			dims := w.reveals.Part(cell, th, i, func(gtx layout.Context) layout.Dimensions {
 				if w.page == store.PageContainers {
-					return w.layoutStack(gtx, e, groups[i])
+					return w.layoutStack(gtx, e, groups[i], block)
 				}
 				at := image.Pt((i-line*across)*(each+gap), (line-from.First)*(size.Y+gap)-from.Offset)
 				return w.layoutTile(gtx, e, rows[i], image.Rectangle{Max: size}.Add(at).Add(w.at).Add(e.At))
@@ -249,6 +258,8 @@ func (t *tile) over(gtx layout.Context, e *env.Env, r model.Resource, places [][
 		kit.StrokePart(gtx, th, image.Rectangle{Max: size}, corner, th.R.Gold)
 	}
 	inset, high := gtx.Dp(th.Sp.S2), gtx.Dp(slotWidth)
+	// a container's block is too narrow for these beside its name
+	low := r.Kind == model.KindContainer && size.Y > 2*high
 	plane := palette.Mix(appkit.PlateInk(th), th.R.Field, .5)
 	lay := func(at image.Point, share float32, w layout.Widget) {
 		room := gtx
@@ -267,11 +278,15 @@ func (t *tile) over(gtx layout.Context, e *env.Env, r model.Resource, places [][
 	if shown > 0 {
 		list := acts.For(e, r.ID)
 		has := slices.DeleteFunc(slices.Clone(places), func(ids []string) bool { act, ok := slot(list, ids); return !ok || act.Off() })
-		lay(image.Pt(-1, inset-int(float32(gtx.Dp(6))*(1-shown))), shown, t.slots(e, list, has, true))
+		at, away := inset, -int(float32(gtx.Dp(6))*(1-shown))
+		if low {
+			at, away = size.Y-inset-high, -away
+		}
+		lay(image.Pt(-1, at+away), shown, t.slots(e, list, has, true))
 	}
 	if chosen > 0 && size.Y > 2*high {
 		at := image.Pt(inset, inset)
-		if r.Kind == model.KindServer || r.Kind == model.KindConsole {
+		if low || r.Kind == model.KindServer || r.Kind == model.KindConsole {
 			at.Y = size.Y - inset - high // their name is at the top
 		}
 		lay(at, chosen, func(gtx layout.Context) layout.Dimensions {
@@ -281,13 +296,35 @@ func (t *tile) over(gtx layout.Context, e *env.Env, r model.Resource, places [][
 	}
 }
 
-func (w *wall) layoutStack(gtx layout.Context, e *env.Env, g Group) layout.Dimensions {
+// blockFor is how tall containers stand so that every stack is in sight, when
+// that leaves them room to be more than a line.
+func blockFor(groups []Group, across int, room unit.Dp) unit.Dp {
+	const gap, around = 4, 64 // the stack's title and what is under it
+	most, lines := 0, 0
+	for line := range slices.Chunk(groups, across) {
+		longest := 0
+		for _, g := range line {
+			longest = max(longest, len(g.Rows))
+		}
+		most, lines = most+longest, lines+1
+	}
+	if most == 0 {
+		return blockLeast
+	}
+	high := (room-unit.Dp(lines*around))/unit.Dp(most) - gap
+	if high < blockLand {
+		return blockLeast
+	}
+	return min(high, blockMost)
+}
+
+func (w *wall) layoutStack(gtx layout.Context, e *env.Env, g Group, high unit.Dp) layout.Dimensions {
 	parts := []layout.Widget{func(gtx layout.Context) layout.Dimensions { return w.stacks.layout(gtx, e, g.Project) }}
 	for _, r := range g.Rows {
 		parts = append(parts, func(gtx layout.Context) layout.Dimensions {
 			one := w.tiles.of(r.ID)
 			one.answer(gtx, e, r.ID)
-			dims := one.layoutBlock(gtx, e, r, blockName(e, r), 46)
+			dims := one.layoutBlock(gtx, e, r, blockName(e, r), high)
 			gtx.Constraints = layout.Exact(dims.Size)
 			one.over(gtx, e, r, slotsOf(w.page)[:3], min(e.Th.Spec().Corner.Tile, 8), r.ID == e.Nav.Cursor && !w.pointed)
 			return dims

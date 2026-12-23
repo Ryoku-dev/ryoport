@@ -51,8 +51,8 @@ func (v *View) layoutSharing(gtx layout.Context, e *env.Env, resource model.Reso
 		return kit.Text(th, th.T.Body, th.R.Fg2, "Sharing details are not available.")(gtx)
 	}
 	return common.Stack(gtx, th.Sp.S5,
-		common.Section(th, "Forwarded ports", func(gtx layout.Context) layout.Dimensions { return v.layoutPorts(gtx, e, resource, machine) }),
 		common.Section(th, "Shared folder", func(gtx layout.Context) layout.Dimensions { return v.layoutFolder(gtx, e, resource, machine) }),
+		common.Section(th, "Forwarded ports", func(gtx layout.Context) layout.Dimensions { return v.layoutPorts(gtx, e, resource, machine) }),
 		common.Section(th, "USB devices", func(gtx layout.Context) layout.Dimensions { return v.layoutUSB(gtx, e, resource, machine) }),
 	)
 }

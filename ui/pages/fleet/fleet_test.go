@@ -239,3 +239,29 @@ func TestChoiceAndFilterEndWithTheirList(t *testing.T) {
 		t.Fatal("the list beside a new container shows only problems")
 	}
 }
+
+// Containers stand taller only while every stack still fits the page.
+func TestBlocksGrowOnlyWhileAllFit(t *testing.T) {
+	of := func(sizes ...int) []Group {
+		var out []Group
+		for _, n := range sizes {
+			out = append(out, Group{Rows: make([]model.Resource, n)})
+		}
+		return out
+	}
+	for _, c := range []struct {
+		sizes        []int
+		across       int
+		room, expect unit.Dp
+	}{
+		{[]int{4, 4, 3, 2, 4}, 5, 600, blockMost},
+		{[]int{5, 1}, 5, 600, (600-64)/unit.Dp(5) - 4},
+		{[]int{12, 1}, 5, 600, blockLeast},
+		{[]int{4, 4}, 1, 600, blockLeast},
+		{nil, 5, 600, blockLeast},
+	} {
+		if got := blockFor(of(c.sizes...), c.across, c.room); got != c.expect {
+			t.Errorf("%v across %d in %v: %v, not %v", c.sizes, c.across, c.room, got, c.expect)
+		}
+	}
+}

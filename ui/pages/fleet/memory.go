@@ -21,6 +21,8 @@ import (
 
 // memory is this computer: whose its memory is, and how busy and full it is.
 type memory struct {
+	// brief is without the line of names; the blade under the pointer says its own.
+	brief     bool
 	parts     map[string]*sharePart
 	cpu, disk appkit.Count
 	hot       string
@@ -113,6 +115,36 @@ func (s *memory) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		}
 	}
 	free := format.Bytes(int64(host.MemoryTotal-host.MemoryUsed)) + " of " + format.Bytes(int64(host.MemoryTotal)) + " memory free"
+	if s.brief && hot != "" {
+		for _, h := range all {
+			if h.name == hot {
+				free = h.name + " " + format.Bytes(h.bytes)
+			}
+		}
+	}
+	var names layout.Widget = func(gtx layout.Context) layout.Dimensions {
+		each := make([]layout.Widget, len(all))
+		for i, h := range all {
+			each[i] = func(gtx layout.Context) layout.Dimensions {
+				ink := th.R.Fg2
+				if h.name == hot {
+					ink = th.R.Fg
+				}
+				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(6)}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						size := image.Pt(gtx.Dp(10), gtx.Dp(10))
+						kit.FillPart(gtx, th, image.Rectangle{Max: size}, th.Spec().Corner.Key/2, inks[i])
+						return layout.Dimensions{Size: size}
+					}),
+					layout.Rigid(kit.Text(th, th.T.Caption, ink, h.name+" "+format.Bytes(h.bytes))),
+				)
+			}
+		}
+		return common.Acts(gtx, th.Sp.S4, each...)
+	}
+	if s.brief {
+		names = nil
+	}
 	return common.Stack(gtx, th.Sp.S3,
 		func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
@@ -123,26 +155,7 @@ func (s *memory) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		func(gtx layout.Context) layout.Dimensions {
 			return s.layoutBlades(gtx, e, all, inks, int64(host.MemoryTotal))
 		},
-		func(gtx layout.Context) layout.Dimensions {
-			names := make([]layout.Widget, len(all))
-			for i, h := range all {
-				names[i] = func(gtx layout.Context) layout.Dimensions {
-					ink := th.R.Fg2
-					if h.name == hot {
-						ink = th.R.Fg
-					}
-					return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(6)}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							size := image.Pt(gtx.Dp(10), gtx.Dp(10))
-							kit.FillPart(gtx, th, image.Rectangle{Max: size}, th.Spec().Corner.Key/2, inks[i])
-							return layout.Dimensions{Size: size}
-						}),
-						layout.Rigid(kit.Text(th, th.T.Caption, ink, h.name+" "+format.Bytes(h.bytes))),
-					)
-				}
-			}
-			return common.Acts(gtx, th.Sp.S4, names...)
-		},
+		names,
 		func(gtx layout.Context) layout.Dimensions {
 			figure := func(value, what string, ink color.NRGBA) layout.FlexChild {
 				return layout.Rigid(func(gtx layout.Context) layout.Dimensions {

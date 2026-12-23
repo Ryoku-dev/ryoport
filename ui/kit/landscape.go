@@ -91,7 +91,7 @@ func (l *Landscape) Layout(gtx layout.Context, th *theme.Theme, ink color.NRGBA,
 }
 
 // leastTop is the least a hill's highest point may stand for.
-const leastTop = .4
+const leastTop = .2
 
 // top is what the full height stands for, the same for every layer so they can
 // be compared: a little above the highest peak for something busy, and enough
@@ -152,7 +152,7 @@ func (l *Landscape) hill(gtx layout.Context, th *theme.Theme, ink color.NRGBA, p
 // level is a height the reader can measure the land by.
 func (l *Landscape) level(gtx layout.Context, th *theme.Theme, size image.Point, top float32) {
 	at := float32(1)
-	for _, share := range []float32{1, .75, .5, .25} {
+	for _, share := range []float32{1, .75, .5, .25, .1} {
 		if at = share; groundShare(float64(share)) <= top*.94 {
 			break
 		}

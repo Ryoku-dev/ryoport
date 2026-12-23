@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -374,4 +376,35 @@ func setTestHome(t *testing.T) string {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
 	return home
+}
+
+// What ssh says about a tunnel it can't open has to reach the reader. This asks
+// the real client, about a port of this computer that nothing listens on.
+func TestOpenTunnelSaysWhatSSHSaid(t *testing.T) {
+	ssh, err := exec.LookPath("ssh")
+	if err != nil {
+		t.Skip("no ssh here")
+	}
+	setTestHome(t)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := listener.Addr().(*net.TCPAddr).Port
+	listener.Close()
+	dir := t.TempDir()
+	config := fmt.Sprintf("Host box\n  HostName 127.0.0.1\n  Port %d\n", port)
+	if err := os.WriteFile(filepath.Join(dir, "config"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// ssh reads the account's own config whatever $HOME says
+	wrapper := fmt.Sprintf("#!/bin/sh\nexec %s -F %s/config \"$@\"\n", ssh, dir)
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(wrapper), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	_, err = New().OpenTunnel("box", "L:15432:127.0.0.1:5432")
+	if err == nil || !strings.Contains(err.Error(), "refused") {
+		t.Fatalf("error = %v, want ssh's own words", err)
+	}
 }

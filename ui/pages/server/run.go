@@ -9,6 +9,7 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
@@ -240,15 +241,25 @@ func (r *Run) answer(gtx layout.Context, e *env.Env, key string, result store.Ru
 	if result.Error != "" {
 		text = strings.TrimLeft(output+"\n"+result.Error, "\n")
 	}
+	// one short line stands beside the name, so many servers fit a page
+	short := result.Done && text != "" && len(text) <= 90 && !strings.Contains(text, "\n")
 	return func(gtx layout.Context) layout.Dimensions {
+		beside := short && gtx.Constraints.Max.X >= gtx.Dp(800)
 		record := op.Record(gtx.Ops)
 		gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)
 		dims := layout.UniformInset(th.Sp.S3).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return common.Stack(gtx, th.Sp.S2,
 				func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
-						layout.Rigid(kit.Text(th, th.T.Row, th.R.Fg, result.Alias)),
-						layout.Flexed(1, kit.Claim(th, appkit.Tone(tone), says)),
+						layout.Rigid(column(beside, 180, kit.Text(th, th.T.Row, th.R.Fg, result.Alias))),
+						layout.Rigid(column(beside, 130, kit.Claim(th, appkit.Tone(tone), says))),
+						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints.Min.X = gtx.Constraints.Max.X
+							if !beside {
+								return layout.Dimensions{Size: gtx.Constraints.Min}
+							}
+							return kit.Label{Style: th.T.MonoSm, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th, text)
+						}),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							if output == "" {
 								return layout.Dimensions{}
@@ -259,7 +270,7 @@ func (r *Run) answer(gtx layout.Context, e *env.Env, key string, result store.Ru
 					)
 				},
 				func(gtx layout.Context) layout.Dimensions {
-					if text == "" {
+					if text == "" || beside {
 						return layout.Dimensions{}
 					}
 					return kit.Label{Style: th.T.MonoSm, Color: th.R.Fg2}.Layout(gtx, th, text)
@@ -271,6 +282,16 @@ func (r *Run) answer(gtx layout.Context, e *env.Env, key string, result store.Ru
 		appkit.Well(gtx, th, image.Rectangle{Max: dims.Size})
 		call.Add(gtx.Ops)
 		return dims
+	}
+}
+
+// column gives w a set width where the answers stand in columns.
+func column(set bool, width unit.Dp, w layout.Widget) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		if set {
+			gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(width), gtx.Dp(width)
+		}
+		return w(gtx)
 	}
 }
 

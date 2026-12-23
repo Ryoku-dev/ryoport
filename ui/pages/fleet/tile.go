@@ -1,7 +1,9 @@
 package fleet
 
 import (
+	"cmp"
 	"image"
+	"image/color"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,7 +19,9 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/model"
+	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/ui/format"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 	"github.com/ryoku-dev/ryoport/ui/pages/acts"
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
@@ -273,10 +277,13 @@ func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, nam
 	corner = min(corner, 8)
 	ink, quiet, reading := th.R.Fg, th.R.Fg2, ""
 	tone := r.State.Tone()
-	busy := float32(0)
+	busy, land := float32(0), high >= blockLand
 	if value, _, ok := lastReading(e, r); ok && IsUp(r) {
 		busy = float32(value)
 		reading = percent(t.load.To(gtx, th, value))
+		if held := containerMemory(e, r).text; held != "" && high > blockHeight {
+			reading = held + ", " + reading
+		}
 	}
 	switch {
 	case IsProblem(r):
@@ -288,9 +295,15 @@ func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, nam
 		ink, reading = th.R.Fg2, "Off"
 	default:
 		kit.FillPart(gtx, th, bounds, corner, th.R.Field)
+		if land {
+			break
+		}
 		done := clip.Rect(image.Rect(0, 0, int(float32(size.X)*t.fill.To(gtx, th, busy)), size.Y)).Push(gtx.Ops)
 		kit.FillPart(gtx, th, bounds, corner, palette.Mix(th.R.Field, common.LandInk(th, th.R.Field), .5))
 		done.Pop()
+	}
+	if land {
+		return t.layoutTall(gtx, e, r, corner, ink, quiet, name, reading)
 	}
 	return t.button(gtx, e, r, corner, func(gtx layout.Context) layout.Dimensions {
 		return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -309,6 +322,63 @@ func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, nam
 					layout.Rigid(kit.Text(th, th.T.Caption, quiet, reading)),
 				)
 			})
+		})
+	})
+}
+
+// layoutTall is what a block with room for it says: its load as land, or why
+// and when it stopped.
+func (t *tile) layoutTall(gtx layout.Context, e *env.Env, r model.Resource, corner float32, ink, quiet color.NRGBA, name, reading string) layout.Dimensions {
+	th, size := e.Th, gtx.Constraints.Max
+	bounds := image.Rectangle{Max: size}
+	picture, _, _ := strings.Cut(r.Detail, ",")
+	field := th.R.Field
+	if IsProblem(r) {
+		field = th.R.MineralField(appkit.Tone(r.State.Tone()))
+	}
+	c := e.Snap.Containers[r.ID.Key()]
+	running := c != nil && c.State == "running"
+	if cpu := e.Snap.Series(r.ID, model.MetricCPU); running && cpu != nil {
+		land := common.LandInk(th, field)
+		if IsProblem(r) {
+			land = palette.Mix(field, quiet, .7)
+		}
+		around := cornerPx(gtx, th, corner)
+		area := clip.Outline{Path: kit.Shape(gtx, th, bounds, around, around, around, around)}.Op().Push(gtx.Ops)
+		tall := int(float32(size.Y) * (.5 + .08*t.lift.To(gtx, th, map[bool]float32{true: 1}[t.Hovered()])))
+		offset := op.Offset(image.Pt(0, size.Y-tall)).Push(gtx.Ops)
+		hills := gtx
+		hills.Constraints = layout.Exact(image.Pt(size.X, tall))
+		t.hills.Layout(hills, th, land, cpu, e.Snap.Series(r.ID, model.MetricMem))
+		offset.Pop()
+		area.Pop()
+	}
+	// one that has no land to show has the room to say why
+	var why layout.Widget
+	if c != nil && !running {
+		proof := store.ContainerProof(c)
+		if !c.FinishedAt.IsZero() {
+			if proof != "" {
+				proof += ","
+			}
+			proof = cmp.Or(proof, "Stopped") + " " + format.Ago(c.FinishedAt, e.Now)
+		}
+		why = func(gtx layout.Context) layout.Dimensions {
+			return kit.Label{Style: th.T.Caption, Color: ink, MaxLines: 2}.Layout(gtx, th, proof)
+		}
+	}
+	return t.button(gtx, e, r, corner, func(gtx layout.Context) layout.Dimensions {
+		return layout.UniformInset(th.Sp.S3).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.Y = 0
+			return common.Stack(gtx, 2,
+				func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
+						layout.Flexed(1, kit.Text(th, th.T.Row, ink, name)),
+						layout.Rigid(kit.Text(th, th.T.Caption, quiet, reading)))
+				},
+				kit.Text(th, th.T.Caption, quiet, shortImage(picture)),
+				why,
+			)
 		})
 	})
 }

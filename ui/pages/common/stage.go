@@ -1,6 +1,7 @@
 package common
 
 import (
+	"cmp"
 	"image"
 
 	"gioui.org/f32"
@@ -44,7 +45,9 @@ type Scene struct {
 	// Foot is under the hero, and Side are plates at its right. The last of
 	// them takes the room that is left and scrolls.
 	Foot layout.Widget
-	Side []layout.Widget
+	// FootHigh is the foot's height, 0 for the usual one.
+	FootHigh unit.Dp
+	Side     []layout.Widget
 }
 
 // Fits reports whether the page has the room for a stage.
@@ -93,7 +96,7 @@ func (s *Stage) Layout(gtx layout.Context, e *env.Env, header layout.Widget, sce
 	}
 	high := low
 	if scene.Foot != nil {
-		high = low - gtx.Dp(stageFoot) - gap
+		high = low - gtx.Dp(cmp.Or(scene.FootHigh, stageFoot)) - gap
 		if scene.Ratio > 0 {
 			high = min(high, head+int(float32(left)/scene.Ratio))
 		}

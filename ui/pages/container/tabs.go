@@ -126,7 +126,14 @@ func (o *overviewTab) scene(gtx layout.Context, e *env.Env, r model.Resource, c 
 		Hero: func(gtx layout.Context) layout.Dimensions { return o.layoutLand(gtx, e, r, c) },
 		Side: []layout.Widget{func(gtx layout.Context) layout.Dimensions { return o.layoutFacts(gtx, e, r, c) }},
 	}
-	title, lines := o.lastWords(e, r, c, lastLines)
+	most := lastLines
+	if gtx.Constraints.Max.Y >= gtx.Dp(780) {
+		most *= 2
+	}
+	title, lines := o.lastWords(e, r, c, most)
+	if len(lines) > lastLines {
+		scene.FootHigh = 236
+	}
 	if len(lines) > 0 && c.State != "running" {
 		// nothing to measure, so why it ended has all the room
 		scene.Hero = func(gtx layout.Context) layout.Dimensions { return o.layoutEnd(gtx, e, r, c) }

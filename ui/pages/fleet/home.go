@@ -183,7 +183,11 @@ func (h *Home) layoutDeck(gtx layout.Context, e *env.Env, d deck) {
 	left := size.X * 61 / 100
 	low := image.Rect(0, size.Y, size.X, size.Y)
 	if len(d.servers)+len(d.stacks) > 0 {
-		low.Min.Y = size.Y*58/100 + gap
+		share := 58
+		if len(d.needs) > 4 {
+			share = 63
+		}
+		low.Min.Y = size.Y*share/100 + gap
 	}
 	servers, stacks := low, low
 	switch {
@@ -232,10 +236,12 @@ func (h *Home) layoutDeck(gtx layout.Context, e *env.Env, d deck) {
 		})
 	})
 	computer := right
+	h.share.brief = false
 	if n := len(d.needs); n > 0 {
 		tall := gtx.Dp(58) + n*gtx.Dp(needRow)
-		// this computer's names can take two lines
-		tall = min(tall, right.Dy()-gtx.Dp(232))
+		// this computer's names can take two lines, and give way to what needs you
+		h.share.brief = tall > right.Dy()-gtx.Dp(232)
+		tall = min(tall, right.Dy()-gtx.Dp(map[bool]unit.Dp{true: 170, false: 232}[h.share.brief]))
 		computer.Min.Y += tall + gap
 		h.plate(gtx, e, 1, image.Rect(right.Min.X, right.Min.Y, right.Max.X, right.Min.Y+tall), appkit.Bites{}, func(gtx layout.Context) layout.Dimensions {
 			return h.layoutNeeds(gtx, e, d.needs)
@@ -504,7 +510,10 @@ func (h *Home) layoutPage(gtx layout.Context, e *env.Env, d deck) layout.Dimensi
 			return common.OnCard(th, func(gtx layout.Context) layout.Dimensions { return h.alerts.Layout(gtx, e, d.needs) })(gtx)
 		})
 	}
-	parts = append(parts, common.OnCard(th, func(gtx layout.Context) layout.Dimensions { return h.share.Layout(gtx, e) }))
+	parts = append(parts, common.OnCard(th, func(gtx layout.Context) layout.Dimensions {
+		h.share.brief = false
+		return h.share.Layout(gtx, e)
+	}))
 	if n := len(d.servers); n > 0 {
 		parts = append(parts, func(gtx layout.Context) layout.Dimensions {
 			return common.Stack(gtx, th.Sp.S1,
