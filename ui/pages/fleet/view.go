@@ -141,7 +141,11 @@ func (v *View) Beside(gtx layout.Context, e *env.Env) layout.Dimensions {
 				rows := filterRows(rowsOf(e.Snap.Resources, v.page, v.search.Text()), chipsOf(v.page)[v.chip].admits)
 				if len(rows) == 0 {
 					e.Nav.Rows = nil
-					return layout.Inset{Top: th.Sp.S4, Left: th.Sp.S2}.Layout(gtx, kit.Text(th, th.T.Body, th.R.Fg2, "Nothing matches."))
+					none := "Nothing matches."
+					if sectionCount(v.page, e.Snap.Resources) == 0 {
+						none = "No " + strings.ToLower(sectionTitle(v.page)) + " yet."
+					}
+					return layout.Inset{Top: th.Sp.S4, Left: th.Sp.S2}.Layout(gtx, kit.Text(th, th.T.Body, th.R.Fg2, none))
 				}
 				return v.narrow.Layout(gtx, e, groupRows(v.page, rows))
 			}),

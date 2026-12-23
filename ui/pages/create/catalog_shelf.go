@@ -118,7 +118,9 @@ func (t *catalogShelf) scroll() {
 	line, pos := t.line(t.shown-1), t.list.Position
 	t.shown = 0
 	switch {
-	case pos.Count == 0 || line < pos.First || line == pos.First && pos.Offset > 0:
+	case pos.Count == 0:
+		t.list.ScrollTo(max(0, line-1))
+	case line < pos.First || line == pos.First && pos.Offset > 0:
 		t.list.ScrollTo(line)
 	case line >= pos.First+pos.Count-1:
 		t.list.ScrollTo(max(0, line-pos.Count+2))
