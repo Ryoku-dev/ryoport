@@ -1,6 +1,6 @@
 # Changelog
 
-## v2.2.0
+## v2.1.9
 
 - **See when an agent drives a machine.** Its page says who has control and what it did last, its live screen has a coloured frame, and its tile, the list and Home say so too. You watch, and a press on the screen does nothing.
 - **Take control, and give it back.** One button keeps the agent out and opens the machine for you. The agent is told to wait. Give back closes that window and lets it go on.
