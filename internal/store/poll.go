@@ -222,7 +222,7 @@ func (s *Store) SetFocus(focus Focus) {
 	s.focus = focus
 	var loads []*Server
 	for alias, server := range s.servers {
-		if s.ctx != nil && hostedLoadWanted(focus, alias) && !hostedLoadWanted(previous, alias) {
+		if s.ctx != nil && (hostedLoadWanted(focus, alias) && !hostedLoadWanted(previous, alias) || looksWanted(focus, alias) && !looksWanted(previous, alias)) {
 			loads = append(loads, server)
 		}
 	}
@@ -230,7 +230,7 @@ func (s *Store) SetFocus(focus Focus) {
 	s.mu.Unlock()
 	s.signalPollers()
 	for _, server := range loads {
-		go s.refreshHostedLoads(s.currentContext(), server)
+		go s.refreshHosted(s.currentContext(), server)
 	}
 	if recheckEngine {
 		go s.refreshEngine()
@@ -332,7 +332,7 @@ func (s *Store) applyMachines(result map[string]*Machine) bool {
 	changed := !reflect.DeepEqual(s.machines, result)
 	if changed {
 		s.machines = result
-		maps.DeleteFunc(s.screens, func(name string, _ *Screen) bool { return result[name] == nil })
+		maps.DeleteFunc(s.screens, func(name string, _ *Screen) bool { return result[name] == nil && !strings.Contains(name, "/") })
 	}
 	for name, machine := range result {
 		if machine.Running {
@@ -906,7 +906,7 @@ func (s *Store) refreshProbe(alias string) {
 		s.o.Invalidate()
 	}
 	if server != nil {
-		s.refreshHostedLoads(ctx, server)
+		s.refreshHosted(ctx, server)
 		if slug := build.DistroSlug(probe.Distro); slug != "" {
 			s.resolveLogos([]string{slug})
 		}

@@ -1254,6 +1254,11 @@ const (
 // Run runs command on alias and returns what it printed, both streams in
 // order. exit is the command's own exit code; err means it never ran.
 func (m *Manager) Run(ctx context.Context, alias, command string) (output string, exit int, err error) {
+	return m.run(ctx, alias, command, runOutputMax)
+}
+
+// run is Run that keeps the last most bytes.
+func (m *Manager) run(ctx context.Context, alias, command string, most int) (output string, exit int, err error) {
 	if !ValidAlias(alias) {
 		return "", 0, errors.New("bad alias")
 	}
@@ -1271,8 +1276,8 @@ func (m *Manager) Run(ctx context.Context, alias, command string) (output string
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	data, runErr := cmd.Output()
-	if len(data) > runOutputMax {
-		data = append([]byte("…\n"), data[len(data)-runOutputMax:]...)
+	if len(data) > most {
+		data = append([]byte("…\n"), data[len(data)-most:]...)
 	}
 	output = strings.ToValidUTF8(string(data), "\uFFFD")
 	var exitErr *exec.ExitError

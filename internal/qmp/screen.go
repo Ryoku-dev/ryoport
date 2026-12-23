@@ -2,10 +2,12 @@ package qmp
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"image"
+	"image/png"
 	"io"
 	"os"
 	"strings"
@@ -53,17 +55,59 @@ func readScreen(file string) (*image.RGBA, error) {
 		return nil, err
 	}
 	defer f.Close()
-	return decodePPM(bufio.NewReaderSize(f, 1<<16))
+	return DecodeScreen(f)
 }
 
-// decodePPM reads QEMU's plain P6 picture, made smaller when it is wide.
+// screenMost is more than any screen has: a picture from elsewhere must not
+// claim all of the memory.
+const screenMost = 7680 * 4320
+
+// DecodeScreen reads a picture of a screen as QEMU writes it, or the PNG some
+// make of it. It is nil for one flat colour.
+func DecodeScreen(from io.Reader) (*image.RGBA, error) {
+	r := bufio.NewReaderSize(from, 1<<16)
+	if magic, _ := r.Peek(4); string(magic) != "\x89PNG" {
+		return decodePPM(r)
+	}
+	head, _ := r.Peek(1 << 12)
+	if size, err := png.DecodeConfig(bytes.NewReader(head)); err != nil || size.Width*size.Height > screenMost {
+		return nil, errors.New("not a screen")
+	}
+	shown, err := png.Decode(r)
+	if err != nil {
+		return nil, err
+	}
+	picture := image.NewRGBA(shown.Bounds().Sub(shown.Bounds().Min))
+	draw.Copy(picture, image.Point{}, shown, shown.Bounds(), draw.Src, nil)
+	flat := true
+	for i := 4; i < len(picture.Pix) && flat; i += 4 {
+		flat = [4]byte(picture.Pix[i:i+4]) == [4]byte(picture.Pix[:4])
+	}
+	return fitting(picture, flat), nil
+}
+
+// fitting is picture made smaller when it is wide, and nil when it is flat.
+func fitting(picture *image.RGBA, flat bool) *image.RGBA {
+	size := picture.Rect.Size()
+	switch {
+	case flat:
+		return nil
+	case size.X <= screenWidth:
+		return picture
+	}
+	small := image.NewRGBA(image.Rect(0, 0, screenWidth, max(1, size.Y*screenWidth/size.X)))
+	draw.ApproxBiLinear.Scale(small, small.Rect, picture, picture.Rect, draw.Src, nil)
+	return small
+}
+
+// decodePPM reads QEMU's plain P6 picture.
 func decodePPM(r io.Reader) (*image.RGBA, error) {
 	var magic string
 	var width, height, most int
 	if _, err := fmt.Fscan(r, &magic, &width, &height, &most); err != nil {
 		return nil, err
 	}
-	if magic != "P6" || most != 255 || width < 1 || height < 1 || width > 16384 || height > 16384 {
+	if magic != "P6" || most != 255 || width < 1 || height < 1 || width > 16384 || height > 16384 || width*height > screenMost {
 		return nil, fmt.Errorf("not a screen: %s %dx%d", magic, width, height)
 	}
 	if _, err := io.ReadFull(r, make([]byte, 1)); err != nil {
@@ -85,13 +129,5 @@ func decodePPM(r io.Reader) (*image.RGBA, error) {
 			out[4*x], out[4*x+1], out[4*x+2], out[4*x+3] = px[0], px[1], px[2], 255
 		}
 	}
-	if flat {
-		return nil, nil
-	}
-	if width <= screenWidth {
-		return picture, nil
-	}
-	small := image.NewRGBA(image.Rect(0, 0, screenWidth, max(1, height*screenWidth/width)))
-	draw.ApproxBiLinear.Scale(small, small.Rect, picture, picture.Rect, draw.Src, nil)
-	return small, nil
+	return fitting(picture, flat), nil
 }

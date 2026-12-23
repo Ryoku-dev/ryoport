@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -181,6 +182,56 @@ func hostedLoadWanted(focus Focus, alias string) bool {
 	return focus.Visible && (focus.Page == PageContainers || focus.Selected.Host() == alias)
 }
 
+// looksWanted reports whether a page shows the screens of alias's machines.
+func looksWanted(focus Focus, alias string) bool {
+	return focus.Visible && (focus.Page == PageHome || focus.Page == PageMachines || focus.Selected.Host() == alias)
+}
+
+// refreshHosted looks at what server runs for as long as somebody else does.
+func (s *Store) refreshHosted(ctx context.Context, server *Server) {
+	s.refreshLooks(ctx, server)
+	s.refreshHostedLoads(ctx, server)
+}
+
+// refreshLooks reads how busy the machines of server are, and their screens.
+func (s *Store) refreshLooks(ctx context.Context, server *Server) {
+	s.mu.Lock()
+	focus := s.focus
+	s.mu.Unlock()
+	var running []string
+	for _, h := range HostedOn(server) {
+		if h.Engine != remote.Libvirt || !h.Up() {
+			continue
+		}
+		if h.ID == focus.Selected {
+			running = append([]string{h.Name}, running...)
+		} else {
+			running = append(running, h.Name)
+		}
+	}
+	if len(running) == 0 || !looksWanted(focus, server.Alias) {
+		return
+	}
+	looks, err := s.o.Remote.Looks(ctx, server.Alias, running)
+	if err != nil {
+		return // they are listed without
+	}
+	s.mu.Lock()
+	for name, look := range looks {
+		id := model.NewID(model.KindHostedMachine, server.Alias+"/"+remote.Libvirt+"/"+name)
+		s.pushHostedLocked(id, look.CPU, float64(look.Mem), float64(look.MaxMem))
+		s.guestMem[id] = look.MaxMem
+		if look.Screen == nil {
+			delete(s.screens, id.Key())
+		} else if old := s.screens[id.Key()]; old == nil || !bytes.Equal(old.Image.Pix, look.Screen.Pix) {
+			s.screens[id.Key()] = &Screen{Image: look.Screen, Small: smaller(look.Screen), At: s.o.Now()}
+		}
+	}
+	s.publishLocked()
+	s.mu.Unlock()
+	s.o.Invalidate()
+}
+
 // refreshHostedLoads measures what server runs while somebody looks at it.
 func (s *Store) refreshHostedLoads(ctx context.Context, server *Server) {
 	s.mu.Lock()
@@ -232,5 +283,8 @@ func (s *Snapshot) MemoryOf(h Hosted) (used, total int64) {
 	}
 	share, _, _ := series.Last()
 	total = server.Probe.MemTotalKb * 1024
+	if own := s.guestMem[h.ID]; own > 0 {
+		total = own
+	}
 	return int64(share * float64(total)), total
 }

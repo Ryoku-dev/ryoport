@@ -212,18 +212,20 @@ type Snapshot struct {
 	Containers  map[string]*Container
 	// Screens are the last pictures of what machines show.
 	Screens map[string]*Screen
-	Storage ContainerStorage
-	Runs    []Run
-	Keys    remote.Keys
-	Metrics map[model.ID]map[model.Metric]*model.Series
-	Jobs    []model.Job
-	Alerts  []model.Alert
-	Events  []model.Event
-	Notices []Notice
-	Catalog Catalog
-	Update  update.Info
-	Loaded  map[Source]bool
-	Errors  map[Source]string
+	// guestMem is how much memory each machine on a server has.
+	guestMem map[model.ID]int64
+	Storage  ContainerStorage
+	Runs     []Run
+	Keys     remote.Keys
+	Metrics  map[model.ID]map[model.Metric]*model.Series
+	Jobs     []model.Job
+	Alerts   []model.Alert
+	Events   []model.Event
+	Notices  []Notice
+	Catalog  Catalog
+	Update   update.Info
+	Loaded   map[Source]bool
+	Errors   map[Source]string
 }
 
 func (s *Snapshot) Resource(id model.ID) (model.Resource, bool) {

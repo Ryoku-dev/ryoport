@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -76,6 +77,7 @@ type Store struct {
 	errors         map[Source]string
 	machinePending map[string]model.State
 	screens        map[string]*Screen
+	guestMem       map[model.ID]int64
 	undo           map[string]undoEntry
 	locks          map[model.ID]*sync.Mutex
 	log            *events.Log
@@ -114,6 +116,7 @@ func New(o Options) *Store {
 		errors:         make(map[Source]string),
 		machinePending: make(map[string]model.State),
 		screens:        make(map[string]*Screen),
+		guestMem:       make(map[model.ID]int64),
 		undo:           make(map[string]undoEntry),
 		locks:          make(map[model.ID]*sync.Mutex),
 		catalog:        Catalog{Cloud: build.Cloud(), ToolSets: build.ToolSets(), Logos: make(map[string]string)},
@@ -209,6 +212,7 @@ func (s *Store) publishLocked() {
 		Consoles:    cloneConsoles(s.consoles),
 		Containers:  cloneMap(s.containers),
 		Screens:     cloneMap(s.screens),
+		guestMem:    maps.Clone(s.guestMem),
 		Storage:     s.storage,
 		Runs:        s.runs,
 		Keys:        cloneKeys(s.keys),

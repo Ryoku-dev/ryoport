@@ -165,7 +165,7 @@ func TestServerBehindAJumpHostCountsItsProbe(t *testing.T) {
 func TestServerTroubleIsAnAlert(t *testing.T) {
 	up := &remote.Reach{Up: true, SSHUp: true}
 	snap := &Snapshot{Servers: map[string]*Server{
-		"box": {Reach: up, Probe: &remote.Probe{OK: true, Guests: []remote.Hosted{{Engine: remote.Docker, Name: "borg", State: "failed", Exit: 127, Detail: "borg:1, exited (127) 9 hours ago"}}, Volumes: []remote.Volume{{Name: "backup", Pct: 95}}}},
+		"box":   {Reach: up, Probe: &remote.Probe{OK: true, Guests: []remote.Hosted{{Engine: remote.Docker, Name: "borg", State: "failed", Exit: 127, Detail: "borg:1, exited (127) 9 hours ago"}}, Volumes: []remote.Volume{{Name: "backup", Pct: 95}}}},
 		"db":    {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: 93, FailedUnits: 1, FailedNames: []string{"pgbouncer.service"}}},
 		"nas":   {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: 90}},
 		"fine":  {Reach: up, Probe: &remote.Probe{OK: true, DiskPct: 89}, Apps: []remote.AppCheck{{Name: "Wiki", State: "up"}}},
