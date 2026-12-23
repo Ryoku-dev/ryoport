@@ -505,6 +505,11 @@ func (h *Home) layoutPage(gtx layout.Context, e *env.Env, d deck) layout.Dimensi
 		}
 	}
 	var parts []layout.Widget
+	if len(d.needs) > 0 {
+		parts = append(parts, func(gtx layout.Context) layout.Dimensions {
+			return common.OnCard(th, func(gtx layout.Context) layout.Dimensions { return h.alerts.Layout(gtx, e, d.needs) })(gtx)
+		})
+	}
 	if len(d.machines) > 0 {
 		front := d.machines[0]
 		parts = append(parts, room(232, func(gtx layout.Context) layout.Dimensions {
@@ -514,11 +519,6 @@ func (h *Home) layoutPage(gtx layout.Context, e *env.Env, d deck) layout.Dimensi
 				return one.layoutScreen(gtx, e, front, false)
 			})
 		}))
-	}
-	if len(d.needs) > 0 {
-		parts = append(parts, func(gtx layout.Context) layout.Dimensions {
-			return common.OnCard(th, func(gtx layout.Context) layout.Dimensions { return h.alerts.Layout(gtx, e, d.needs) })(gtx)
-		})
 	}
 	parts = append(parts, common.OnCard(th, func(gtx layout.Context) layout.Dimensions {
 		h.share.brief = false
