@@ -382,7 +382,14 @@ type Sheet struct {
 	// Rise is what a page wants where the plate rises, such as its tabs. Who
 	// lays out the first line takes it.
 	Rise layout.Widget
+	// Column is from where to where on the page the bar at the foot stands and
+	// fills: the page keeps BarRoom free there. Empty, it stands in the middle
+	// in a notch of the plate.
+	Column image.Point
 }
+
+// BarRoom is how much of a column's foot is the bar's, with the gap over it.
+const BarRoom = unit.Dp(58)
 
 // View is the shape of every page and pane.
 type View interface {

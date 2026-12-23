@@ -84,13 +84,19 @@ func (s *Stage) Layout(gtx layout.Context, e *env.Env, header layout.Widget, sce
 	if len(scene.Side) == 0 {
 		left = size.X
 	}
-	high := size.Y
+	// the bar stands under the large plates, and the side has its whole height
+	low := size.Y
+	if e.Class != env.Compact {
+		e.Sheet.Column = image.Pt(0, left)
+		low -= gtx.Dp(env.BarRoom)
+	}
+	high := low
 	if scene.Foot != nil {
-		high = size.Y - gtx.Dp(stageFoot) - gap
+		high = low - gtx.Dp(stageFoot) - gap
 		if scene.Ratio > 0 {
 			high = min(high, head+int(float32(left)/scene.Ratio))
 		}
-		s.plate(gtx, e, 1, image.Rect(0, high+gap, left, size.Y), scene.Foot)
+		s.plate(gtx, e, 1, image.Rect(0, high+gap, left, low), scene.Foot)
 	}
 	// tabs that found no room beside the title are on the hero's plate only
 	y := min(head, e.Sheet.NW.Y)
@@ -183,7 +189,6 @@ func scaled(p image.Point, share float32) image.Point {
 func Still(gtx layout.Context, e *env.Env, r model.Resource, title string, body ...layout.Widget) layout.Dimensions {
 	th, size := e.Th, gtx.Constraints.Max
 	Backdrop(gtx, e, r, 0)
-	// the bar stands in the middle of the foot, so the words stand on top
 	gtx.Constraints.Min = image.Point{}
 	layout.UniformInset(th.Sp.S5).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(560))

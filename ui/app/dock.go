@@ -34,10 +34,14 @@ const (
 // dock is the bar at the foot of the page, in a notch of its plate. It finds
 // and runs anything: pressed, it grows into the palette and the plate's edge
 // makes room for it. While rows are chosen it holds what can be done to them,
-// and while something is made it fills up with how far that is.
+// and while something is made it fills up with how far that is. On a page made
+// of several plates it slides under one of them and is as wide as that, so
+// nothing on them is cut.
 type dock struct {
 	open          anim.Tween
 	width, height appkit.Glide
+	middle        appkit.Glide
+	column        image.Point
 	making        appkit.Glide
 	press         appkit.Press
 	scrim         kit.Click
@@ -50,7 +54,8 @@ type dock struct {
 }
 
 // Place settles where the bar is in this frame, in the window's pixels, over
-// the foot of area. Pages are laid out round it.
+// the foot of area, or of the column of it a page keeps for the bar. Pages are
+// laid out round it.
 func (d *dock) Place(gtx layout.Context, e *env.Env, area image.Rectangle) image.Rectangle {
 	motion, target := &e.Th.Spec().Motion, float32(0)
 	if e.Nav.Palette {
@@ -66,6 +71,10 @@ func (d *dock) Place(gtx layout.Context, e *env.Env, area image.Rectangle) image
 	d.amount = d.open.Value(gtx)
 
 	size := image.Pt(min(gtx.Dp(dockWidth), area.Dx()*6/10), gtx.Dp(dockHeight))
+	middle := area.Dx() / 2
+	if column := d.column; column.Y > column.X && e.Class != env.Compact {
+		size.X, middle = column.Y-column.X, (column.X+column.Y)/2
+	}
 	switch {
 	case len(e.Nav.Marked) > 0 && d.tray.X > 0:
 		size = d.tray
@@ -74,13 +83,14 @@ func (d *dock) Place(gtx layout.Context, e *env.Env, area image.Rectangle) image
 	}
 	size.X = int(d.width.To(gtx, e.Th, float32(size.X)))
 	size.Y = int(d.height.To(gtx, e.Th, float32(size.Y)))
-	x := area.Min.X + (area.Dx()-size.X)/2
+	middle = int(d.middle.To(gtx, e.Th, float32(middle)))
+	x := max(0, min(area.Dx()-size.X, middle-size.X/2)) + area.Min.X
 	d.rest = image.Rect(x, area.Max.Y-size.Y, x+size.X, area.Max.Y)
 	margin := gtx.Dp(e.Th.Sp.S5)
 	full := image.Pt(min(gtx.Dp(paletteWidth), area.Dx()-2*margin), min(gtx.Dp(paletteHeight), area.Dy()-2*margin))
 	mix := func(from, to int) int { return from + int(float32(to-from)*d.amount) }
 	size = image.Pt(mix(size.X, full.X), mix(size.Y, full.Y))
-	x = area.Min.X + (area.Dx()-size.X)/2
+	x = area.Min.X + max(0, min(area.Dx()-size.X, mix(middle, area.Dx()/2)-size.X/2))
 	d.rect = image.Rect(x, area.Max.Y-size.Y, x+size.X, area.Max.Y)
 	return d.rect
 }

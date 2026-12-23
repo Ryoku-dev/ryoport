@@ -177,18 +177,45 @@ func (h *Home) plate(gtx layout.Context, e *env.Env, order int, bounds image.Rec
 func (h *Home) layoutDeck(gtx layout.Context, e *env.Env, d deck) {
 	th, size, gap := e.Th, gtx.Constraints.Max, gtx.Dp(10)
 	left := size.X * 61 / 100
-	high := size.Y
+	low := image.Rect(0, size.Y, size.X, size.Y)
 	if len(d.servers)+len(d.stacks) > 0 {
-		high = size.Y * 61 / 100
+		low.Min.Y = size.Y*58/100 + gap
 	}
-	top := gtx.Dp(56)
+	servers, stacks := low, low
+	switch {
+	case len(d.servers) > 0 && len(d.stacks) > 0:
+		// the wider side is the one with more to show
+		cut := size.X * 56 / 100
+		if len(d.stacks) > 3 && len(d.servers) < 4 {
+			cut = size.X * 44 / 100
+		}
+		servers.Max.X, stacks.Min.X = cut, cut+gap
+	case len(d.servers) > 0:
+		stacks = image.Rectangle{}
+	default:
+		servers = image.Rectangle{}
+	}
+	// the bar stands under one column, and the others have their whole height
+	top, high, room := gtx.Dp(56), low.Min.Y-gap, gtx.Dp(env.BarRoom)
+	hero := high
+	switch {
+	case !servers.Empty():
+		e.Sheet.Column = image.Pt(servers.Min.X, servers.Max.X)
+		servers.Max.Y -= room
+	case !stacks.Empty():
+		e.Sheet.Column = image.Pt(stacks.Min.X, stacks.Max.X)
+		stacks.Max.Y -= room
+	default:
+		e.Sheet.Column = image.Pt(0, left)
+		high, hero = size.Y, size.Y-room
+	}
 
 	// the machine in front, with its name on the window and its acts beside it
 	front, others := d.machines[0], d.machines[1:min(3, len(d.machines))]
 	if room := left - gtx.Dp(400); room < len(others)*gtx.Dp(deckSide) {
 		others = others[:max(0, min(len(others), room/gtx.Dp(deckSide)))]
 	}
-	h.place(gtx, e, 0, image.Rect(0, 0, left, high), func(gtx layout.Context) layout.Dimensions {
+	h.place(gtx, e, 0, image.Rect(0, 0, left, hero), func(gtx layout.Context) layout.Dimensions {
 		return h.layoutFront(gtx, e, front, others)
 	})
 
@@ -214,21 +241,6 @@ func (h *Home) layoutDeck(gtx layout.Context, e *env.Env, d deck) {
 		return layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return h.share.Layout(gtx, e) })
 	})
 
-	low := image.Rect(0, high+gap, size.X, size.Y)
-	servers, stacks := low, low
-	switch {
-	case len(d.servers) > 0 && len(d.stacks) > 0:
-		// the wider side is the one with more to show
-		cut := size.X * 56 / 100
-		if len(d.stacks) > 3 && len(d.servers) < 4 {
-			cut = size.X * 44 / 100
-		}
-		servers.Max.X, stacks.Min.X = cut, cut+gap
-	case len(d.servers) > 0:
-		stacks = image.Rectangle{}
-	default:
-		servers = image.Rectangle{}
-	}
 	h.plate(gtx, e, 3, servers, appkit.Bites{}, func(gtx layout.Context) layout.Dimensions {
 		return h.section(gtx, e, store.PageServers, func(gtx layout.Context, at image.Point) layout.Dimensions {
 			return h.layoutServers(gtx, e, d.servers, servers.Min.Add(at))

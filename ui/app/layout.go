@@ -209,6 +209,10 @@ func (s *shell) layoutWork(gtx layout.Context, e *env.Env, area image.Rectangle)
 	record := op.Record(gtx.Ops)
 	s.transition(page, e, body)
 	call := record.Stop()
+	if e.Sheet.Column != s.dock.column {
+		s.dock.column = e.Sheet.Column
+		gtx.Execute(op.InvalidateCmd{})
+	}
 	if !e.Sheet.Own {
 		edge := func(i, value int) int { return int(s.edges[i].To(gtx, th, float32(value)) + .5) }
 		bites := appkit.Bites{
