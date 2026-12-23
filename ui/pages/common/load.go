@@ -114,7 +114,7 @@ func (l *Load) layoutSpan(gtx layout.Context, e *env.Env, series *model.Series) 
 		return
 	}
 	gtx.Constraints = layout.Exact(size)
-	from := size.X * (appkit.LandscapeSteps - 1 - far) / (appkit.LandscapeSteps - 1)
+	from := int(float32(size.X) * l.hills.From(far))
 	inset := layout.Inset{Left: th.Sp.S4, Right: th.Sp.S4, Bottom: th.Sp.S3}
 	layout.S.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {

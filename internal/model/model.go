@@ -27,6 +27,9 @@ const (
 // Hosted reports a kind that runs on a server.
 func (k Kind) Hosted() bool { return k == KindHostedContainer || k == KindHostedMachine }
 
+// HasScreen reports a kind whose screen can be seen.
+func (k Kind) HasScreen() bool { return k == KindMachine || k == KindHostedMachine }
+
 // ID is "<kind>:<key>", for example "machine:ubuntu-24.04" or "server:ally".
 // The key is the machine name, the SSH alias, the console profile id or the
 // container name; a name survives a compose recreate where an id would not.

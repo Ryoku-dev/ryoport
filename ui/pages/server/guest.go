@@ -27,6 +27,8 @@ type Guest struct {
 	stage  common.Stage
 	text   container.LogText
 	load   common.Load
+	screen common.Screen
+	door   common.Door
 	reread kit.Plaque
 	answer Run
 	// read is whose text was asked for, and how it was then: one that starts
@@ -60,6 +62,9 @@ func (g *Guest) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if since := h.Since(); since != "" {
 		proof = since + " on " + h.Alias + "."
 	}
+	if h.State == "failed" {
+		proof = "On " + h.Alias + ". " + h.Why() + "."
+	}
 	header := func(gtx layout.Context) layout.Dimensions {
 		return g.header.Layout(gtx, e, common.HeaderContent{
 			Tone: r.State.Tone(), Mark: common.Mark(e, r, 32, th.R.Fg), Name: r.Name, Outline: -1,
@@ -74,11 +79,28 @@ func (g *Guest) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			scene.Hero = func(gtx layout.Context) layout.Dimensions {
 				return g.load.Layout(gtx, e, readings, e.Snap.Series(h.ID, model.MetricCPU), e.Snap.Series(h.ID, model.MetricMem))
 			}
-			scene.Foot, scene.FootHigh = text, gtx.Metric.PxToDp(gtx.Constraints.Max.Y+e.Under)*54/100
+			// the text is what one came for, and the load a strip over it
+			scene.Foot, scene.FootHigh = text, gtx.Metric.PxToDp(gtx.Constraints.Max.Y+e.Under)*60/100
+		}
+		if shown := e.Snap.Screens[r.ID.Key()]; shown != nil && h.Up() {
+			// one with a screen looks as a machine here does; its settings are
+			// lines at the side
+			scene.Foot, scene.FootHigh = scene.Hero, 0
+			scene.Ratio = float32(shown.Image.Rect.Dx()) / float32(max(1, shown.Image.Rect.Dy()))
+			scene.Hero = func(gtx layout.Context) layout.Dimensions {
+				g.screen.Layout(gtx, e, r, false, true)
+				return g.door.Layout(gtx, e, r.Name, acts.MainOf(e, r.ID), false, func(layout.Context) layout.Dimensions { return layout.Dimensions{} })
+			}
+		}
+		facts := guestFacts(h, claim)
+		if run, ok := latestRun(e.Snap.Runs, h.Alias, command); ok && r.Kind == model.KindHostedMachine {
+			for _, set := range remote.SettingsOf(h.Engine, run.Results[0].Output) {
+				facts = append(facts, kit.Fact{Label: set[0], Value: set[1], Mono: set[0] == "Disk" || set[0] == "Network" || set[0] == "Address"})
+			}
 		}
 		scene.Side = []layout.Widget{func(gtx layout.Context) layout.Dimensions {
 			return common.Stack(gtx, th.Sp.S5,
-				common.Section(th, "About", common.Facts(th, guestFacts(h, claim))),
+				common.Section(th, "About", common.Facts(th, facts)),
 				func(gtx layout.Context) layout.Dimensions { return g.layoutRead(gtx, e, h.Alias, command) },
 				common.Recent(e, r.ID),
 			)
@@ -146,6 +168,12 @@ func guestFacts(h store.Hosted, claim string) []kit.Fact {
 	}
 	if since, up := strings.CutPrefix(h.Since(), "Up "); up {
 		add("Up for", since)
+	}
+	if h.State == "failed" {
+		add("Exit code", strconv.Itoa(h.Exit))
+		if !h.Ended.IsZero() {
+			add("Ended", h.Ended.Local().Format("Monday 2 January, 15:04"))
+		}
 	}
 	if p := h.Guest; p != nil {
 		add("Node", p.Node)

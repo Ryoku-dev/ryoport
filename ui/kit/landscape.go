@@ -35,15 +35,27 @@ type Landscape struct {
 	line       Glide
 	shown      Tint
 	tops       Glide
+	span       Glide
+	// steps is how many readings span the land now.
+	steps float32
 }
 
 // Back is how many readings before the newest the pointer is at.
 func (l *Landscape) Back() (int, bool) {
-	return LandscapeSteps - 1 - int(l.at*float32(LandscapeSteps-1)+.5), l.pointed
+	return int((1-l.at)*(l.steps-1) + .5), l.pointed
 }
 
-// LandscapeSteps is how many readings are in sight.
-const LandscapeSteps = 36
+// From is where the land's reading back before the newest stands, as a share
+// of its width.
+func (l *Landscape) From(back int) float32 { return max(0, 1-float32(back)/max(1, l.steps-1)) }
+
+const (
+	// LandscapeSteps is how many readings are in sight at most.
+	LandscapeSteps = 36
+	// fewSteps are spread over all of the land when there are no more yet: a
+	// land known at its last end only looks broken.
+	fewSteps = 6
+)
 
 // Layout fills the room it is given. ink is the nearest hill's.
 func (l *Landscape) Layout(gtx layout.Context, th *theme.Theme, ink color.NRGBA, layers ...*model.Series) layout.Dimensions {
@@ -64,6 +76,7 @@ func (l *Landscape) Layout(gtx layout.Context, th *theme.Theme, ink color.NRGBA,
 		}
 		l.last = at
 	}
+	l.steps = max(2, l.span.To(gtx, th, float32(min(LandscapeSteps, max(fewSteps, layers[0].Len())))))
 	height, behind := l.grow.Value(gtx), l.step.Value(gtx)
 	area := clip.Rect{Max: size}.Push(gtx.Ops)
 	if l.Scrubs {
@@ -82,11 +95,11 @@ func (l *Landscape) Layout(gtx layout.Context, th *theme.Theme, ink color.NRGBA,
 			if i > 0 {
 				hill = Behind(ink)
 			}
-			l.hill(gtx, th, hill, hillPoints(layers[i].Values(), size, height/top, behind), size, i == 0)
+			l.hill(gtx, th, hill, hillPoints(layers[i].Values(), size, height/top, behind, l.steps), size, i == 0)
 		}
 	}
 	// before the first reading nothing is known, so the land there is a ghost
-	known := size.X - int((float32(layers[0].Len()-1)+behind)*float32(size.X)/float32(LandscapeSteps-1))
+	known := size.X - int((float32(layers[0].Len()-1)+behind)*float32(size.X)/(l.steps-1))
 	if known > 0 {
 		ghost := clip.Rect(image.Rect(0, 0, min(known, size.X), size.Y)).Push(gtx.Ops)
 		faint := paint.PushOpacity(gtx.Ops, .3)
@@ -204,7 +217,7 @@ func (l *Landscape) follow(gtx layout.Context, series *model.Series, size image.
 		}
 	}
 	// there is nothing before the first reading
-	l.at = max(l.at, 1-float32(series.Len()-1)/float32(LandscapeSteps-1))
+	l.at = max(l.at, 1-float32(series.Len()-1)/(l.steps-1))
 }
 
 // mark is a line at the reading the pointer is nearest to, with a point where
@@ -212,7 +225,7 @@ func (l *Landscape) follow(gtx layout.Context, series *model.Series, size image.
 func (l *Landscape) mark(gtx layout.Context, th *theme.Theme, series *model.Series, size image.Point) {
 	shown := l.shown.On(gtx, th, l.pointed)
 	back, _ := l.Back()
-	place := float32(LandscapeSteps-1-back) / float32(LandscapeSteps-1) * float32(size.X)
+	place := l.From(back) * float32(size.X)
 	if shown == 0 {
 		l.line.Tween = anim.Tween{}
 	}
@@ -232,18 +245,18 @@ func (l *Landscape) mark(gtx layout.Context, th *theme.Theme, series *model.Seri
 // ground to stand on.
 func groundShare(value float64) float32 { return .04 + .92*float32(min(1, max(0, value))) }
 
-// hillPoints spreads the newest readings, each from 0 to 1, over size with one
-// more than fits, so the hill can move in from the right by behind of a step.
-func hillPoints(values []float64, size image.Point, height, behind float32) []f32.Point {
+// hillPoints spreads the newest readings, each from 0 to 1, so that steps of
+// them take size with one more than fits, so the hill can move in from the right by behind of a step.
+func hillPoints(values []float64, size image.Point, height, behind, steps float32) []f32.Point {
 	const n = LandscapeSteps + 1
 	points := make([]f32.Point, n)
-	step := float32(size.X) / float32(LandscapeSteps-1)
+	step := float32(size.X) / (steps - 1)
 	for i := range points {
 		value := 0.
 		if len(values) > 0 {
 			value = values[max(0, len(values)-n+i)]
 		}
-		points[i] = f32.Pt((float32(i-1)+behind)*step, float32(size.Y)*(1-groundShare(value)*height))
+		points[i] = f32.Pt(float32(size.X)-(float32(n-1-i)-behind)*step, float32(size.Y)*(1-groundShare(value)*height))
 	}
 	return points
 }

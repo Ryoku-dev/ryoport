@@ -45,7 +45,7 @@ func TestPlateCornersGoRoundTheBites(t *testing.T) {
 }
 
 func TestHillsEndWithTheNewestReading(t *testing.T) {
-	points := hillPoints([]float64{0, 0, 1}, image.Pt(350, 100), 1, 0)
+	points := hillPoints([]float64{0, 0, 1}, image.Pt(350, 100), 1, 0, LandscapeSteps)
 	last := points[len(points)-1]
 	if last.X < 349 || last.Y > 5 {
 		t.Errorf("the newest reading is at %v, want the top of the right edge", last)

@@ -82,7 +82,17 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		Note:    c.Error,
 	}
 	if tab := e.Nav.Tab(id.Kind()); (tab == "" || tab == tabOverview) && v.overview.stage.Fits(gtx) {
-		return v.staged(gtx, e, id, header, v.overview.scene(gtx, e, resource, c))
+		scene := v.overview.scene(gtx, e, resource, c)
+		if c.State == "running" {
+			// its log under its load, as on the page of one on a server
+			scene.Foot = func(gtx layout.Context) layout.Dimensions {
+				return v.logs.Layout(gtx, e, v.shown, []source{{name: id.Key(), c: c}})
+			}
+			scene.FootHigh = gtx.Metric.PxToDp(gtx.Constraints.Max.Y+e.Under) * 60 / 100
+		} else {
+			v.logs.leave()
+		}
+		return v.staged(gtx, e, id, header, scene)
 	}
 	return v.page(gtx, e, id, header, containerTabs, func(gtx layout.Context, tab string) layout.Dimensions {
 		switch tab {
@@ -175,7 +185,6 @@ func (v *View) page(gtx layout.Context, e *env.Env, id model.ID, header common.H
 
 // staged is a container's overview on a stage.
 func (v *View) staged(gtx layout.Context, e *env.Env, id model.ID, header common.HeaderContent, scene common.Scene) layout.Dimensions {
-	v.logs.leave()
 	header.Acts = func(gtx layout.Context) layout.Dimensions {
 		return v.bar.Layout(gtx, e, acts.Late(acts.For(e, id), "browser-"))
 	}

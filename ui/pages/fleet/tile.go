@@ -186,6 +186,8 @@ func (t *tile) layoutLoad(gtx layout.Context, e *env.Env, r model.Resource) layo
 	tone, problem := r.State.Tone(), IsProblem(r)
 	cpu, mem := e.Snap.Series(r.ID, model.MetricCPU), e.Snap.Series(r.ID, model.MetricMem)
 	answers := cpu != nil && r.State != model.StateOffline && r.State != model.StateNeedsAuth
+	around := cornerPx(gtx, th, corner)
+	area := clip.Outline{Path: kit.Shape(gtx, th, bounds, around, around, around, around)}.Op().Push(gtx.Ops)
 	if answers {
 		ink := common.LandInk(th, th.R.Field)
 		if problem {
@@ -193,16 +195,15 @@ func (t *tile) layoutLoad(gtx layout.Context, e *env.Env, r model.Resource) layo
 		}
 		high := size.Y * 45 / 100
 		high += int(float32(size.Y) * .07 * up)
-		area := clip.Outline{Path: kit.Shape(gtx, th, bounds, cornerPx(gtx, th, corner), cornerPx(gtx, th, corner), cornerPx(gtx, th, corner), cornerPx(gtx, th, corner))}.Op().Push(gtx.Ops)
 		offset := op.Offset(image.Pt(0, size.Y-high)).Push(gtx.Ops)
 		land := gtx
 		land.Constraints = layout.Exact(image.Pt(size.X, high))
 		t.hills.Layout(land, th, ink, cpu, mem)
 		offset.Pop()
-		area.Pop()
 	} else {
 		common.Backdrop(gtx, e, r, up)
 	}
+	area.Pop()
 	return t.button(gtx, e, r, corner, func(gtx layout.Context) layout.Dimensions {
 		return layout.UniformInset(th.Sp.S3).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.Y = 0
@@ -331,16 +332,16 @@ func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, nam
 			return layout.Inset{Left: th.Sp.S3, Right: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						if two {
+						if two || high <= blockHeight {
 							return layout.Dimensions{}
 						}
 						return kit.Text(th, th.T.Row, ink, name)(gtx)
 					}),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						if high <= blockHeight {
-							return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)}
-						}
 						gtx.Constraints.Min.X = gtx.Constraints.Max.X
+						if high <= blockHeight {
+							return kit.Text(th, th.T.Row, ink, name)(gtx)
+						}
 						picture, _, _ := strings.Cut(r.Detail, ",")
 						image := func(gtx layout.Context) layout.Dimensions {
 							return kit.Label{Style: th.T.Caption, Color: quiet, MaxLines: 1}.Layout(gtx, th, shortImage(picture))

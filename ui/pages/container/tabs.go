@@ -117,38 +117,17 @@ func (o *overviewTab) layoutWords(e *env.Env, r model.Resource, c *store.Contain
 }
 
 // scene is the overview where the page has room for a stage: what the
-// container takes in front, its last words under that, and its way in and
-// where it comes from at the side.
+// container takes, or how it ended, and its way in and where it comes from at
+// the side.
 func (o *overviewTab) scene(gtx layout.Context, e *env.Env, r model.Resource, c *store.Container) common.Scene {
-	th := e.Th
 	o.ready(gtx, e, r, c)
 	scene := common.Scene{
 		Hero: func(gtx layout.Context) layout.Dimensions { return o.layoutLand(gtx, e, r, c) },
 		Side: []layout.Widget{func(gtx layout.Context) layout.Dimensions { return o.layoutFacts(gtx, e, r, c) }},
 	}
-	most := lastLines
-	if gtx.Constraints.Max.Y >= gtx.Dp(780) {
-		most *= 2
-	}
-	title, lines := o.lastWords(e, r, c, most)
-	if len(lines) > lastLines {
-		scene.FootHigh = 236
-	}
-	if len(lines) > 0 && c.State != "running" {
+	if _, lines := o.lastWords(e, r, c, lastLines); len(lines) > 0 && c.State != "running" {
 		// nothing to measure, so why it ended has all the room
 		scene.Hero = func(gtx layout.Context) layout.Dimensions { return o.layoutEnd(gtx, e, r, c) }
-		return scene
-	}
-	if len(lines) > 0 {
-		scene.Foot = func(gtx layout.Context) layout.Dimensions {
-			return layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Min.Y = 0
-				return common.Stack(gtx, th.Sp.S1, append([]layout.Widget{func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Flexed(1, kit.Text(th, th.T.Title, th.R.Fg, title)), layout.Rigid(o.wholeLog(e)))
-				}}, logRows(e, lines, 1)...)...)
-			})
-		}
 	}
 	return scene
 }

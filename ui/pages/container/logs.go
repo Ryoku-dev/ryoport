@@ -77,7 +77,9 @@ type logsTab struct {
 	all           int
 	bad, warnings int
 	timed         bool
-	made          string
+	// dated is set when some of it is from another day.
+	dated bool
+	made  string
 }
 
 // leave forgets the polling once the tab is off screen.
@@ -126,7 +128,7 @@ func (l *logsTab) gather(sources []source) {
 	if stamp == l.made {
 		return
 	}
-	l.made, l.lines, l.all, l.bad, l.warnings, l.timed = stamp, nil, 0, 0, 0, false
+	l.made, l.lines, l.all, l.bad, l.warnings, l.timed, l.dated = stamp, nil, 0, 0, 0, false, false
 	for _, s := range sources {
 		for _, line := range s.c.Logs {
 			if needle != "" && !strings.Contains(strings.ToLower(line.Text), needle) {
@@ -135,6 +137,7 @@ func (l *logsTab) gather(sources []source) {
 			entry := logEntry{LogLine: line, label: s.label, level: levelOf(line.Text)}
 			l.all++
 			l.timed = l.timed || !line.Time.IsZero()
+			l.dated = l.dated || !line.Time.IsZero() && !s.c.LogsAt.IsZero() && line.Time.Local().YearDay() != s.c.LogsAt.Local().YearDay()
 			switch entry.level {
 			case levelError:
 				l.bad++
@@ -222,7 +225,7 @@ func (l *logsTab) layoutTools(gtx layout.Context, e *env.Env, single bool) layou
 		if !single {
 			return layout.Dimensions{}
 		}
-		l.follow.Small, l.follow.Kind, l.follow.Icon, l.follow.Label = true, kit.PlaqueTonal, icons.Terminal, "In a terminal"
+		l.follow.Small, l.follow.Kind, l.follow.Icon, l.follow.Label = true, kit.PlaqueTonal, icons.Terminal, "Follow"
 		return l.follow.Layout(gtx, th)
 	}
 	if l.find != "" {
@@ -326,9 +329,12 @@ func (l *logsTab) line(gtx layout.Context, e *env.Env, i int, named bool) layout
 	case entry.Stderr:
 		ink = th.R.Fg2
 	}
-	stamp := ""
+	stamp, clock, wide := "", "15:04:05", unit.Dp(66)
+	if l.dated {
+		clock, wide = "2 Jan 15:04:05", 112
+	}
 	if !entry.Time.IsZero() {
-		stamp = entry.Time.Local().Format("15:04:05")
+		stamp = entry.Time.Local().Format(clock)
 	}
 	macro := op.Record(gtx.Ops)
 	dims := click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -342,7 +348,7 @@ func (l *logsTab) line(gtx layout.Context, e *env.Env, i int, named bool) layout
 			}
 			var parts []layout.FlexChild
 			if l.timed {
-				parts = append(parts, cell(66, th.R.Fg3, stamp))
+				parts = append(parts, cell(wide, th.R.Fg3, stamp))
 			}
 			if named {
 				parts = append(parts, cell(96, th.R.GoldInk, entry.label))

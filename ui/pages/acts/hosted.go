@@ -2,6 +2,7 @@ package acts
 
 import (
 	"github.com/ryoku-dev/ryoport/internal/model"
+	"github.com/ryoku-dev/ryoport/internal/remote"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 )
@@ -19,19 +20,22 @@ func hosted(e *env.Env, r model.Resource) []env.Act {
 	where := r.Name + " on " + h.Alias
 	do := func(action string) func() { return func() { e.Ops.HostedAction(r.ID, action) } }
 	terminal := func(id, label, key, command string, place env.Place) []env.Act {
-		line, err := h.Command(command)
-		if err != nil {
+		if _, err := h.Command(command); err != nil {
 			return nil
 		}
-		return []env.Act{{ID: id, Label: label, Icon: icons.Terminal, Key: key, Place: place, Group: groupUse, Why: settling, Run: func() { e.Ops.RunCommand(h.Alias, line) }}}
+		return []env.Act{{ID: id, Label: label, Icon: icons.Terminal, Key: key, Place: place, Group: groupUse, Why: settling, Run: func() { e.Ops.OpenHosted(r.ID, command) }}}
 	}
 	var acts []env.Act
 	if h.Up() {
-		label := "Terminal"
+		label, place := "Terminal", env.AsMain
+		if h.Engine == remote.Libvirt {
+			acts = append(acts, env.Act{ID: "open", Label: "Open", Icon: icons.DesktopWindows, Key: "O", Place: env.AsMain, Group: groupUse, Why: settling, Run: func() { e.Ops.OpenHosted(r.ID, "screen") }})
+			place = env.AsButton
+		}
 		if r.Kind == model.KindHostedMachine {
 			label = "Console"
 		}
-		acts = append(acts, terminal("terminal", label, "T", "shell", env.AsMain)...)
+		acts = append(acts, terminal("terminal", label, "T", "shell", place)...)
 	} else {
 		acts = append(acts, env.Act{ID: "start", Label: "Start", Icon: icons.PlayArrow, Key: "S", Place: env.AsMain, Group: groupPower, Why: settling, Run: do("start")})
 	}

@@ -220,42 +220,46 @@ func (h *Home) layoutDeck(gtx layout.Context, e *env.Env, d deck) {
 		high, hero = size.Y, size.Y-room
 	}
 
-	// the machine in front, with its name on the window and its acts beside it
+	h.place(gtx, e, 0, image.Rect(0, 0, size.X-e.Controls, top-gap), func(gtx layout.Context) layout.Dimensions { return h.layoutTitle(gtx, e) })
+
+	// what needs the reader stands first: a line or two over the machine in
+	// front, or more of them at the head of a column of their own
 	front, others := d.machines[0], d.machines[1:min(3, len(d.machines))]
-	if room := left - gtx.Dp(400); room < len(others)*gtx.Dp(deckSide) {
+	picture, needs := image.Rect(0, top, left, hero), image.Rectangle{}
+	computer := image.Rect(left+gap, top, size.X, high)
+	switch n := len(d.needs); {
+	case n == 0:
+	case n <= 2 || low.Empty():
+		needs = picture
+		needs.Max.Y = min(hero-gtx.Dp(260), top+gtx.Dp(50)+n*gtx.Dp(needRow))
+		picture.Min.Y = needs.Max.Y + gap
+	default:
+		under, beside := &servers, &stacks
+		if servers.Empty() {
+			under, beside = &stacks, &servers
+		}
+		foot := size.Y - room
+		needs = image.Rect(0, top, left, min(foot-gtx.Dp(230), top+gtx.Dp(50)+n*gtx.Dp(needRow)))
+		*under = image.Rect(0, needs.Max.Y+gap, left, foot)
+		e.Sheet.Column = image.Pt(0, left)
+		picture = image.Rect(left+gap, top, size.X, top+(size.X-left-gap)*10/16)
+		computer = image.Rect(left+gap, picture.Max.Y+gap, size.X, size.Y)
+		if !beside.Empty() {
+			computer.Max.Y = computer.Min.Y + gtx.Dp(144)
+			*beside = image.Rect(left+gap, computer.Max.Y+gap, size.X, size.Y)
+		}
+	}
+	if !needs.Empty() {
+		h.plate(gtx, e, 0, needs, appkit.Bites{}, func(gtx layout.Context) layout.Dimensions { return h.layoutNeeds(gtx, e, d.needs) })
+	}
+	if room := picture.Dx() - gtx.Dp(400); room < len(others)*gtx.Dp(deckSide) {
 		others = others[:max(0, min(len(others), room/gtx.Dp(deckSide)))]
 	}
-	h.place(gtx, e, 0, image.Rect(0, 0, left, hero), func(gtx layout.Context) layout.Dimensions {
-		return h.layoutFront(gtx, e, front, others)
-	})
-
-	right := image.Rect(left+gap, top, size.X, high)
-	h.place(gtx, e, 1, image.Rect(right.Min.X, 0, size.X-e.Controls, top-gap), func(gtx layout.Context) layout.Dimensions {
-		return layout.E.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Min = image.Point{}
-			h.create.Small, h.create.Kind, h.create.Icon, h.create.Label = true, kit.PlaqueGold, icons.Add, "New"
-			return h.create.Layout(gtx, th)
-		})
-	})
-	computer := right
-	h.share.brief = false
-	if n := len(d.needs); n > 0 {
-		tall := gtx.Dp(52) + n*gtx.Dp(needRow)
-		// this computer's names give way to what needs you, and few of them stand
-		// on one line
-		least := gtx.Dp(232)
-		if len(h.share.parts) <= 3 {
-			least = gtx.Dp(208)
-		}
-		if h.share.brief = tall > right.Dy()-least; h.share.brief {
-			least = gtx.Dp(144)
-		}
-		tall = min(tall, right.Dy()-least)
-		computer.Min.Y += tall + gap
-		h.plate(gtx, e, 1, image.Rect(right.Min.X, right.Min.Y, right.Max.X, right.Min.Y+tall), appkit.Bites{}, func(gtx layout.Context) layout.Dimensions {
-			return h.layoutNeeds(gtx, e, d.needs)
-		})
+	if picture.Dy() < gtx.Dp(260) {
+		others = nil
 	}
+	h.place(gtx, e, 1, picture, func(gtx layout.Context) layout.Dimensions { return h.layoutFront(gtx, e, front, others, picture.Min) })
+	h.share.brief = computer.Dy() < gtx.Dp(208)
 	// with nothing else to show there is room to make another
 	if marks := gtx.Dp(moreHigh); len(d.servers)+len(d.stacks) == 0 && computer.Dy() >= gtx.Dp(200)+gap+marks {
 		more := computer
@@ -292,59 +296,52 @@ func (h *Home) layoutMore(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return layout.Dimensions{Size: size}
 }
 
-// layoutFront is the machine in front under the page's name and the machine's
-// acts, cut away for the machines beside it. Nothing stands over its picture
-// but its own name: what a screen says is no use with its first lines gone.
-func (h *Home) layoutFront(gtx layout.Context, e *env.Env, front model.Resource, others []model.Resource) layout.Dimensions {
-	th, size, gap := e.Th, gtx.Constraints.Max, gtx.Dp(10)
-	pad := gtx.Dp(th.Sp.S3)
-	free := gtx
-	free.Constraints = layout.Constraints{Max: image.Pt(size.X*4/10, size.Y)}
-	record := op.Record(gtx.Ops)
-	name := headline(free, e, "Home", homeSentence(e.Snap, 0))
-	nameCall := record.Stop()
-	record = op.Record(gtx.Ops)
-	free.Constraints.Max.X = size.X - name.Size.X - 7*pad
-	free.Constraints.Max.X = min(free.Constraints.Max.X, size.X*45/100)
-	tools := h.bar.Layout(free, e, acts.For(e, front.ID))
-	toolsCall := record.Stop()
+// layoutTitle is the page's name and how all of it is, and what makes more.
+func (h *Home) layoutTitle(gtx layout.Context, e *env.Env) layout.Dimensions {
+	size := gtx.Constraints.Max
+	gtx.Constraints.Min = size
+	return layout.Flex{Alignment: layout.Middle, Spacing: layout.SpaceBetween}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min = image.Point{}
+			return layout.Inset{Left: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return headline(gtx, e, "Home", homeSentence(e.Snap, 0)) })
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min = image.Point{}
+			h.create.Small, h.create.Kind, h.create.Icon, h.create.Label = true, kit.PlaqueGold, icons.Add, "New"
+			return h.create.Layout(gtx, e.Th)
+		}),
+	)
+}
 
-	head := gtx.Dp(56)
+// layoutFront is the machine in front with its acts beside its name, cut away
+// for the machines beside it. at is where it is on the page. Nothing stands
+// over its picture but these: what a screen says is no use with its first
+// lines gone.
+func (h *Home) layoutFront(gtx layout.Context, e *env.Env, front model.Resource, others []model.Resource, at image.Point) layout.Dimensions {
+	th, size, gap := e.Th, gtx.Constraints.Max, gtx.Dp(10)
 	var bites appkit.Bites
 	side := image.Pt(gtx.Dp(deckSide), gtx.Dp(deckSide)*62/100)
 	if len(others) > 0 {
 		bites.SE = image.Pt(len(others)*(side.X+gap), side.Y+gap)
 	}
-	at := image.Rect(0, head, size.X, size.Y).Add(e.At)
+	pad, room := gtx.Dp(th.Sp.S5), size.X-bites.SE.X
+	free := gtx
+	free.Constraints = layout.Constraints{Max: image.Pt((room-3*pad)*55/100, size.Y)}
+	record := op.Record(gtx.Ops)
+	tools := h.bar.Layout(free, e, acts.For(e, front.ID))
+	toolsCall := record.Stop()
 	one := h.tiles.of(front.ID)
-	one.follow(gtx, e, front.ID, at)
-	one.taken = bites.SE.X
-	picture := gtx
-	picture.Constraints = layout.Exact(size.Sub(image.Pt(0, head)))
-	offset := op.Offset(image.Pt(0, head)).Push(gtx.Ops)
-	appkit.Plate{Bites: bites}.Layout(picture, th, func(gtx layout.Context) layout.Dimensions {
-		return one.layoutScreen(gtx, e, front, true)
-	})
+	one.follow(gtx, e, front.ID, image.Rectangle{Max: size}.Add(at).Add(e.At))
+	one.taken = bites.SE.X + tools.Size.X + pad
+	appkit.Plate{Bites: bites}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions { return one.layoutScreen(gtx, e, front, true) })
+	offset := op.Offset(image.Pt(room-pad-tools.Size.X, size.Y-pad-tools.Size.Y)).Push(gtx.Ops)
+	toolsCall.Add(gtx.Ops)
 	offset.Pop()
-	put := func(at image.Point, call op.CallOp) {
-		defer op.Offset(at).Push(gtx.Ops).Pop()
-		call.Add(gtx.Ops)
-	}
-	put(image.Pt(pad, (head-gap-name.Size.Y)/2), nameCall)
-	put(image.Pt(size.X-tools.Size.X, (head-gap-tools.Size.Y)/2), toolsCall)
-	// whose acts they are
-	free.Constraints = layout.Constraints{Max: image.Pt(max(0, size.X-tools.Size.X-name.Size.X-4*pad), size.Y)}
-	record = op.Record(gtx.Ops)
-	whose := kit.Label{Style: th.T.Row, Color: th.R.Fg2, MaxLines: 1}.Layout(free, th, front.Name)
-	whoseCall := record.Stop()
-	if whose.Size.X < free.Constraints.Max.X {
-		put(image.Pt(size.X-tools.Size.X-pad-whose.Size.X, (head-gap-whose.Size.Y)/2), whoseCall)
-	}
 	for i, r := range others {
 		bounds := image.Rectangle{Max: side}.Add(image.Pt(size.X-(len(others)-i)*(side.X+gap)+gap, size.Y-side.Y))
 		h.place(gtx, e, 2+i, bounds, func(gtx layout.Context) layout.Dimensions {
 			other := h.tiles.of(r.ID)
-			other.follow(gtx, e, r.ID, bounds.Add(e.At))
+			other.follow(gtx, e, r.ID, bounds.Add(at).Add(e.At))
 			other.taken = 0
 			return appkit.Plate{}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions { return other.layoutScreen(gtx, e, r, false) })
 		})
@@ -414,15 +411,19 @@ func (h *Home) clear(gtx layout.Context, e *env.Env, left, right, low int) int {
 func (h *Home) layoutServers(gtx layout.Context, e *env.Env, servers []model.Resource, at image.Point) layout.Dimensions {
 	size, gap := gtx.Constraints.Max, gtx.Dp(e.Th.Sp.S2)
 	across := max(1, (size.X+gap)/(gtx.Dp(164)+gap))
-	across = min(across, max(len(servers), min(3, across)))
+	fit := max(1, (size.Y+gap)/(gtx.Dp(140)+gap))
+	across = min(across, max((len(servers)+fit-1)/fit, min(across, 3/fit)))
 	width := (size.X - (across-1)*gap) / across
-	// they stand in one row, so all of them keep clear of the bar if one does
-	shown := min(across, len(servers))
-	low := h.clear(gtx, e, at.X, at.X+shown*(width+gap)-gap, at.Y+size.Y) - at.Y
-	for i, r := range servers[:shown] {
-		x := i * (width + gap)
-		bounds := image.Rect(x, 0, x+width, low)
-		if left := len(servers) - i; i == across-1 && left > 1 {
+	lines := min((len(servers)+across-1)/across, fit)
+	high := (size.Y - (lines-1)*gap) / lines
+	for i, r := range servers[:min(across*lines, len(servers))] {
+		from := image.Pt(i%across*(width+gap), i/across*(high+gap))
+		bounds := image.Rectangle{Max: image.Pt(width, high)}.Add(from)
+		// those of a line keep clear of the bar together
+		if low := h.clear(gtx, e, at.X, at.X+size.X, at.Y+bounds.Max.Y) - at.Y; i/across == lines-1 {
+			bounds.Max.Y = low
+		}
+		if left := len(servers) - i; i == across*lines-1 && left > 1 {
 			h.place(gtx, e, 4+i, bounds, func(gtx layout.Context) layout.Dimensions { return h.rest(gtx, e, 1, left) })
 			break
 		}

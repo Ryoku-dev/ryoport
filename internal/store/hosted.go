@@ -176,6 +176,26 @@ func (s *Store) HostedAction(id model.ID, action string) {
 	}, func(bool) { go s.refreshProbe(h.Alias) })
 }
 
+// OpenHosted opens a window onto something a server runs: its "screen", a
+// "shell" in it, or its log to "follow".
+func (s *Store) OpenHosted(id model.ID, what string) {
+	h, ok := s.Snapshot().Hosted(id)
+	if !ok {
+		return
+	}
+	words := map[string]string{"screen": "", "shell": "a terminal in ", "follow": "the log of "}[what] + h.Name + " on " + h.Alias
+	s.runAction(id, "Opened "+words, "open "+words, func(context.Context) error {
+		if what == "screen" {
+			return s.o.Remote.OpenScreen(h.Alias, h.Name)
+		}
+		command, err := h.Command(what)
+		if err != nil {
+			return err
+		}
+		return s.o.Remote.RunInTerminal(h.Alias, command)
+	}, nil)
+}
+
 // hostedLoadWanted reports whether a page shows how busy the containers of
 // alias are.
 func hostedLoadWanted(focus Focus, alias string) bool {

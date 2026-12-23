@@ -324,6 +324,9 @@ type Ops interface {
 	ReadOn(alias, command string)
 	// HostedAction starts, stops or restarts what a server runs.
 	HostedAction(id model.ID, action string)
+	// OpenHosted opens the "screen" of what a server runs, a "shell" in it or
+	// its log to "follow".
+	OpenHosted(id model.ID, what string)
 	SaveServer(input remote.HostInput, previous string)
 	RemoveServer(alias string)
 	SetPassword(alias, password string)

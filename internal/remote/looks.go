@@ -7,9 +7,11 @@ import (
 	"errors"
 	"image"
 	"io"
+	"os/exec"
 	"strconv"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/launch"
 	"github.com/ryoku-dev/ryoport/internal/qmp"
 )
 
@@ -36,6 +38,23 @@ LC_ALL=C timeout 5 virsh -r -c qemu:///system domstats --cpu-total --balloon --v
 done
 `
 )
+
+// OpenScreen shows the screen of a libvirt machine of alias in its viewer,
+// which goes through SSH on its own.
+func (m *Manager) OpenScreen(alias, name string) error {
+	if !ValidAlias(alias) || name == "" || strings.HasPrefix(name, "-") {
+		return errors.New("bad name")
+	}
+	viewer, err := exec.LookPath("virt-viewer")
+	if err != nil {
+		return errors.New("install virt-viewer to open the screen of a machine on a server")
+	}
+	argv, err := m.withPasswordEnv(alias, []string{viewer, "--connect", "qemu+ssh://" + alias + "/system", name})
+	if err != nil {
+		return err
+	}
+	return launch.Detached(argv, nil, nil)
+}
 
 // Looks reads how the running machines of libvirt on a server are. screens
 // are those whose screen is wanted, the first of them where there are many.

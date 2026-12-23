@@ -32,7 +32,7 @@ func (s *Screen) Layout(gtx layout.Context, e *env.Env, r model.Resource, near, 
 		target = 1
 	}
 	closer := s.near.To(gtx, th, target)
-	if shown := e.Snap.Screens[r.ID.Key()]; shown != nil && r.Kind == model.KindMachine && r.State.Tone() != model.ToneIdle {
+	if shown := e.Snap.Screens[r.ID.Key()]; shown != nil && r.Kind.HasScreen() && r.State.Tone() != model.ToneIdle {
 		paint.FillShape(gtx.Ops, appkit.Night(th), clip.Rect{Max: size}.Op())
 		picture := shown.Image
 		if size.X < gtx.Dp(520) && shown.Small != nil {
@@ -58,7 +58,7 @@ func Backdrop(gtx layout.Context, e *env.Env, r model.Resource, near float32) {
 // Faint is Backdrop for any mark.
 func Faint(gtx layout.Context, th *theme.Theme, near float32, mark func(unit.Dp) layout.Widget) {
 	size := gtx.Constraints.Max
-	side := max(size.X, size.Y) * 7 / 10
+	side := min(max(size.X, size.Y)*7/10, min(size.X, size.Y)*14/10)
 	at := image.Pt(size.X-side*8/10, (size.Y-side)/2-int(float32(gtx.Dp(8))*near))
 	if size.Y > size.X {
 		at.Y = size.Y - side*8/10 - int(float32(gtx.Dp(8))*near)
