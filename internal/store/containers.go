@@ -837,6 +837,35 @@ func (s *Store) containerTerminal(name, titleSuffix, success, failure string, ar
 	}, nil)
 }
 
+// RunNew makes a container out of spec. It runs in a terminal, which shows how
+// far the image is and stays open when something is wrong.
+func (s *Store) RunNew(spec docker.RunSpec) {
+	if err := spec.Check(); err != nil {
+		return
+	}
+	s.engineTerminal("Getting "+spec.Image, "run "+spec.Image, "Run "+spec.Image, func(caps docker.Caps) []string { return caps.Command(spec.Args()...) })
+}
+
+// ComposeUp starts the project file describes.
+func (s *Store) ComposeUp(file string) {
+	s.engineTerminal("Starting "+filepath.Base(filepath.Dir(file)), "start "+file, "Start "+filepath.Base(filepath.Dir(file)), func(caps docker.Caps) []string {
+		return caps.Command("compose", "-f", file, "up", "-d")
+	})
+}
+
+func (s *Store) engineTerminal(success, failure, title string, argv func(docker.Caps) []string) {
+	s.runAction("", success, failure, func(context.Context) error {
+		s.mu.Lock()
+		caps := s.host.Containers
+		s.mu.Unlock()
+		command := argv(caps)
+		if command == nil {
+			return errors.New("install the " + string(caps.Engine) + " command to do that here")
+		}
+		return launch.Terminal(command, containerTerminalClass, title)
+	}, nil)
+}
+
 // OpenContainerPort opens a published port in the browser.
 func (s *Store) OpenContainerPort(name string, port docker.Port) {
 	id := model.NewID(model.KindContainer, name)

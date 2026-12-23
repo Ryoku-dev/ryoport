@@ -192,12 +192,14 @@ func (v *View) layoutHead(gtx layout.Context, e *env.Env, tab string) layout.Dim
 		return headline(gtx, e, sectionTitle(v.page), sectionSentence(v.page, e.Snap))
 	}
 	create := func(gtx layout.Context) layout.Dimensions {
-		if v.page == store.PageContainers {
+		if v.page == store.PageContainers && !e.Snap.Host.Containers.Reachable {
 			return layout.Dimensions{}
 		}
 		v.create.Small, v.create.Kind, v.create.Icon, v.create.Label = true, kit.PlaqueGold, icons.Add, "New machine"
 		if v.page == store.PageServers {
 			v.create.Label = "Add server"
+		} else if v.page == store.PageContainers {
+			v.create.Label = "Run container"
 		}
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S1)}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.create.Layout(gtx, th) }),
@@ -369,6 +371,8 @@ func (v *View) offers(gtx layout.Context, e *env.Env) {
 	case !first && !second:
 	case v.page == store.PageServers:
 		e.Nav.Open(env.Draft{Kind: env.DraftServer})
+	case v.page == store.PageContainers && e.Snap.Host.Containers.Reachable:
+		e.Nav.Open(env.Draft{Kind: env.DraftContainer})
 	case v.page == store.PageContainers:
 		if _, _, alert := engineProblem(e.Snap); alert.Fix != model.FixNone {
 			common.ApplyFix(e, alert)
@@ -396,7 +400,8 @@ func (v *View) layoutEmpty(gtx layout.Context, e *env.Env) layout.Dimensions {
 			}
 			return empty.Layout(gtx, e.Th)
 		}
-		return kit.Empty{Icon: icons.DeployedCode, Title: "No containers yet", Body: "Containers you run with Docker or Podman show here as soon as they exist."}.Layout(gtx, e.Th)
+		v.second.Icon, v.second.Label = icons.Add, "Run a container"
+		return kit.Empty{Icon: icons.DeployedCode, Title: "No containers yet", Body: "Run one from an image, or start a compose file with the arrow beside Run container. Those you run elsewhere show here too.", Actions: []*kit.Plaque{&v.second}}.Layout(gtx, e.Th)
 	}
 	v.second.Icon, v.second.Label = icons.Add, "Make a machine"
 	return kit.Empty{Icon: icons.Computer, Title: "No machines yet", Body: "Pick a system and Ryoport downloads it and sets it up. The arrow beside New machine takes an ISO you have.", Actions: []*kit.Plaque{&v.second}}.Layout(gtx, e.Th)

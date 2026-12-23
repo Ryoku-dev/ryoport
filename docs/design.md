@@ -122,8 +122,8 @@ back to where you were, across sections.
 it, and grows into the palette when it is pressed or on Ctrl K. While a job
 runs it shows how far that is, and for a few seconds it says what just
 happened, with Undo where there is a way back; nothing pops up over the page.
-On a page made of plates it glides under the main column, which ends above it
-(`env.Sheet.Column`, `env.BarRoom`), so it covers nothing.
+Every page ends above it, and on a page made of plates it glides under the main
+column (`env.Sheet.Column`, `env.Under`, `env.BarRoom`), so it covers nothing.
 
 **A question.** Enter answers it when the act is safe or the name has been
 typed. For an act that can't be taken back, Cancel has the focus.
@@ -166,7 +166,10 @@ services with their log and Restart), Access, Tunnels and Apps. A server that
 is silent says what SSH said. One command can go to several servers, with each
 answer on the page.
 
-**Containers.** Overview, Logs (search, errors only, copy), Environment
+**Containers.** Run container is a form for an image, its ports, folders and
+settings, with the command it comes to beside it; the arrow also starts a
+compose file. Both run in a terminal, where the download shows. One that failed
+shows the last it said first. Overview, Logs (search, errors only, copy), Environment
 (values stay hidden until asked for) and Storage. A project's page has its
 services and their logs in one stream.
 
@@ -320,6 +323,7 @@ Errors say what happened and what to do. Empty states offer the next step
 | Ctrl 1 to 6 | Home, Machines, Servers, Containers, Activity, Settings |
 | Alt Left | back to where you were |
 | Ctrl R | check everything again |
+| Ctrl S | save or send the open form |
 | ? | the list of keys |
 | Esc | close the top overlay, then the draft, then leave the catalogue, Activity or Settings, then what is chosen or open |
 | Ctrl Q | quit |

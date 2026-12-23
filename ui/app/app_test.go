@@ -66,6 +66,7 @@ func TestChooseWork(t *testing.T) {
 		{name: "catalog", nav: env.Nav{Page: store.PageCreate}, want: workCatalog},
 		{name: "activity", nav: env.Nav{Page: store.PageActivity, Draft: env.Draft{Kind: env.DraftServer}}, want: workActivity},
 		{name: "settings", nav: env.Nav{Page: store.PageSettings}, want: workSettings},
+		{name: "container draft", nav: env.Nav{Page: store.PageContainers, Draft: env.Draft{Kind: env.DraftContainer}}, want: workContainerDraft},
 		{name: "server draft", nav: env.Nav{Page: store.PageServers, Draft: env.Draft{Kind: env.DraftServer}}, want: workServerDraft},
 		{name: "console draft", nav: env.Nav{Page: store.PageServers, Draft: env.Draft{Kind: env.DraftConsole}}, want: workConsoleDraft},
 		{name: "passthrough draft", nav: env.Nav{Page: store.PageMachines, Draft: env.Draft{Kind: env.DraftPassthrough}}, want: workPassthroughDraft},

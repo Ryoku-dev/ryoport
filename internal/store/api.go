@@ -349,6 +349,10 @@ type Ops interface {
 	Project(project string, action ProjectAction)
 	OpenProjectFolder(project string)
 	OpenComposeFile(project string)
+	// RunNew makes a container, and ComposeUp starts what a compose file
+	// describes; both in a terminal, where the download shows.
+	RunNew(spec docker.RunSpec)
+	ComposeUp(file string)
 	RefreshStorage()
 	RemoveImage(image docker.Image)
 	RemoveVolume(name string)

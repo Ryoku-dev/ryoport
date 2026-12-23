@@ -40,6 +40,7 @@ const (
 	workContainer
 	workServerDraft
 	workRun
+	workContainerDraft
 	workConsoleDraft
 	workPassthroughDraft
 	workInstantDraft
@@ -100,6 +101,8 @@ func chooseWork(nav env.Nav, snapshot *store.Snapshot) workView {
 		return workServerDraft
 	case env.DraftRun:
 		return workRun
+	case env.DraftContainer:
+		return workContainerDraft
 	case env.DraftConsole:
 		return workConsoleDraft
 	case env.DraftPassthrough:
@@ -264,6 +267,8 @@ func (s *shell) workPage(e *env.Env) layout.Widget {
 			return s.serverDraft.Layout(gtx, e)
 		case workRun:
 			return s.run.Layout(gtx, e)
+		case workContainerDraft:
+			return s.containerDraft.Layout(gtx, e)
 		case workConsoleDraft:
 			return s.consoleDraft.Layout(gtx, e)
 		case workPassthroughDraft:

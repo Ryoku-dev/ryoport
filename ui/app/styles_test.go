@@ -214,6 +214,7 @@ var stylePages = []struct {
 	{"console", func(w *testWindow) { w.shell.nav.Select("console:router") }},
 	{"containers", func(w *testWindow) { w.shell.nav.Go(store.PageContainers) }},
 	{"container", func(w *testWindow) { w.shell.nav.Select("container:shop-web-1") }},
+	{"container-draft", func(w *testWindow) { w.shell.nav.Open(env.Draft{Kind: env.DraftContainer}) }},
 	{"container-failed", func(w *testWindow) { w.shell.nav.Select("container:shop-worker-1") }},
 	{"container-logs", func(w *testWindow) {
 		w.shell.nav.Select("container:shop-web-1")

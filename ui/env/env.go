@@ -48,6 +48,8 @@ const (
 	// DraftRun sends one command to the servers chosen, and shows what each
 	// of them answers.
 	DraftRun DraftKind = "run"
+	// DraftContainer makes a container out of an image.
+	DraftContainer DraftKind = "container"
 )
 
 // Draft is a form shown in the detail pane in place of a resource. Target is
@@ -80,6 +82,8 @@ func (d DraftKind) Section() store.Page {
 	switch d {
 	case DraftServer, DraftConsole, DraftRun:
 		return store.PageServers
+	case DraftContainer:
+		return store.PageContainers
 	}
 	return store.PageMachines
 }

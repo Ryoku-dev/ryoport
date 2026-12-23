@@ -303,6 +303,7 @@ var helpKeys = [...]struct {
 		{"/", "Search the list"},
 		{"Ctrl 1 to 6", "Go to a section"},
 		{"Ctrl N", "Make or add something"},
+		{"Ctrl S", "Save the open form"},
 		{"Ctrl R", "Check everything again"},
 		{"Esc", "Go back one step"},
 		{"Alt ←", "Go to where you were before"},

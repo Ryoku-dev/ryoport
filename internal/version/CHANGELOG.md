@@ -2,8 +2,8 @@
 
 ## v2.0.8
 
-- **A new look, made to be looked at.** Pages lie on plates that give way to what stands beside them. Tiles grow into their page, figures count, and load is drawn as hills you can walk back through with the pointer. It is made for Lithic, Material, Adwaita and Fluent, light and dark, and draws nothing while it rests.
-- **Home is one deck with nothing to scroll.** The machine in front shows its live screen. Around it are what needs you with the button that fixes it, how this computer's memory is shared out, your servers by their load and your containers in their stacks. An empty Home offers the systems people start with.
+- **A new look, made to be looked at.** Pages lie on plates that give way to what stands beside them. Tiles grow into their page, figures count, and load is drawn as hills with their scale, which you can walk back through with the pointer. It is made for Lithic, Material, Adwaita and Fluent, light and dark, and draws nothing while it rests.
+- **Home is one deck with nothing to scroll.** The machine in front shows its live screen. Around it are what needs you, since when, with the button that fixes it, how this computer's memory is shared out, your servers by their load and your containers in their stacks. An empty Home offers the systems people start with.
 - **See every machine's screen.** Running machines show a live picture of their screen on Home, in Machines and on their page. Press it to open the machine.
 - **Tiles or a list.** Machines, servers and containers show as tiles, or as a table you can sort by any column. Start, stop, restart, open or log in from either. Choose several with Ctrl or Shift and act on all of them. Right-click for everything a thing can do.
 - **One bar at the foot of every page.** It finds anything and runs any act on it (Ctrl K), shows how a download is going, and says what just happened, with Undo where there is a way back. It covers nothing on the page.
@@ -11,9 +11,9 @@
 - **Change a machine from its page.** Cores, memory, network, screen, shared folder, ports and USB; what a running machine can't take now, it takes when it restarts. Open its serial console. Open brings the machine's own window to the front. Stop every running machine at once.
 - **Keep a machine to itself.** An isolated machine reaches no network, and a new machine shares no folder with this computer until you ask for one.
 - **Pick a system by its mark.** The catalogue shows installers and cloud images together, the most wanted first.
-- **Work from the keyboard.** Move with the arrows or J and K, use one letter for each act, answer a question with Enter, and go back with Alt and Left. Press ? for the list.
-- **More for servers.** Adding one needs only its address. See failed units and restart them, read a service's log, open tunnels in either direction or as a SOCKS proxy, and run one command on several servers. A server that doesn't answer says why, and a web app that stops answering shows on Home.
-- **More for containers.** A compose project has its own page, buttons and combined log. Search a log, show only its errors, see a container's environment, and look after images, volumes and networks.
+- **Work from the keyboard.** Move with the arrows or J and K, use one letter for each act, answer a question with Enter, save a form with Ctrl S, and go back with Alt and Left. Press ? for the list.
+- **More for servers.** Adding one needs only its address. See failed units and restart them, read a service's log, open tunnels in either direction or as a SOCKS proxy, and run one command on all servers, a group, or those you choose. A server that doesn't answer says why, and a web app that stops answering shows on Home.
+- **More for containers.** Run one from an image: give its ports, folders and settings and see the command it comes to. Start a compose file. A container that failed shows the last it said. A compose project has its own page, buttons and combined log. Search a log, show only its errors, see a container's environment, and look after images, volumes and networks.
 - Activity is one history you can search and narrow to problems.
 
 ## v2.0.3

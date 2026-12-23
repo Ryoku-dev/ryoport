@@ -59,6 +59,7 @@ type shell struct {
 	container        *container.View
 	server           *server.View
 	serverDraft      *server.Draft
+	containerDraft   *container.Draft
 	run              *server.Run
 	machine          *machine.View
 	console          *console.View
@@ -106,6 +107,7 @@ func newShell(window *gioapp.Window, state *store.Store, post func(func()), desk
 		container:        container.New(),
 		server:           server.New(),
 		serverDraft:      server.NewDraft(),
+		containerDraft:   new(container.Draft),
 		run:              server.NewRun(),
 		machine:          machine.New(),
 		console:          console.New(),

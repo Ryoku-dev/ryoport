@@ -13,7 +13,22 @@ import (
 func New(e *env.Env, page store.Page) []env.Act {
 	open := func(kind env.DraftKind) func() { return func() { e.Nav.Open(env.Draft{Kind: kind}) } }
 	var out []env.Act
-	if page != store.PageServers {
+	if e.Snap.Host.Containers.Reachable && (page == store.PageContainers || page == "") {
+		out = append(out,
+			env.Act{ID: "container", Label: "Run a container", Icon: icons.DeployedCode, Group: groupChange, Run: open(env.DraftContainer)},
+			env.Act{ID: "compose", Label: "Start a compose file…", Icon: icons.Hub, Group: groupChange, Run: func() {
+				if e.Files == nil {
+					return
+				}
+				e.Files.ChooseFile([]string{".yaml", ".yml"}, func(path string, err error) {
+					if err == nil && path != "" {
+						e.Ops.ComposeUp(path)
+					}
+				})
+			}},
+		)
+	}
+	if page != store.PageServers && page != store.PageContainers {
 		out = append(out,
 			env.Act{ID: "catalogue", Label: "New machine from the catalogue", Icon: icons.Computer, Run: func() {
 				e.Nav.Go(store.PageCreate)
@@ -29,21 +44,22 @@ func New(e *env.Env, page store.Page) []env.Act {
 			out = append(out, env.Act{ID: "passthrough", Label: "New machine with its own graphics card", Icon: icons.DeveloperBoard, Run: open(env.DraftPassthrough)})
 		}
 	}
-	if page != store.PageMachines {
+	if page != store.PageMachines && page != store.PageContainers {
 		out = append(out,
 			env.Act{ID: "server", Label: "Add a server over SSH", Icon: icons.Dns, Group: groupPower, Run: open(env.DraftServer)},
 			env.Act{ID: "console", Label: "Add a serial, Telnet, RDP or VNC console", Icon: icons.SettingsEthernet, Group: groupPower, Run: open(env.DraftConsole)},
 		)
 	}
 	// what the reader is among comes first
-	if e.Nav.Page == store.PageServers {
-		slices.SortStableFunc(out, func(a, b env.Act) int { return b.Group - a.Group })
+	if first, ok := map[store.Page]int{store.PageServers: groupPower, store.PageContainers: groupChange}[e.Nav.Page]; ok {
 		for i, act := range out {
-			out[i].Group = groupPower
-			if act.Group == groupPower {
+			if act.Group == first {
 				out[i].Group = groupUse
+			} else {
+				out[i].Group = act.Group + 1
 			}
 		}
+		slices.SortStableFunc(out, func(a, b env.Act) int { return a.Group - b.Group })
 	}
 	return out
 }
