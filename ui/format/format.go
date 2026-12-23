@@ -151,7 +151,7 @@ func Ago(t, now time.Time) string {
 
 func Latency(ms int) string {
 	if ms < 1 {
-		return "under 1 ms"
+		return "<1 ms"
 	}
 	return strconv.Itoa(ms) + " ms"
 }

@@ -110,7 +110,7 @@ func TestMachinesAndServersGroups(t *testing.T) {
 	titles, _ = titlesAndIDs(groupRows(store.PageServers, []model.Resource{
 		{ID: "console:r", Kind: model.KindConsole}, {ID: "server:z", Kind: model.KindServer}, {ID: "server:y", Kind: model.KindServer, Group: "Work"},
 	}))
-	if want := []string{"Work", "Servers", "Consoles"}; !slices.Equal(titles, want) {
+	if want := []string{"Work", "No group", "Consoles"}; !slices.Equal(titles, want) {
 		t.Errorf("servers = %v, want %v", titles, want)
 	}
 }

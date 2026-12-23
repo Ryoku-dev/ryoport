@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	sidebarWide    = unit.Dp(232)
+	sidebarWide    = unit.Dp(240)
 	sidebarNarrow  = unit.Dp(64)
 	sidebarRow     = unit.Dp(38)
 	sidebarItem    = unit.Dp(32)
@@ -179,12 +179,18 @@ func (s *sidebar) layoutPlace(gtx layout.Context, e *env.Env, i int, wide bool) 
 				}),
 				layout.Flexed(1, kit.Text(th, th.T.Row, ink, d.Label)),
 			}
+			tail := layout.Rigid(kit.Text(th, th.T.Caption, quiet, count))
 			if mark {
-				parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return kit.Flake(gtx, th, appkit.Tone(model.ToneAttention), 1, 9)
-				}))
+				tail = layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(6)}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return kit.Flake(gtx, th, appkit.Tone(model.ToneAttention), 1, 9)
+						}),
+						layout.Rigid(kit.Text(th, th.T.Caption, quiet, count)),
+					)
+				})
 			}
-			parts = append(parts, layout.Rigid(kit.Text(th, th.T.Caption, quiet, count)))
+			parts = append(parts, tail)
 			return sidebarLine(gtx, sidebarRow, wide, parts...)
 		})
 	}

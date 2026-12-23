@@ -112,7 +112,7 @@ func proofSentence(server *store.Server, peers map[string]*store.Server, state m
 		if server.Reach != nil && server.Reach.Up {
 			line := "Reachable"
 			if server.Reach.RTTMs >= 0 {
-				line += ", " + format.Latency(server.Reach.RTTMs) + " from here"
+				line += ", answers in " + format.Latency(server.Reach.RTTMs)
 			}
 			parts = append(parts, line+".")
 		}
@@ -134,7 +134,7 @@ func proofSentence(server *store.Server, peers map[string]*store.Server, state m
 		}
 		parts = append(parts, line+".")
 		if server.Reach.RTTMs >= 0 {
-			parts = append(parts, format.Latency(server.Reach.RTTMs)+" from here.")
+			parts = append(parts, "Answers in "+format.Latency(server.Reach.RTTMs)+".")
 		}
 	} else {
 		line := "No answer"

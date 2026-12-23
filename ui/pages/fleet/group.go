@@ -213,7 +213,7 @@ func groupRows(page store.Page, rows []model.Resource) []Group {
 		case r.Kind == model.KindConsole:
 			add("Consoles", r)
 		default:
-			last.Title = "Servers"
+			last.Title = "No group"
 			if page == store.PageContainers {
 				last.Title = "Not in a project"
 			}

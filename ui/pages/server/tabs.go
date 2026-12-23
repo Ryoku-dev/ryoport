@@ -135,16 +135,21 @@ func (o *overviewTab) layoutLoad(gtx layout.Context, e *env.Env, id model.ID, pr
 
 func number(v float64) string { return strconv.FormatFloat(v, 'f', 2, 64) }
 
+// processShare reads one line of the probe's process list, "name:percent".
+func processShare(line string) (name, share string) {
+	if i := strings.LastIndexByte(line, ':'); i > 0 {
+		return line[:i], line[i+1:] + "%"
+	}
+	return line, ""
+}
+
 func busiest(e *env.Env, probe *remote.Probe) layout.Widget {
 	if len(probe.TopProcs) == 0 {
 		return nil
 	}
 	facts := make([]kit.Fact, 0, len(probe.TopProcs))
 	for _, line := range probe.TopProcs {
-		name, share := line, ""
-		if i := strings.LastIndexByte(line, ' '); i > 0 {
-			name, share = line[:i], line[i+1:]
-		}
+		name, share := processShare(line)
 		facts = append(facts, kit.Fact{Label: name, Value: share, Mono: true})
 	}
 	return common.Section(e.Th, "Busiest", common.Facts(e.Th, facts))

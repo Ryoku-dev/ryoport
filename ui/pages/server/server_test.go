@@ -26,7 +26,7 @@ func TestProofSentenceOnline(t *testing.T) {
 	if len(spans) != 1 {
 		t.Fatalf("proofSentence returned %d spans, want 1", len(spans))
 	}
-	want := "Online for 12 days. 23 ms from here. Ubuntu 24.04 on the same box as prowl."
+	want := "Online for 12 days. Answers in 23 ms. Ubuntu 24.04 on the same box as prowl."
 	if spans[0].Text != want {
 		t.Fatalf("proofSentence() = %q, want %q", spans[0].Text, want)
 	}
@@ -40,7 +40,7 @@ func TestProofSentenceNeedsAuth(t *testing.T) {
 		Probe: &remote.Probe{Alias: "mika-server", NeedAuth: true},
 	}
 	spans := proofSentence(server, nil, model.StateNeedsAuth, now.Add(-2*time.Minute), now)
-	want := "Reachable, 68 ms from here. Sign-in as root failed 2 min ago."
+	want := "Reachable, answers in 68 ms. Sign-in as root failed 2 min ago."
 	if len(spans) != 1 || spans[0].Text != want {
 		t.Fatalf("proofSentence() = %#v, want %q", spans, want)
 	}
@@ -214,5 +214,11 @@ func TestRestartCommandQuotesAndSkipsSudoForRoot(t *testing.T) {
 	}
 	if got := restartCommand("sam", "nginx"); !strings.HasPrefix(got, "sudo systemctl restart 'nginx'; ") {
 		t.Errorf("sam: %s", got)
+	}
+}
+
+func TestProcessShareReadsTheProbeFormat(t *testing.T) {
+	if name, share := processShare("kworker/0:1:3.2"); name != "kworker/0:1" || share != "3.2%" {
+		t.Fatalf("got %q %q", name, share)
 	}
 }
