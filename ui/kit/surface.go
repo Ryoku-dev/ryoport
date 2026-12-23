@@ -20,6 +20,10 @@ import (
 // pane stands above it, a card above the pane and a tonal button above the
 // card. The other styles have their own.
 func Lift(th *theme.Theme) {
+	// a menu here is long, and is shown whole where the window has the room;
+	// a notice stands over a table, so it is as small as its words allow
+	size := &th.Spec().Size
+	size.MenuVisibleItemsCount, size.PlacardWidthMax, size.FactsRowHeight = 30, 400, 34
 	if th.Spec().Look.Layer {
 		return
 	}

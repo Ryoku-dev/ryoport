@@ -15,6 +15,7 @@ import (
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/anim"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
+	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
@@ -80,7 +81,7 @@ func (r *row) layout(gtx layout.Context, e *env.Env, t *Table, look shape, line 
 	if !becoming {
 		claim, proof = common.StateWords(e, line.r)
 	}
-	height := rowHeight
+	height := rowHeight(th)
 	if t.Narrow {
 		height = besideHeight
 	}
@@ -95,6 +96,13 @@ func (r *row) layout(gtx layout.Context, e *env.Env, t *Table, look shape, line 
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 						return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
 							layout.Rigid(kit.Text(th, th.T.Row, ink, line.r.Name)),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								// sorted by a column the rows leave their groups
+								if t.sort == "" || t.Page == store.PageHome || line.r.Group == "" || gtx.Constraints.Max.X < gtx.Dp(markRoom) {
+									return layout.Dimensions{}
+								}
+								return kit.Text(th, th.T.Caption, quiet, line.r.Group)(gtx)
+							}),
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 								marks := common.Traits(line.r)
 								// a mark that would wrap is left to the page
@@ -182,12 +190,12 @@ func (r *row) layoutProject(gtx layout.Context, e *env.Env, t *Table, look shape
 		ink, quiet = appkit.SelectionInks(th)
 	}
 	slots := make([][]string, len(look.slots))
-	copy(slots, [][]string{{"start", "stop"}, {"restart"}, {"logs"}})
+	copy(slots, [][]string{{"stop", "start"}, {"restart"}, {"logs"}})
 	r.Trail = r.slots(e, acts.For(e, id), slots, !t.Narrow)
 	count, tone := ProjectCount(g.Rows)
 	top := gtx.Dp(th.Sp.S2)
 	offset := op.Offset(image.Pt(0, top)).Push(gtx.Ops)
-	gtx = full(gtx, rowHeight)
+	gtx = full(gtx, rowHeight(th))
 	dims := r.Press.Row(gtx, th, "Project "+g.Project, true, true, shown, func(gtx layout.Context) layout.Dimensions {
 		return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)

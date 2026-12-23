@@ -160,8 +160,19 @@ func TestRouteOpensTheSectionOfTheSelection(t *testing.T) {
 		t.Fatalf("route(--page activity) = %s, %q", s.nav.Page, s.nav.Selected)
 	}
 	s.route("", store.PageContainers)
-	if s.nav.Selected != "container:web" {
-		t.Fatalf("Containers lost its open container: %q", s.nav.Selected)
+	if s.nav.Selected != "" {
+		t.Fatalf("Containers opened %q in place of its list", s.nav.Selected)
+	}
+	for _, want := range []struct {
+		page     store.Page
+		selected model.ID
+	}{{store.PageActivity, ""}, {store.PageContainers, "container:web"}, {store.PageHome, ""}} {
+		if !s.nav.Return() || s.nav.Page != want.page || s.nav.Selected != want.selected {
+			t.Fatalf("Return went to %s, %q, want %s, %q", s.nav.Page, s.nav.Selected, want.page, want.selected)
+		}
+	}
+	if s.nav.Return() {
+		t.Fatal("Return went back past the start")
 	}
 }
 

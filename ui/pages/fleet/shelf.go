@@ -142,7 +142,7 @@ func (s *shelf) Layout(gtx layout.Context, e *env.Env, tab, query string) layout
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions { return r.remove.layout(gtx, e, remove) }),
 						)
 					}
-					gtx = full(gtx, rowHeight)
+					gtx = full(gtx, rowHeight(th))
 					return r.Row(gtx, th, it.name, i == 0, i == len(items)-1, false, func(gtx layout.Context) layout.Dimensions {
 						style := th.T.Row
 						if it.mono {
@@ -165,6 +165,9 @@ func (s *shelf) Layout(gtx layout.Context, e *env.Env, tab, query string) layout
 	)
 }
 
+// unusedNamed is how many of the images to remove the question names.
+const unusedNamed = 12
+
 // layoutUnused offers the room nothing needs.
 func (s *shelf) layoutUnused(gtx layout.Context, e *env.Env, tab string) layout.Dimensions {
 	images, bytes := e.Snap.Storage.Unused()
@@ -172,9 +175,18 @@ func (s *shelf) layoutUnused(gtx layout.Context, e *env.Env, tab string) layout.
 		return layout.Dimensions{}
 	}
 	if s.prune.Clicked(gtx) {
+		var names []string
+		for _, image := range e.Snap.Storage.Images {
+			if image.Users == 0 {
+				names = append(names, image.Label())
+			}
+		}
+		if len(names) > unusedNamed {
+			names = append(names[:unusedNamed], strconv.Itoa(len(names)-unusedNamed)+" more")
+		}
 		e.Nav.Ask(env.Confirm{
 			Title: "Free up " + format.Bytes(bytes) + "?", Action: "Remove unused images", Run: e.Ops.PruneImages,
-			Body: "This removes " + counted(images, "image") + " no container uses, and the build cache. Containers and volumes stay. An image is downloaded or built again when something needs it.",
+			Body: "This removes " + counted(images, "image") + " no container uses (" + strings.Join(names, ", ") + ") and the build cache. Containers and volumes stay. An image is downloaded or built again when something needs it.",
 		})
 	}
 	return layout.Inset{Bottom: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -229,7 +241,12 @@ func shelfItems(e *env.Env, tab string) (titles []string, widths []unit.Dp, item
 	}
 	for _, network := range kept.Networks {
 		reach := "Reaches the internet"
-		if network.Internal {
+		switch {
+		case network.Driver == "null":
+			reach = "No network"
+		case network.Driver == "host":
+			reach = "This computer's own"
+		case network.Internal:
 			reach = "Closed in"
 		}
 		it := item{id: network.ID, name: network.Name, mono: true, cells: []string{network.Driver, network.Subnet, orDash(network.Project), reach}, copied: network.Name}

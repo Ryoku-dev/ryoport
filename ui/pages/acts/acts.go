@@ -107,7 +107,7 @@ func ask(e *env.Env, act env.Act) {
 			e.Placards.Push(e.Now, act.Label+": "+act.Why, "")
 		}
 	case act.Ask != "":
-		e.Nav.Ask(env.Confirm{Title: act.Ask, Body: "", Action: act.Label, Run: act.Run})
+		e.Nav.Ask(env.Confirm{Title: act.Ask, Action: act.Label, Safe: !act.Danger, Run: act.Run})
 	default:
 		act.Run()
 	}

@@ -24,6 +24,7 @@ const (
 	shortcutBack
 	shortcutQuit
 	shortcutHelp
+	shortcutReturn
 )
 
 type shortcut struct {
@@ -51,6 +52,7 @@ var shortcuts = [...]shortcut{
 	{Name: "?", Action: shortcutHelp},
 	{Name: "/", Mods: key.ModShift, Action: shortcutHelp},
 	{Name: key.NameF1, Action: shortcutHelp},
+	{Name: key.NameLeftArrow, Mods: key.ModAlt, Action: shortcutReturn},
 }
 
 var shortcutFilters = func() []event.Filter {
@@ -132,6 +134,10 @@ func (keys) Layout(gtx layout.Context, e *env.Env, shell *shell) {
 				gtx.Execute(op.InvalidateCmd{})
 			} else {
 				e.Nav.Back()
+			}
+		case shortcutReturn:
+			if e.Nav.Return() {
+				gtx.Execute(op.InvalidateCmd{})
 			}
 		case shortcutHelp:
 			e.Nav.Help = !e.Nav.Help

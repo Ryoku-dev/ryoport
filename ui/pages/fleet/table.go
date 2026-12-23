@@ -14,6 +14,7 @@ import (
 	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
@@ -55,7 +56,6 @@ type entry struct {
 }
 
 const (
-	rowHeight = unit.Dp(40)
 	// besideHeight holds a name over its state in the list beside a page.
 	besideHeight = unit.Dp(52)
 	leadWidth    = unit.Dp(38)
@@ -64,6 +64,14 @@ const (
 	nameMinimum  = unit.Dp(150)
 	slotWidth    = unit.Dp(34)
 )
+
+// rowHeight is a table row's height at the reader's density.
+func rowHeight(th *theme.Theme) unit.Dp {
+	if th.Density == theme.Compact {
+		return 32
+	}
+	return 40
+}
 
 // slotsOf are the acts that stand in every row, each always in the same
 // place, so a column of them can be run down with the pointer.
@@ -290,6 +298,9 @@ func (t *Table) layoutTitles(gtx layout.Context, e *env.Env, look shape) layout.
 				switch {
 				case name == "Name":
 					t.sort = ""
+				case sorted && t.down != figures:
+					// the third click brings the groups back
+					t.sort = ""
 				case sorted:
 					t.down = !t.down
 				default:
@@ -332,7 +343,7 @@ func (t *Table) layoutTitles(gtx layout.Context, e *env.Env, look shape) layout.
 	for i, c := range look.columns {
 		probe := false
 		switch c.title {
-		case "Address", "Ports", "Image", "What":
+		case "Address", "Ports", "Image":
 			probe = true
 		}
 		cells[i] = title(c.title, !probe)
@@ -400,22 +411,34 @@ func (t *Table) clicked(gtx layout.Context, e *env.Env, id model.ID, mods key.Mo
 	gtx.Execute(op.InvalidateCmd{})
 }
 
-// ProjectCount is how much of a project runs.
+// ProjectCount is how much of a project runs and what is wrong with the rest,
+// or what is being done to it.
 func ProjectCount(rows []model.Resource) (string, model.Tone) {
-	up, bad := 0, 0
+	up, wrong, order := 0, map[string]int{}, []string(nil)
 	for _, r := range rows {
+		if r.State.Tone() == model.ToneBusy {
+			return r.State.Label(), model.ToneBusy
+		}
 		if IsUp(r) {
 			up++
 		}
 		if IsProblem(r) {
-			bad++
+			word := "failed"
+			if r.State == model.StateDegraded {
+				word = "unhealthy"
+			}
+			if wrong[word]++; wrong[word] == 1 {
+				order = append(order, word)
+			}
 		}
 	}
 	text, tone := strconv.Itoa(up)+" of "+strconv.Itoa(len(rows))+" running", model.ToneAlive
 	switch {
-	case bad > 0:
+	case len(order) > 0:
 		tone = model.ToneAttention
-		text += ", " + strconv.Itoa(bad) + " failing"
+		for _, word := range order {
+			text += ", " + strconv.Itoa(wrong[word]) + " " + word
+		}
 	case up == 0:
 		text, tone = "Stopped", model.ToneIdle
 	case up == len(rows):
@@ -426,11 +449,11 @@ func ProjectCount(rows []model.Resource) (string, model.Tone) {
 
 // slot finds the act that stands in one place of a row.
 func slot(list []env.Act, ids []string) (env.Act, bool) {
-	for _, act := range list {
-		if act.Label == "" {
-			continue
-		}
-		for _, id := range ids {
+	for _, id := range ids {
+		for _, act := range list {
+			if act.Label == "" {
+				continue
+			}
 			if act.ID == id || id == "browser" && act.Key == "O" && strings.HasPrefix(act.ID, "browser-") {
 				return act, true
 			}

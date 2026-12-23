@@ -30,13 +30,17 @@ type pointerTrack struct {
 	pressed time.Time
 }
 
-func (p *pointerTrack) Layout(gtx layout.Context) {
+func (p *pointerTrack) Layout(gtx layout.Context, e *env.Env) {
 	for {
 		got, ok := gtx.Event(pointer.Filter{Target: p, Kinds: pointer.Press})
 		if !ok {
 			break
 		}
 		if press, ok := got.(pointer.Event); ok {
+			// the back button of a mouse
+			if press.Buttons == pointer.ButtonQuaternary && !modal(e.Nav) && e.Nav.Return() {
+				gtx.Execute(op.InvalidateCmd{})
+			}
 			p.at, p.pressed = press.Position, gtx.Now
 		}
 	}
@@ -278,6 +282,7 @@ var helpKeys = [...]struct {
 		{"Ctrl N", "Make or add something"},
 		{"Ctrl R", "Check everything again"},
 		{"Esc", "Go back one step"},
+		{"Alt ←", "Go to where you were before"},
 		{"?", "This list"},
 	}},
 	{"In a list", [][2]string{

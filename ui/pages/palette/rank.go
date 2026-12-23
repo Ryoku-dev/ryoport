@@ -7,7 +7,12 @@ import (
 	"unicode"
 )
 
-type rankItem struct{ Label, Terms string }
+type rankItem struct {
+	Label, Terms string
+	// Main is what one mostly wants of a thing, and Grave what cannot be taken
+	// back: that comes last unless it is asked for by its own name.
+	Main, Grave bool
+}
 
 // rank orders the items a query finds, best first. Every word of the query has
 // to be somewhere in an item, so more words always find less.
@@ -41,6 +46,12 @@ func scoreItem(words []string, item rankItem) (int, bool) {
 			score += 300
 		}
 		total += score
+	}
+	switch {
+	case item.Main:
+		total += 50
+	case item.Grave && len(words) > 0 && !strings.HasPrefix(label, words[0]):
+		total -= 10000
 	}
 	if len(words) > 0 {
 		// of two that match alike the shorter says less that was not asked for

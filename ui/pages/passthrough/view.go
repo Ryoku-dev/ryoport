@@ -97,7 +97,7 @@ func layoutLoad(gtx layout.Context, e *env.Env, id model.ID, stored *store.Passt
 	}
 	return common.Stack(gtx, th.Sp.S4,
 		common.Figure(th, "Processor", kit.Text(th, th.T.Mono, th.R.Fg, reading), func(gtx layout.Context) layout.Dimensions {
-			return kit.EngravedChart{Values: cpu, Min: 0, Max: 1, Height: 138, Ticks: []string{"10 min ago", "5 min", "now"}, Empty: "Measuring"}.Layout(gtx, th)
+			return kit.EngravedChart{Values: cpu, Min: 0, Max: 1, Height: 112, Ticks: []string{"10 min ago", "5 min", "now"}, Empty: "Measuring"}.Layout(gtx, th)
 		}),
 		common.OnCard(th, common.Meter(th, "Memory", format.Bytes(used)+" of "+format.Bytes(total), share)),
 	)

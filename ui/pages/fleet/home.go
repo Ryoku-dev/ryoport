@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"image"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -23,16 +24,13 @@ import (
 )
 
 const (
-	// homeSide is the pane width from which what happened stands beside the
-	// table.
-	homeSide = unit.Dp(1040)
 	// homeNeeds is how many things that need the reader show before the rest
 	// fold, so what runs stays in sight.
-	homeNeeds = 4
+	homeNeeds = 6
 )
 
 // Home is everything in one table: what needs the reader over it, what is
-// pinned and what runs first, and what happened last beside it.
+// pinned and what runs first.
 type Home struct {
 	table  Table
 	alerts common.Alerts
@@ -43,9 +41,6 @@ type Home struct {
 
 	create kit.Plaque
 	find   kit.IconPlaque
-	events appkit.List
-	event  []appkit.Press
-	log    kit.Plaque
 	starts [3]appkit.Press
 }
 
@@ -63,28 +58,11 @@ func (h *Home) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	needs := homeAttention(e)
 	return layout.Inset{Top: th.Sp.S3, Right: side, Left: side, Bottom: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		main := func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return h.layoutNeeds(gtx, e, needs) }),
-				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return h.layoutFleet(gtx, e) }),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return h.foot.Layout(gtx, e, hostLine(e)) }),
-			)
-		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return h.layoutHead(gtx, e, len(needs)) }),
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				if gtx.Constraints.Max.X < gtx.Dp(homeSide) || len(e.Snap.Events) == 0 {
-					return main(gtx)
-				}
-				return layout.Flex{Gap: gtx.Dp(th.Sp.S4)}.Layout(gtx,
-					layout.Flexed(1, main),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						gtx.Constraints.Max.X = gtx.Dp(280)
-						gtx.Constraints.Min.X = gtx.Constraints.Max.X
-						return h.layoutRecent(gtx, e)
-					}),
-				)
-			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return h.layoutNeeds(gtx, e, needs) }),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return h.layoutFleet(gtx, e) }),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return h.foot.Layout(gtx, e, hostLine(e)) }),
 		)
 	})
 }
@@ -103,6 +81,16 @@ func homeAttention(e *env.Env) []model.Alert {
 		}
 		out = append(out, problemAlert(e, r))
 	}
+	// what broke comes before what waits, so the fold never hides it
+	slices.SortStableFunc(out, func(a, b model.Alert) int {
+		bad := func(a model.Alert) int {
+			if a.Severity == model.SeverityBad {
+				return 0
+			}
+			return 1
+		}
+		return bad(a) - bad(b)
+	})
 	return out
 }
 
@@ -265,61 +253,6 @@ func hostLine(e *env.Env) string {
 		line += ", " + format.Bytes(int64(stats.VMDiskFree)) + " of disk free"
 	}
 	return line
-}
-
-func (h *Home) layoutRecent(gtx layout.Context, e *env.Env) layout.Dimensions {
-	th := e.Th
-	if h.log.Clicked(gtx) {
-		e.Nav.Go(store.PageActivity)
-	}
-	events := e.Snap.Events[:min(20, len(e.Snap.Events))]
-	if len(h.event) < len(events) {
-		h.event = make([]appkit.Press, 20)
-	}
-	return appkit.Sheet(gtx, th,
-		func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: th.Sp.S1, Bottom: th.Sp.S1, Left: th.Sp.S3, Right: th.Sp.S1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Flexed(1, kit.Text(th, th.T.Detail, th.R.Fg2, "Recent")),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						h.log.Small, h.log.Kind, h.log.Label = true, kit.PlaqueQuiet, "All activity"
-						return h.log.Layout(gtx, th)
-					}),
-				)
-			})
-		},
-		func(gtx layout.Context) layout.Dimensions {
-			return h.events.Layout(gtx, th, len(events), func(gtx layout.Context, i int) layout.Dimensions {
-				return h.layoutEvent(gtx, e, &h.event[i], events[i], i == 0, i == len(events)-1)
-			})
-		},
-	)
-}
-
-func (h *Home) layoutEvent(gtx layout.Context, e *env.Env, press *appkit.Press, event model.Event, first, last bool) layout.Dimensions {
-	th := e.Th
-	body := func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Top: th.Sp.S2, Bottom: th.Sp.S2, Left: th.Sp.S3, Right: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					ink := th.R.Fg2
-					if event.Level == model.EventError {
-						ink = th.R.Fg
-					}
-					return kit.Label{Style: th.T.Body, Color: ink, MaxLines: 2}.Layout(gtx, th, event.Text)
-				}),
-				layout.Rigid(kit.Text(th, th.T.Caption, th.R.Fg3, format.Ago(event.At, e.Now))),
-			)
-		})
-	}
-	if _, ok := e.Snap.Resource(event.Target); !ok {
-		return body(gtx)
-	}
-	if press.Clicked(gtx) {
-		e.Nav.Select(event.Target)
-	}
-	return press.Row(gtx, th, event.Text, first, last, false, body)
 }
 
 // layoutStart is what an empty Home offers: the three ways to begin.

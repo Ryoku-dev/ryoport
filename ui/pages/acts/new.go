@@ -17,7 +17,7 @@ func New(e *env.Env, page store.Page) []env.Act {
 				e.Nav.Go(store.PageCreate)
 				e.Ops.LoadCatalog(false)
 			}},
-			env.Act{ID: "instant", Label: "New machine from a cloud image, ready at once", Icon: icons.Cloud, Run: open(env.DraftInstant)},
+			env.Act{ID: "instant", Label: "New machine from a cloud image", Icon: icons.Cloud, Run: open(env.DraftInstant)},
 			env.Act{ID: "import", Label: "New machine from an ISO file", Icon: icons.Album, Run: open(env.DraftImport)},
 		)
 		if len(e.Snap.Catalog.Templates) > 0 {

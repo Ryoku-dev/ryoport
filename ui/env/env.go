@@ -69,7 +69,9 @@ type Confirm struct {
 	Body          string
 	Action        string
 	TypeToConfirm string
-	Run           func()
+	// Safe is a question about something nothing is lost by.
+	Safe bool
+	Run  func()
 }
 
 // Section is the section a draft opens in: servers and consoles under
@@ -105,10 +107,10 @@ type Nav struct {
 	Rows   []model.ID
 	Marked map[model.ID]bool
 
-	// kept is each section's selection while another page shows, so going
-	// back to a section returns to what it had open.
-	kept               map[store.Page]model.ID
+	// past is where the reader was before, newest last.
+	past               []place
 	tabs               map[model.Kind]string
+	shown              model.ID
 	focusSearch        bool
 	focusPassword      bool
 	draftFromCatalogue bool
@@ -118,21 +120,49 @@ type Nav struct {
 	opened             model.ID
 }
 
-// enter moves to page p, keeping the section being left and restoring the
-// one being entered. It closes the palette and any draft.
-func (n *Nav) enter(p store.Page) {
-	if n.Page.Section() {
-		if n.kept == nil {
-			n.kept = make(map[store.Page]model.ID)
-		}
-		n.kept[n.Page] = n.Selected
+// place is a page and what is open in it.
+type place struct {
+	page     store.Page
+	selected model.ID
+}
+
+const pastMost = 50
+
+// leave remembers where the reader is, for Return.
+func (n *Nav) leave() {
+	here := place{n.Page, n.Selected}
+	if len(n.past) > 0 && n.past[len(n.past)-1] == here {
+		return
 	}
+	n.past = append(n.past, here)
+	if len(n.past) > pastMost {
+		n.past = n.past[1:]
+	}
+}
+
+// Return goes to where the reader was before, whatever level that is.
+func (n *Nav) Return() bool {
+	for len(n.past) > 0 {
+		last := n.past[len(n.past)-1]
+		n.past = n.past[:len(n.past)-1]
+		if last == (place{n.Page, n.Selected}) {
+			continue
+		}
+		past := n.past
+		n.enter(last.page)
+		n.Selected, n.Cursor, n.past = last.selected, last.selected, past
+		return true
+	}
+	return false
+}
+
+// enter moves to page p with nothing open in it. It closes the palette and
+// any draft.
+func (n *Nav) enter(p store.Page) {
+	n.leave()
 	n.Page = p
 	n.Selected = ""
-	if p.Section() {
-		n.Selected = n.kept[p]
-	}
-	n.Cursor = n.Selected
+	n.Cursor = ""
 	n.Rows, n.Marked = nil, nil
 	n.Draft = Draft{}
 	n.draftFromCatalogue = false
@@ -171,13 +201,20 @@ func (n *Nav) Select(id model.ID) {
 	if page := store.PageFor(id.Kind()); page != n.Page {
 		n.enter(page)
 	} else {
+		n.leave()
 		n.Draft, n.draftFromCatalogue, n.Palette = Draft{}, false, false
+	}
+	// another thing opens on its overview, which says how it is
+	if n.shown != id {
+		delete(n.tabs, id.Kind())
+		n.shown = id
 	}
 	n.Selected, n.Cursor = id, id
 }
 
 // Clear closes what the section has open, back to its full list.
 func (n *Nav) Clear() {
+	n.leave()
 	n.Selected = ""
 	n.Draft = Draft{}
 	n.draftFromCatalogue = false
@@ -234,6 +271,7 @@ func (n *Nav) Back() bool {
 	case len(n.Marked) > 0:
 		n.Marked = nil
 	case n.Selected != "":
+		n.leave()
 		n.Selected = ""
 	default:
 		return false

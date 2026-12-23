@@ -47,6 +47,8 @@ type entry struct {
 	terms string
 	icon  *widget.Icon
 	run   func()
+
+	main, grave bool
 }
 
 func New() *Palette {
@@ -68,7 +70,7 @@ func (p *Palette) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	entries := p.entries(e, query)
 	items := make([]rankItem, len(entries))
 	for i, item := range entries {
-		items[i] = rankItem{Label: item.label, Terms: item.terms}
+		items[i] = rankItem{Label: item.label, Terms: item.terms, Main: item.main, Grave: item.grave}
 	}
 	results := rank(query, items)
 	if query != p.query {
@@ -171,8 +173,8 @@ func (p *Palette) overlay(gtx layout.Context, e *env.Env, entries []entry, resul
 	pass.Pop()
 
 	x := (window.X - width) / 2
-	y := window.Y/3 - height/2
-	y = max(margin, min(y, window.Y-margin-height))
+	// it hangs from one place, so it does not jump as the results change
+	y := max(margin, min(window.Y/10, window.Y-margin-height))
 	offset := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
 	slabRect := image.Rect(0, 0, width, height)
 	kit.DialogSurface(gtx, e.Th, slabRect)
@@ -320,13 +322,19 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 		if r.Detail != "" {
 			detail += ", " + r.Detail
 		}
-		add(r.ID, r.Name, detail, strings.Join(append([]string{detail, r.Group}, r.Tags...), " "), common.KindIcon(r.Kind))
+		add(r.ID, r.Name, detail, strings.Join(append([]string{detail, r.Group, known(e, r)}, r.Tags...), " "), common.KindIcon(r.Kind))
 		if r.Kind == model.KindContainer && r.Group != "" {
 			projects[r.Group]++
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(projects)) {
 		add(model.NewID(model.KindProject, name), name, "Compose project, "+strconv.Itoa(projects[name])+" containers", "compose project stack", icons.Hub)
+	}
+	for _, alias := range slices.Sorted(maps.Keys(e.Snap.Servers)) {
+		server := e.Snap.Servers[alias]
+		for _, app := range server.Host.Apps {
+			out = append(out, entry{key: "app:" + app.URL, label: "Open " + app.Name, detail: app.URL + ", on " + server.Alias, terms: "web page site browser " + server.Alias, icon: icons.OpenInNew, run: func() { e.Ops.OpenURL(app.URL) }})
+		}
 	}
 	for _, act := range acts.New(e, "") {
 		out = append(out, entry{key: "new:" + act.ID, label: act.Label, terms: "create make vm virtual", icon: act.Icon, run: act.Run})
@@ -343,6 +351,21 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 	)
 }
 
+// synonyms are other words for what an act does.
+var synonyms = map[string]string{
+	"connect": "ssh shell terminal sign in", "terminal": "ssh shell console", "stop": "stop power off", "run": "command execute",
+	"open": "screen window view", "files": "sftp browse", "settings": "memory cores cpu disk resize edit", "snapshot": "backup save",
+}
+
+// known is what else a server is found by: the services on it.
+func known(e *env.Env, r model.Resource) string {
+	server := e.Snap.Servers[r.ID.Key()]
+	if r.Kind != model.KindServer || server == nil || server.Probe == nil {
+		return ""
+	}
+	return strings.Join(append(slices.Collect(maps.Keys(server.Probe.Services)), server.Probe.FailedNames...), " ")
+}
+
 // actEntries are the acts on one thing, named with it. One that cannot run now
 // is left out: the page and its menu say why.
 func actEntries(e *env.Env, id model.ID, name, terms string) []entry {
@@ -351,7 +374,7 @@ func actEntries(e *env.Env, id model.ID, name, terms string) []entry {
 		if !act.Off() {
 			out = append(out, entry{
 				key: "act:" + string(id) + ":" + act.ID, label: strings.TrimSuffix(act.Label, "…") + ": " + name,
-				terms: terms, shortcut: act.Key, icon: act.Icon, run: act.Run,
+				terms: terms + " " + synonyms[act.ID], shortcut: act.Key, icon: act.Icon, run: act.Run, main: act.Place == env.AsMain, grave: act.Danger,
 			})
 		}
 	}

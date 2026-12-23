@@ -1,8 +1,12 @@
 package common
 
 import (
+	"image"
+
+	"gioui.org/io/pointer"
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
+	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
@@ -37,30 +41,62 @@ type alertRow struct {
 	button kit.Plaque
 }
 
-// Alerts draws alerts as short rows, each with the button that fixes it.
+// Alerts draws alerts as lines of one card, each with the button that fixes
+// it, side by side where two fit.
 type Alerts struct{ rows map[string]*alertRow }
+
+const (
+	alertHeight = unit.Dp(40)
+	alertPair   = unit.Dp(960)
+)
 
 func (a *Alerts) Layout(gtx layout.Context, e *env.Env, alerts []model.Alert) layout.Dimensions {
 	if a.rows == nil {
 		a.rows = make(map[string]*alertRow)
 	}
+	th, across := e.Th, 1
+	if len(alerts) > 1 && gtx.Constraints.Max.X >= gtx.Dp(alertPair) {
+		across = 2
+	}
 	seen := make(map[string]bool, len(alerts))
-	children := make([]layout.FlexChild, 0, len(alerts))
-	for _, alert := range alerts {
+	cells := make([]layout.Widget, len(alerts))
+	for i, alert := range alerts {
 		seen[alert.ID] = true
 		row := a.rows[alert.ID]
 		if row == nil {
 			row = new(alertRow)
 			a.rows[alert.ID] = row
 		}
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return row.layout(gtx, e, alert) }))
+		cells[i] = func(gtx layout.Context) layout.Dimensions { return row.layout(gtx, e, alert) }
 	}
 	for id := range a.rows {
 		if !seen[id] {
 			delete(a.rows, id)
 		}
 	}
-	return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S1)}.Layout(gtx, children...)
+	gtx.Constraints.Min.X = gtx.Constraints.Max.X
+	return appkit.Card(gtx, th, unit.Dp(th.Spec().Corner.Card), func(gtx layout.Context) layout.Dimensions {
+		var lines []layout.FlexChild
+		for from := 0; from < len(cells); from += across {
+			line := cells[from:min(len(cells), from+across)]
+			lines = append(lines, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if from > 0 {
+					appkit.Rule(gtx, th, 0)
+				}
+				parts := make([]layout.FlexChild, across)
+				for i := range parts {
+					parts[i] = layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						if i >= len(line) {
+							return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)}
+						}
+						return line[i](gtx)
+					})
+				}
+				return layout.Flex{Gap: gtx.Dp(th.Sp.S4)}.Layout(gtx, parts...)
+			}))
+		}
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, lines...)
+	})
 }
 
 func (r *alertRow) layout(gtx layout.Context, e *env.Env, alert model.Alert) layout.Dimensions {
@@ -83,13 +119,14 @@ func (r *alertRow) layout(gtx layout.Context, e *env.Env, alert model.Alert) lay
 	if alert.Severity == model.SeverityBad {
 		tone, mark = model.ToneBad, icons.Error
 	}
-	narrow := gtx.Constraints.Max.X < gtx.Dp(620)
+	narrow := gtx.Constraints.Max.X < gtx.Dp(460)
 	words := func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		title := func(gtx layout.Context) layout.Dimensions {
-			return kit.Label{Style: th.T.Row, Color: th.R.Fg, MaxLines: 2}.Layout(gtx, th, alert.Title)
+			return kit.Label{Style: th.T.Row, Color: th.R.Fg, MaxLines: 1}.Layout(gtx, th, alert.Title)
 		}
 		body := func(gtx layout.Context) layout.Dimensions {
-			return kit.Label{Style: th.T.Caption, Color: th.R.Fg2, MaxLines: 2}.Layout(gtx, th, alert.Body)
+			return kit.Label{Style: th.T.Caption, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th, alert.Body)
 		}
 		if alert.Body == "" {
 			return title(gtx)
@@ -105,6 +142,7 @@ func (r *alertRow) layout(gtx layout.Context, e *env.Env, alert model.Alert) lay
 			return r.open.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				semantic.Button.Add(gtx.Ops)
 				semantic.LabelOp(alert.Title).Add(gtx.Ops)
+				pointer.CursorPointer.Add(gtx.Ops)
 				return plain(gtx)
 			})
 		}
@@ -116,11 +154,13 @@ func (r *alertRow) layout(gtx layout.Context, e *env.Env, alert model.Alert) lay
 		r.button.Small, r.button.Kind, r.button.Icon, r.button.Label = true, kit.PlaqueTonal, icon, label
 		return r.button.Layout(gtx, th)
 	}
-	return appkit.ToneCard(gtx, th, 0, tone, func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Top: th.Sp.S1, Bottom: th.Sp.S1, Left: th.Sp.S4, Right: th.Sp.S1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			row := layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}
-			icon := layout.Rigid(appkit.Icon(th, mark, 20, th.R.Stone(appkit.Tone(tone))))
-			return row.Layout(gtx, icon, layout.Flexed(1, words), layout.Rigid(act))
+	gtx.Constraints.Min.Y = gtx.Dp(alertHeight)
+	return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		// W keeps the row's height as a minimum, which would lift the words
+		gtx.Constraints.Min.Y = 0
+		return layout.Inset{Left: th.Sp.S3, Right: th.Sp.S1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
+				layout.Rigid(appkit.Icon(th, mark, 18, th.R.Stone(appkit.Tone(tone)))), layout.Flexed(1, words), layout.Rigid(act))
 		})
 	})
 }

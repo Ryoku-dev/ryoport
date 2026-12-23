@@ -157,3 +157,16 @@ func ids(resources []model.Resource) []model.ID {
 	}
 	return out
 }
+
+func TestProjectCountNamesWhatIsWrong(t *testing.T) {
+	row := func(state model.State) model.Resource {
+		return model.Resource{Kind: model.KindContainer, State: state}
+	}
+	rows := []model.Resource{row(model.StateRunning), row(model.StateDegraded), row(model.StateError)}
+	if got, tone := ProjectCount(rows); got != "2 of 3 running, 1 unhealthy, 1 failed" || tone != model.ToneAttention {
+		t.Errorf("got %q, %v", got, tone)
+	}
+	if got, tone := ProjectCount(append(rows, row(model.StateStopping))); got != "Stopping" || tone != model.ToneBusy {
+		t.Errorf("got %q, %v while one stops", got, tone)
+	}
+}

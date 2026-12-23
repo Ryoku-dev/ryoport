@@ -51,7 +51,7 @@ func (o *overlays) Layout(gtx layout.Context, e *env.Env, shell *shell) {
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	o.late.Layout(gtx, e, o.pointer)
-	o.pointer.Layout(gtx)
+	o.pointer.Layout(gtx, e)
 }
 
 func (o *overlays) layoutConfirm(gtx layout.Context, e *env.Env) {
@@ -67,7 +67,19 @@ func (o *overlays) layoutConfirm(gtx layout.Context, e *env.Env) {
 	if requested == nil {
 		o.confirm.Dialog.Open = false
 	}
-	if o.confirm.Layout(gtx, e.Th, pending.Title, pending.Body, pending.Action, pending.TypeToConfirm) {
+	o.confirm.Danger = !pending.Safe
+	// Enter in the field where the name is typed writes a line break
+	entered := false
+	if typed := o.confirm.ConfirmationText(); strings.Contains(typed, "\n") {
+		typed = strings.ReplaceAll(typed, "\n", "")
+		o.confirm.SetConfirmationText(typed)
+		entered = typed == pending.TypeToConfirm && o.confirm.Dialog.Open
+	}
+	if entered {
+		o.confirm.Dialog.Dismiss(gtx)
+		o.confirm.SetConfirmationText("")
+	}
+	if o.confirm.Layout(gtx, e.Th, pending.Title, pending.Body, pending.Action, pending.TypeToConfirm) || entered {
 		run := pending.Run
 		e.Nav.Confirm = nil
 		if run != nil {

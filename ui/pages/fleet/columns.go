@@ -54,7 +54,7 @@ var (
 	cpuColumn = column{title: "CPU", width: 92, rank: 0, of: func(e *env.Env, r model.Resource) cell {
 		return latest(e, r, model.MetricCPU)
 	}}
-	uptimeColumn = column{title: "Up for", width: 84, rank: 4, of: func(e *env.Env, r model.Resource) cell {
+	uptimeColumn = column{title: "Up for", width: 84, rank: 5, of: func(e *env.Env, r model.Resource) cell {
 		up := acts.Uptime(e, r)
 		if up <= 0 {
 			return cell{meter: -1}
@@ -67,17 +67,17 @@ func columnsOf(page store.Page) []column {
 	switch page {
 	case store.PageServers:
 		return []column{
-			{title: "Address", width: 210, rank: 2, mono: true, of: func(e *env.Env, r model.Resource) cell { return words(r.Detail) }},
+			{title: "Address", width: 210, rank: 4, mono: true, of: func(e *env.Env, r model.Resource) cell { return words(r.Detail) }},
 			cpuColumn,
 			{title: "Memory", width: 92, rank: 1, of: func(e *env.Env, r model.Resource) cell { return latest(e, r, model.MetricMem) }},
 			{title: "Disk", width: 92, rank: 2, of: serverDisk},
-			{title: "Load", width: 64, rank: 6, of: func(e *env.Env, r model.Resource) cell {
+			{title: "Load", width: 64, rank: 3, of: func(e *env.Env, r model.Resource) cell {
 				if p := probe(e, r); p != nil {
 					return figure(strconv.FormatFloat(p.Load1, 'f', 2, 64), p.Load1)
 				}
 				return cell{meter: -1}
 			}},
-			{title: "Answers in", width: 84, rank: 5, of: func(e *env.Env, r model.Resource) cell {
+			{title: "Answers in", width: 90, rank: 6, of: func(e *env.Env, r model.Resource) cell {
 				if ms, ok := latency(e, r); ok {
 					return figure(format.Latency(ms), float64(ms))
 				}
@@ -101,9 +101,9 @@ func columnsOf(page store.Page) []column {
 	}
 	if page == store.PageHome {
 		return []column{
-			{title: "What", width: 150, rank: 2, of: func(e *env.Env, r model.Resource) cell { return words(whatWord(r)) }},
 			cpuColumn,
 			{title: "Memory", width: 124, rank: 1, of: anyMemory},
+			{title: "Disk", width: 124, rank: 2, of: anyDisk},
 			uptimeColumn,
 		}
 	}
@@ -145,20 +145,14 @@ func anyMemory(e *env.Env, r model.Resource) cell {
 	return figure(format.Progress(used, total), float64(used))
 }
 
-// whatWord is what a row of a list with every kind in it is.
-func whatWord(r model.Resource) string {
+func anyDisk(e *env.Env, r model.Resource) cell {
 	switch r.Kind {
+	case model.KindMachine, model.KindPassthrough:
+		return machineDisk(e, r)
 	case model.KindServer:
-		return "Server"
-	case model.KindConsole:
-		return "Console"
-	case model.KindContainer:
-		if r.Group != "" {
-			return "Container, " + r.Group
-		}
-		return "Container"
+		return serverDisk(e, r)
 	}
-	return "Machine"
+	return cell{meter: -1}
 }
 
 func latest(e *env.Env, r model.Resource, metric model.Metric) cell {
@@ -252,7 +246,9 @@ func machineAddress(e *env.Env, r model.Resource) string {
 	switch {
 	case m == nil || !m.Running:
 		return ""
-	case m.Stats != nil && m.Stats.GuestIP != "":
+	// on QEMU's own network every machine has the same address, and nothing
+	// here can reach it
+	case m.Stats != nil && m.Stats.GuestIP != "" && !strings.HasPrefix(m.Stats.GuestIP, "10.0.2."):
 		return m.Stats.GuestIP
 	case m.SSH != "":
 		return "localhost:" + m.SSH

@@ -37,6 +37,8 @@ type View struct {
 
 	create, second, everything kit.Plaque
 
+	up appkit.Press
+
 	ways kit.IconPlaque
 	foot chosen
 	// focused is set until something is typed after a key moved the reader here.
@@ -114,6 +116,7 @@ func (v *View) Beside(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	return layout.Inset{Top: th.Sp.S3, Right: th.Sp.S2, Bottom: th.Sp.S2, Left: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutUp(gtx, e) }),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutSearch(gtx, e, "Search") }),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if v.chip == 0 {
@@ -131,7 +134,28 @@ func (v *View) Beside(gtx layout.Context, e *env.Env) layout.Dimensions {
 				}
 				return v.narrow.Layout(gtx, e, groupRows(v.page, rows))
 			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.foot.Layout(gtx, e, "") }),
 		)
+	})
+}
+
+// layoutUp names the section and leads back to its table.
+func (v *View) layoutUp(gtx layout.Context, e *env.Env) layout.Dimensions {
+	th := e.Th
+	if v.up.Clicked(gtx) {
+		e.Nav.Clear()
+	}
+	gtx = full(gtx, 36)
+	return v.up.Layout(gtx, th, "All "+strings.ToLower(sectionTitle(v.page)), th.Spec().Corner.Nav, false, false, func(gtx layout.Context) layout.Dimensions {
+		return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.Y = 0
+			return layout.Inset{Left: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
+					layout.Rigid(appkit.Icon(th, icons.ArrowBack, 18, th.R.Fg2)),
+					layout.Rigid(kit.Text(th, th.T.Title, th.R.Fg, "All "+strings.ToLower(sectionTitle(v.page)))),
+				)
+			})
+		})
 	})
 }
 
@@ -283,7 +307,14 @@ func (v *View) layoutTable(gtx layout.Context, e *env.Env, rows []model.Resource
 			v.search.SetText("")
 		}
 		v.everything.Small, v.everything.Kind, v.everything.Icon, v.everything.Label = true, kit.PlaqueTonal, icons.Close, "Show everything"
-		return kit.Empty{Icon: icons.Search, Title: "Nothing matches", Body: "Try another word or another filter.", Actions: []*kit.Plaque{&v.everything}}.Layout(gtx, e.Th)
+		title, body := "Nothing matches", "Try another word or another filter."
+		if v.search.Text() == "" {
+			title, body = "Nothing here", "No "+strings.ToLower(sectionTitle(v.page))+" are "+strings.ToLower(chipsOf(v.page)[v.chip].label)+"."
+			if chipsOf(v.page)[v.chip].label == "Problems" {
+				title, body = "No problems", "Everything here is as it should be."
+			}
+		}
+		return kit.Empty{Icon: icons.Search, Title: title, Body: body, Actions: []*kit.Plaque{&v.everything}}.Layout(gtx, e.Th)
 	}
 	return v.table.Layout(gtx, e, groupRows(v.page, rows))
 }

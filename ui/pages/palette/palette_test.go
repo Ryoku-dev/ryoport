@@ -34,3 +34,17 @@ func TestRank(t *testing.T) {
 		}
 	}
 }
+
+func TestRankKeepsWhatCannotBeTakenBackLast(t *testing.T) {
+	items := []rankItem{
+		{Label: "Delete with its disk: gaming", Grave: true},
+		{Label: "web", Terms: "server disk"},
+		{Label: "Remove: web", Grave: true},
+		{Label: "Connect: web", Terms: "ssh", Main: true},
+	}
+	for query, want := range map[string]int{"disk": 1, "delete gaming": 0, "ssh web": 3, "remove web": 2} {
+		if got := rank(query, items); len(got) == 0 || got[0] != want {
+			t.Errorf("rank(%q) = %v, want %d first", query, got, want)
+		}
+	}
+}
