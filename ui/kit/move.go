@@ -93,7 +93,8 @@ func (r *Reveals) Part(gtx layout.Context, th *theme.Theme, order int, w layout.
 	share := func(d time.Duration, curve [4]float32) float32 {
 		return anim.Bezier(curve, max(0, float32(since)/float32(max(1, d))))
 	}
-	shown, moved := min(1, share(motion.Effects, motion.CurveTint)), share(max(motion.Reveal, motion.Spatial), motion.CurveMove)
+	// it starts in sight, or the window would blink between two pages
+	shown, moved := min(1, .3+.7*share(motion.Effects, motion.CurveTint)), share(max(motion.Reveal, motion.Spatial), motion.CurveMove)
 	record := op.Record(gtx.Ops)
 	dims := w(gtx)
 	call := record.Stop()

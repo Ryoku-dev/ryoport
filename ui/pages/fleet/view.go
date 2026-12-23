@@ -300,7 +300,7 @@ func (v *View) layoutChips(gtx layout.Context, e *env.Env, rows []model.Resource
 		return dims
 	}
 	return layout.Inset{Bottom: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		if gtx.Constraints.Max.X < gtx.Dp(620) {
+		if gtx.Constraints.Max.X < gtx.Dp(580) {
 			return filters(gtx)
 		}
 		return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S4)}.Layout(gtx,

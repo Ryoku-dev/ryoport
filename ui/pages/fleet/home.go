@@ -205,7 +205,12 @@ func (h *Home) layoutDeck(gtx layout.Context, e *env.Env, d deck) {
 	computer := right
 	if n := len(d.needs); n > 0 {
 		tall := gtx.Dp(58) + n*gtx.Dp(needRow)
-		tall = min(tall, right.Dy()-gtx.Dp(196))
+		room := gtx.Dp(200)
+		if right.Dx() < gtx.Dp(520) {
+			// its names take two lines there
+			room = gtx.Dp(232)
+		}
+		tall = min(tall, right.Dy()-room)
 		computer.Min.Y += tall + gap
 		h.plate(gtx, e, 1, image.Rect(right.Min.X, right.Min.Y, right.Max.X, right.Min.Y+tall), appkit.Bites{}, func(gtx layout.Context) layout.Dimensions {
 			return h.layoutNeeds(gtx, e, d.needs)
@@ -403,7 +408,9 @@ func (h *Home) layoutStacks(gtx layout.Context, e *env.Env, stacks []stack, at i
 				}
 				one := h.tiles.of(r.ID)
 				one.follow(gtx, e, r.ID, bounds.Add(at).Add(image.Pt(x, 0)).Add(e.At))
-				h.place(gtx, e, 5+i+j, bounds, func(gtx layout.Context) layout.Dimensions { return one.layoutBlock(gtx, e, r, blockName(e, r), blockHeight) })
+				h.place(gtx, e, 5+i+j, bounds, func(gtx layout.Context) layout.Dimensions {
+					return one.layoutBlock(gtx, e, r, blockName(e, r), blockHeight)
+				})
 				y += block + between
 			}
 			return layout.Dimensions{}

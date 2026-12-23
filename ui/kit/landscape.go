@@ -32,6 +32,7 @@ type Landscape struct {
 	at         float32
 	line       Glide
 	shown      Tint
+	tops       []Glide
 }
 
 // Back is how many readings before the newest the pointer is at.
@@ -74,7 +75,8 @@ func (l *Landscape) Layout(gtx layout.Context, th *theme.Theme, ink color.NRGBA,
 		if i > 0 {
 			hill = palette.WithAlpha(ink, .32)
 		}
-		points := hillPoints(layers[i].Values(), size, height, behind)
+		values := layers[i].Values()
+		points := hillPoints(values, size, height/l.top(gtx, th, i, values), behind)
 		l.hill(gtx, hill, points, size, th.Spec().Round)
 	}
 	if l.Scrubs {
@@ -82,6 +84,23 @@ func (l *Landscape) Layout(gtx layout.Context, th *theme.Theme, ink color.NRGBA,
 	}
 	area.Pop()
 	return layout.Dimensions{Size: size}
+}
+
+// leastTop is the least a hill's highest point may stand for.
+const leastTop = .2
+
+// top is what the full height stands for in layer i: a little above its peak,
+// so something that idles has a land to look at too, but never so little that
+// noise turns into mountains.
+func (l *Landscape) top(gtx layout.Context, th *theme.Theme, i int, values []float64) float32 {
+	for len(l.tops) <= i {
+		l.tops = append(l.tops, Glide{})
+	}
+	peak := 0.
+	for _, value := range values[max(0, len(values)-landscapeSteps-1):] {
+		peak = max(peak, value)
+	}
+	return l.tops[i].To(gtx, th, float32(min(1, max(leastTop, peak*1.4))))
 }
 
 // hill is lit along its ridge and falls off into the ground.
@@ -130,7 +149,7 @@ func (l *Landscape) mark(gtx layout.Context, th *theme.Theme, series *model.Seri
 		return
 	}
 	value, _, _ := series.Back(back)
-	y := float32(size.Y) * (1 - groundShare(value))
+	y := float32(size.Y) * (1 - groundShare(value)/l.tops[0].Value(gtx))
 	width, radius := gtx.Dp(2), gtx.Dp(5)
 	ink := palette.WithAlpha(th.R.Fg, shown)
 	paint.FillShape(gtx.Ops, palette.WithAlpha(th.R.Fg, .4*shown), clip.Rect(image.Rect(int(x)-width/2, 0, int(x)-width/2+width, size.Y)).Op())

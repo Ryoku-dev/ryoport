@@ -52,7 +52,7 @@ func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, s
 	}
 	return common.Columns(gtx, th, unit.Dp(300),
 		func(gtx layout.Context) layout.Dimensions {
-			return common.Stack(gtx, th.Sp.S4, func(gtx layout.Context) layout.Dimensions { return o.layoutLoad(gtx, e, r.ID, probe) }, busiest(e, probe))
+			return common.Stack(gtx, th.Sp.S4, common.LoadCard(th, func(gtx layout.Context) layout.Dimensions { return o.layoutLand(gtx, e, r.ID, probe) }))
 		},
 		func(gtx layout.Context) layout.Dimensions {
 			return common.Stack(gtx, th.Sp.S5, o.failedUnits(gtx, e, server), o.services(gtx, e, server), about, recent)
@@ -175,43 +175,6 @@ func (o *overviewTab) silent(gtx layout.Context, e *env.Env, r model.Resource, s
 	}
 }
 
-func (o *overviewTab) layoutLoad(gtx layout.Context, e *env.Env, id model.ID, probe *remote.Probe) layout.Dimensions {
-	th := e.Th
-	var values []float64
-	if series := e.Snap.Series(id, model.MetricCPU); series != nil {
-		values = series.Values()
-	}
-	cpu := probe.CPUPercent / 100
-	if len(values) > 0 {
-		cpu = values[len(values)-1]
-	}
-	share := func(used, total int64) float64 {
-		if total <= 0 {
-			return 0
-		}
-		return float64(used) / float64(total)
-	}
-	of := func(used, total int64) string { return format.Bytes(used*1024) + " of " + format.Bytes(total*1024) }
-	used := probe.MemTotalKb - probe.MemAvailKb
-	load := []string{number(probe.Load1), number(probe.Load5), number(probe.Load15)}
-	average := strings.Join(load, "  ")
-	if probe.CPUs > 0 {
-		average += "  on " + strconv.Itoa(probe.CPUs) + " cores"
-	}
-	return common.Stack(gtx, th.Sp.S4,
-		common.Figure(th, "Processor", kit.Text(th, th.T.Mono, th.R.Fg, format.Percent(cpu)), func(gtx layout.Context) layout.Dimensions {
-			return kit.EngravedChart{Values: values, Min: 0, Max: 1, Height: unit.Dp(112), Ticks: []string{"10 min ago", "5 min", "now"}, Empty: "Measuring"}.Layout(gtx, th)
-		}),
-		common.OnCard(th, func(gtx layout.Context) layout.Dimensions {
-			return common.Stack(gtx, th.Sp.S4,
-				common.Meter(th, "Memory", of(used, probe.MemTotalKb), share(used, probe.MemTotalKb)),
-				common.Meter(th, "Disk", of(probe.DiskUsedKb, probe.DiskTotalKb), float64(probe.DiskPct)/100),
-				common.Meter(th, "Load", average, -1),
-			)
-		}),
-	)
-}
-
 func number(v float64) string { return strconv.FormatFloat(v, 'f', 2, 64) }
 
 // processShare reads one line of the probe's process list, "name:percent".
@@ -220,18 +183,6 @@ func processShare(line string) (name, share string) {
 		return line[:i], line[i+1:] + "%"
 	}
 	return line, ""
-}
-
-func busiest(e *env.Env, probe *remote.Probe) layout.Widget {
-	if len(probe.TopProcs) == 0 {
-		return nil
-	}
-	facts := make([]kit.Fact, 0, len(probe.TopProcs))
-	for _, line := range probe.TopProcs {
-		name, share := processShare(line)
-		facts = append(facts, kit.Fact{Label: name, Value: share, Mono: true})
-	}
-	return common.Section(e.Th, "Busiest", common.Facts(e.Th, facts))
 }
 
 // failedUnits names what has failed on the server and has the two things one

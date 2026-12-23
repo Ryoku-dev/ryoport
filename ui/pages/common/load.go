@@ -43,7 +43,10 @@ type loadPart struct {
 	share appkit.Glide
 }
 
-const loadFigure = unit.Dp(148)
+const (
+	loadFigure = unit.Dp(148)
+	loadCard   = unit.Dp(248)
+)
 
 func (l *Load) Layout(gtx layout.Context, e *env.Env, readings []Reading, layers ...*model.Series) layout.Dimensions {
 	th, size := e.Th, gtx.Constraints.Max
@@ -87,6 +90,15 @@ func (l *Load) Layout(gtx layout.Context, e *env.Env, readings []Reading, layers
 	return layout.Dimensions{Size: size}
 }
 
+// LoadCard is what land lays out on a card of its own, for a page that scrolls.
+func LoadCard(th *theme.Theme, land layout.Widget) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(loadCard))
+		gtx.Constraints = layout.Exact(size)
+		return appkit.Plate{Ink: th.R.Field}.Layout(gtx, th, land)
+	}
+}
+
 func (l *Load) figure(gtx layout.Context, e *env.Env, part *loadPart, r Reading) layout.Dimensions {
 	th := e.Th
 	value, share, what := r.Value, r.Share, r.What
@@ -94,7 +106,7 @@ func (l *Load) figure(gtx layout.Context, e *env.Env, part *loadPart, r Reading)
 		now, _, ok := r.Series.Last()
 		if back, on := l.hills.Back(); on && back > 0 {
 			var at time.Time
-			if now, at, ok = r.Series.Back(back); ok {
+			if now, at, ok = r.Series.Back(back); ok && part == &l.parts[0] {
 				what += ", " + format.Ago(at, e.Now)
 			}
 		}

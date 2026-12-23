@@ -210,44 +210,13 @@ func (v *View) layoutParts(gtx layout.Context, e *env.Env, resource model.Resour
 	return common.Columns(gtx, th, columnMin,
 		func(gtx layout.Context) layout.Dimensions {
 			return common.Stack(gtx, th.Sp.S5,
-				func(gtx layout.Context) layout.Dimensions { return v.layoutLoad(gtx, e, resource, machine) },
+				common.LoadCard(th, func(gtx layout.Context) layout.Dimensions { return v.layoutTaken(gtx, e, resource, machine) }),
 				v.connect(gtx, e, resource, machine),
 			)
 		},
 		func(gtx layout.Context) layout.Dimensions {
 			return common.Stack(gtx, th.Sp.S5, snapshots, about, recent)
 		},
-	)
-}
-
-// layoutLoad is what the machine takes now: its processor over time, and the
-// rest as one line each.
-func (v *View) layoutLoad(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Dimensions {
-	th := e.Th
-	cpu := seriesValues(e.Snap.Series(resource.ID, model.MetricCPU))
-	memory := lastValue(e.Snap.Series(resource.ID, model.MetricMem))
-	memoryTotal, diskTotal := format.ParseSize(machine.RAM), format.ParseSize(machine.Disk)
-	of := func(used, total int64) string {
-		if total <= 0 {
-			return format.Bytes(used)
-		}
-		return format.Bytes(used) + " of " + format.Bytes(total)
-	}
-	diskShare := 0.0
-	if diskTotal > 0 {
-		diskShare = float64(machine.DiskUsed) / float64(diskTotal)
-	}
-	return common.Stack(gtx, th.Sp.S4,
-		common.Figure(th, "Processor", kit.Text(th, th.T.Mono, th.R.Fg, percentReading(cpu)), func(gtx layout.Context) layout.Dimensions {
-			return kit.EngravedChart{Values: cpu, Min: 0, Max: 1, Height: 112, Ticks: []string{"10 min ago", "5 min", "now"}, Empty: "Measuring"}.Layout(gtx, th)
-		}),
-		common.OnCard(th, func(gtx layout.Context) layout.Dimensions {
-			return common.Stack(gtx, th.Sp.S4,
-				common.Meter(th, "Memory", of(int64(float64(memoryTotal)*memory), memoryTotal), memory),
-				common.Meter(th, "Disk", of(machine.DiskUsed, diskTotal), diskShare),
-				common.Meter(th, "Network", format.Rate(v.net.inbound)+" in, "+format.Rate(v.net.outbound)+" out", -1),
-			)
-		}),
 	)
 }
 
@@ -419,31 +388,6 @@ func (n *networkState) update(machine *store.Machine, at time.Time) {
 	n.inbound = float64(rx-n.rx) / seconds
 	n.outbound = float64(tx-n.tx) / seconds
 	n.at, n.rx, n.tx = at, rx, tx
-}
-
-func seriesValues(series *model.Series) []float64 {
-	if series == nil {
-		return nil
-	}
-	return series.Values()
-}
-
-func percentReading(values []float64) string {
-	if len(values) == 0 {
-		return ""
-	}
-	return format.Percent(values[len(values)-1])
-}
-
-func lastValue(series *model.Series) float64 {
-	if series == nil {
-		return 0
-	}
-	value, _, ok := series.Last()
-	if !ok {
-		return 0
-	}
-	return value
 }
 
 func guestIP(machine *store.Machine) string {

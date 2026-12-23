@@ -20,6 +20,9 @@ type Picture struct {
 	now, was paint.ImageOp
 	fade     anim.Tween
 	hadOne   bool
+	// waited is set once there was no picture to show, so the first one fades
+	// in; one that is there from the start just is.
+	waited bool
 }
 
 // Layout covers the room with src from its top left corner, where a screen
@@ -28,7 +31,7 @@ type Picture struct {
 func (p *Picture) Layout(gtx layout.Context, th *theme.Theme, src *image.RGBA, whole bool, zoom float32) layout.Dimensions {
 	size := gtx.Constraints.Max
 	if src == nil || src.Rect.Empty() || size.X <= 0 || size.Y <= 0 {
-		p.src = nil
+		p.src, p.waited = nil, true
 		return layout.Dimensions{Size: size}
 	}
 	if src != p.src {
@@ -37,8 +40,11 @@ func (p *Picture) Layout(gtx layout.Context, th *theme.Theme, src *image.RGBA, w
 		p.now.Filter = paint.FilterLinear
 		motion := &th.Spec().Motion
 		p.fade = anim.Tween{Duration: motion.EffectsSlow, Curve: motion.CurveTint}
-		p.fade.Set(gtx, 0)
+		if p.hadOne || p.waited {
+			p.fade.Set(gtx, 0)
+		}
 		p.fade.Set(gtx, 1)
+		p.waited = false
 	}
 	shown := min(1, max(0, p.fade.Value(gtx)))
 	area := clip.Rect{Max: size}.Push(gtx.Ops)

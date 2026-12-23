@@ -177,17 +177,6 @@ func wholePercent(fraction float64) string {
 	return strconv.Itoa(int(math.Round(fraction*100))) + "%"
 }
 
-// chartTop is the top of a share chart: a little above the peak, never below
-// 5%, so an idle container draws a flat line near the floor instead of noise
-// stretched to the full height.
-func chartTop(fractions []float64) float64 {
-	peak := 0.0
-	for _, value := range fractions {
-		peak = max(peak, value)
-	}
-	return min(1, max(0.05, peak*1.25))
-}
-
 func countWord(n int, singular, plural string) string {
 	if n == 1 {
 		return "1 " + singular

@@ -24,8 +24,6 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/pages/fleet"
 )
 
-var chartTicks = []string{"earlier", "now"}
-
 type overviewTab struct {
 	rows    common.Group
 	ports   []portButtons
@@ -33,11 +31,6 @@ type overviewTab struct {
 	open    kit.Plaque
 	file    kit.IconPlaque
 	folder  kit.IconPlaque
-	// The chart values are copied out of the snapshot once per snapshot,
-	// not once per frame.
-	snap     *store.Snapshot
-	id       model.ID
-	cpu, mem []float64
 
 	stage common.Stage
 	load  common.Load
@@ -175,19 +168,6 @@ func (o *overviewTab) layoutLand(gtx layout.Context, e *env.Env, r model.Resourc
 	return o.load.Layout(gtx, e, readings, cpu, mem)
 }
 
-func (o *overviewTab) series(e *env.Env, id model.ID) {
-	if o.snap == e.Snap && o.id == id {
-		return
-	}
-	o.snap, o.id, o.cpu, o.mem = e.Snap, id, nil, nil
-	if series := e.Snap.Series(id, model.MetricCPU); series != nil {
-		o.cpu = series.Values()
-	}
-	if series := e.Snap.Series(id, model.MetricMem); series != nil {
-		o.mem = series.Values()
-	}
-}
-
 // ready answers the presses of the overview.
 func (o *overviewTab) ready(gtx layout.Context, e *env.Env, r model.Resource, c *store.Container) {
 	if len(o.ports) < len(c.Ports) {
@@ -205,17 +185,11 @@ func (o *overviewTab) ready(gtx layout.Context, e *env.Env, r model.Resource, c 
 
 func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, c *store.Container) layout.Dimensions {
 	th := e.Th
-	o.series(e, r.ID)
 	o.ready(gtx, e, r, c)
 	load := func(gtx layout.Context) layout.Dimensions {
-		return common.Stack(gtx, th.Sp.S5,
-			func(gtx layout.Context) layout.Dimensions { return o.layoutCPU(gtx, e, c) },
-			func(gtx layout.Context) layout.Dimensions { return o.layoutMemory(gtx, e, c) },
-			common.Section(th, "Traffic", common.Facts(th, trafficFacts(e, r.ID, c))),
-		)
+		return common.LoadCard(th, func(gtx layout.Context) layout.Dimensions { return o.layoutLand(gtx, e, r, c) })(gtx)
 	}
-	if c.State != "running" && len(o.cpu) < 2 && len(o.mem) < 2 {
-		// Nothing was measured, so two empty charts would only take room.
+	if c.State != "running" {
 		load = common.Section(th, "Load", func(gtx layout.Context) layout.Dimensions {
 			return appkit.Card(gtx, th, th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
 				return layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -231,51 +205,21 @@ func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, c
 
 func (o *overviewTab) layoutFacts(gtx layout.Context, e *env.Env, r model.Resource, c *store.Container) layout.Dimensions {
 	th := e.Th
+	var traffic layout.Widget
+	if c.State == "running" && c.Stats != nil {
+		traffic = common.Section(th, "Traffic", common.Facts(th, trafficFacts(e, r.ID, c)))
+	}
 	return common.Stack(gtx, th.Sp.S5,
 		common.Section(th, "Ports", func(gtx layout.Context) layout.Dimensions { return o.layoutPorts(gtx, e, c) }),
 		o.composeProject(gtx, e, c),
+		traffic,
 		common.Section(th, "About", common.Facts(th, aboutFacts(c, e))),
 		common.Section(th, "Networks", func(gtx layout.Context) layout.Dimensions { return layoutNetworks(gtx, e, c) }),
 		o.events(e, r.ID),
 	)
 }
 
-func (o *overviewTab) layoutCPU(gtx layout.Context, e *env.Env, c *store.Container) layout.Dimensions {
-	th := e.Th
-	figure := ""
-	if c.State == "running" && c.Stats != nil && c.CPUValid && len(o.cpu) > 1 {
-		figure = wholePercent(o.cpu[len(o.cpu)-1]) + " of " + countWord(max(c.Stats.OnlineCPUs, 1), "core", "cores")
-	}
-	return common.Figure(th, "CPU", kit.Text(th, th.T.Mono, th.R.Fg, figure), func(gtx layout.Context) layout.Dimensions {
-		return kit.EngravedChart{Values: o.cpu, Min: 0, Max: 1, Height: unit.Dp(112), Ticks: chartTicks, Empty: chartEmpty(c)}.Layout(gtx, th)
-	})(gtx)
-}
-
-func (o *overviewTab) layoutMemory(gtx layout.Context, e *env.Env, c *store.Container) layout.Dimensions {
-	th := e.Th
-	figure := ""
-	if c.State == "running" && c.Stats != nil {
-		figure = format.Bytes(int64(c.Stats.MemoryUsed))
-		if c.Stats.MemoryLimit > 0 {
-			figure += " of " + format.Bytes(int64(c.Stats.MemoryLimit))
-		}
-	}
-	return common.Figure(th, "Memory", kit.Text(th, th.T.Mono, th.R.Fg, figure), func(gtx layout.Context) layout.Dimensions {
-		return kit.EngravedChart{Values: o.mem, Min: 0, Max: chartTop(o.mem), Height: unit.Dp(112), Ticks: chartTicks, Empty: chartEmpty(c)}.Layout(gtx, th)
-	})(gtx)
-}
-
-func chartEmpty(c *store.Container) string {
-	if c.State == "running" {
-		return "Measuring"
-	}
-	return "Not running"
-}
-
 func trafficFacts(e *env.Env, id model.ID, c *store.Container) []kit.Fact {
-	if c.State != "running" || c.Stats == nil {
-		return []kit.Fact{{Label: "Network", Value: "Not running"}, {Label: "Disk", Value: "Not running"}}
-	}
 	stats := c.Stats
 	network := format.Bytes(int64(stats.NetRx)) + " in, " + format.Bytes(int64(stats.NetTx)) + " out"
 	if rate, ok := lastRate(e, id, model.MetricNet); ok {

@@ -97,6 +97,42 @@ func TestPagesLayOutInEveryStyle(t *testing.T) {
 	}
 }
 
+// TestPagesRest opens every page with motion on and waits: once what moves has
+// arrived, no page may ask for another frame. A job that runs and a caret that
+// blinks are the reader's to wait for.
+func TestPagesRest(t *testing.T) {
+	for _, style := range []design.Style{design.Lithic, design.Material, design.Adwaita, design.Fluent} {
+		for _, page := range stylePages {
+			switch page.name {
+			case "machine-creating", "loading", "server-run", "toast":
+				continue
+			case "home", "machines", "machine", "server", "containers", "container":
+			default:
+				if style != design.Lithic {
+					continue
+				}
+			}
+			t.Run(fmt.Sprintf("%s/%s", style, page.name), func(t *testing.T) {
+				w := newTestWindow(t, style, palette.Dark, 1536, 864)
+				w.shell.desktop.ReduceMotion = false
+				w.shell.setDesktop(w.shell.desktop)
+				w.snapshot.Jobs = nil
+				w.frame()
+				page.open(w)
+				for range 20 {
+					w.now = w.now.Add(150 * time.Millisecond)
+					w.frame()
+				}
+				w.router.WakeupTime()
+				w.frame()
+				if at, asked := w.router.WakeupTime(); asked && at.Before(w.now) {
+					t.Errorf("it still asks for frames after 4 s")
+				}
+			})
+		}
+	}
+}
+
 // stylePages are the places a reader can be, each as the steps that get there.
 var stylePages = []struct {
 	name string
