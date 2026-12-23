@@ -629,7 +629,7 @@ func containerAlerts(snap *Snapshot) []model.Alert {
 			alert := model.Alert{ID: "containers-not-running", Severity: model.SeverityWarn, Title: engine + " isn't running"}
 			switch {
 			case isDocker && snap.Host.Ryoku:
-				alert.Body = "Start it to manage your containers here."
+				alert.Body = "It runs apps in containers, each apart from the rest of this computer. Start it to see and run them here."
 				alert.Fix = model.FixStartContainers
 			case isDocker:
 				alert.Body = "Start the Docker service to manage your containers here."
@@ -955,7 +955,7 @@ func runPrivileged(ctx context.Context, argv ...string) error {
 		case 126:
 			return errors.New("authentication was dismissed")
 		case 127:
-			return errors.New("not authorised")
+			return errors.New("not authorised. In a terminal: sudo " + strings.Join(argv, " "))
 		}
 	}
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")

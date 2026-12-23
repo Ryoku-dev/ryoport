@@ -93,6 +93,7 @@ func (v *View) layoutBody(gtx layout.Context, e *env.Env, shelves bool, tab stri
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.shelf.layoutTabs(gtx, e) }))
 	}
 	if tab != shelfContainers {
+		e.Nav.Rows, e.Nav.Marked = nil, nil
 		children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return v.shelf.Layout(gtx, e, tab, v.search.Text())
 		}))
@@ -122,7 +123,8 @@ func (v *View) Beside(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return layout.Dimensions{Size: gtx.Constraints.Min}
 	}
 	th := e.Th
-	if v.everything.Clicked(gtx) {
+	// a form for something new stands beside everything there is
+	if v.everything.Clicked(gtx) || e.Nav.Draft.Kind != env.DraftNone {
 		v.chip = 0
 	}
 	return layout.Inset{Top: th.Sp.S3, Right: th.Sp.S2, Bottom: th.Sp.S2, Left: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -342,6 +344,7 @@ func (v *View) layoutTable(gtx layout.Context, e *env.Env, rows []model.Resource
 	}
 	rows = filterRows(rows, chipsOf(v.page)[v.chip].admits)
 	if len(rows) == 0 {
+		e.Nav.Rows, e.Nav.Marked = nil, nil
 		if v.everything.Clicked(gtx) {
 			v.chip = 0
 			v.search.SetText("")
@@ -384,7 +387,7 @@ func (v *View) offers(gtx layout.Context, e *env.Env) {
 }
 
 func (v *View) layoutEmpty(gtx layout.Context, e *env.Env) layout.Dimensions {
-	e.Nav.Rows = nil
+	e.Nav.Rows, e.Nav.Marked = nil, nil
 	v.second.Small, v.second.Kind = false, kit.PlaqueGold
 	switch v.page {
 	case store.PageServers:

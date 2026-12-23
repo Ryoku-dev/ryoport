@@ -303,6 +303,7 @@ func (h *Home) layoutFront(gtx layout.Context, e *env.Env, front model.Resource,
 	at := image.Rect(0, head, size.X, size.Y).Add(e.At)
 	one := h.tiles.of(front.ID)
 	one.follow(gtx, e, front.ID, at)
+	one.taken = bites.SE.X
 	picture := gtx
 	picture.Constraints = layout.Exact(size.Sub(image.Pt(0, head)))
 	offset := op.Offset(image.Pt(0, head)).Push(gtx.Ops)
@@ -316,11 +317,20 @@ func (h *Home) layoutFront(gtx layout.Context, e *env.Env, front model.Resource,
 	}
 	put(image.Pt(pad, (head-gap-name.Size.Y)/2), nameCall)
 	put(image.Pt(size.X-tools.Size.X, (head-gap-tools.Size.Y)/2), toolsCall)
+	// whose acts they are
+	free.Constraints = layout.Constraints{Max: image.Pt(max(0, size.X-tools.Size.X-name.Size.X-4*pad), size.Y)}
+	record = op.Record(gtx.Ops)
+	whose := kit.Label{Style: th.T.Row, Color: th.R.Fg2, MaxLines: 1}.Layout(free, th, front.Name)
+	whoseCall := record.Stop()
+	if whose.Size.X < free.Constraints.Max.X {
+		put(image.Pt(size.X-tools.Size.X-pad-whose.Size.X, (head-gap-whose.Size.Y)/2), whoseCall)
+	}
 	for i, r := range others {
 		bounds := image.Rectangle{Max: side}.Add(image.Pt(size.X-(len(others)-i)*(side.X+gap)+gap, size.Y-side.Y))
 		h.place(gtx, e, 2+i, bounds, func(gtx layout.Context) layout.Dimensions {
 			other := h.tiles.of(r.ID)
 			other.follow(gtx, e, r.ID, bounds.Add(e.At))
+			other.taken = 0
 			return appkit.Plate{}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions { return other.layoutScreen(gtx, e, r, false) })
 		})
 	}

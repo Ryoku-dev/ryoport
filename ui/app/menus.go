@@ -299,7 +299,7 @@ var helpKeys = [...]struct {
 	keys  [][2]string
 }{
 	{"Anywhere", [][2]string{
-		{"Ctrl K", "Find anything and do anything to it"},
+		{"Ctrl K", "Find or do anything"},
 		{"/", "Search the list"},
 		{"Ctrl 1 to 6", "Go to a section"},
 		{"Ctrl N", "Make or add something"},
@@ -368,7 +368,9 @@ func (h *helpOverlay) Layout(gtx layout.Context, e *env.Env) {
 								gtx.Constraints.Max.X = gtx.Constraints.Min.X
 								return kit.Text(e.Th, e.Th.T.Mono, e.Th.R.Fg, line[0])(gtx)
 							}),
-							layout.Flexed(1, kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, line[1])),
+							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+								return kit.Label{Style: e.Th.T.Body, Color: e.Th.R.Fg2}.Layout(gtx, e.Th, line[1])
+							}),
 						)
 					})
 				}))

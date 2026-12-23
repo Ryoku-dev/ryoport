@@ -26,8 +26,12 @@ type chip struct {
 	admits func(model.Resource) bool
 }
 
-// IsUp reports a row that runs, answers or is on its way there.
+// IsUp reports a row that runs, answers or is on its way there. One that is
+// still being made has yet to run.
 func IsUp(r model.Resource) bool {
+	if r.State == model.StateCreating {
+		return false
+	}
 	switch r.State.Tone() {
 	case model.ToneAlive, model.ToneBusy:
 		return true
@@ -52,7 +56,7 @@ func chipsOf(page store.Page) []chip {
 	if page == store.PageServers {
 		return []chip{everything, {"Servers", kind(model.KindServer)}, {"Consoles", kind(model.KindConsole)}, problems}
 	}
-	return []chip{everything, {"Running", IsUp}, {"Stopped", func(r model.Resource) bool { return !IsUp(r) }}, problems}
+	return []chip{everything, {"Running", IsUp}, {"Stopped", func(r model.Resource) bool { return !IsUp(r) && r.State != model.StateCreating }}, problems}
 }
 
 // rowsOf are the section's rows that the search finds.
@@ -199,6 +203,8 @@ func groupRows(page store.Page, rows []model.Resource) []Group {
 			pinned.Rows = append(pinned.Rows, r)
 		case page == store.PageMachines && IsUp(r):
 			add("Running", r)
+		case page == store.PageMachines && r.State == model.StateCreating:
+			add("Being made", r)
 		case page == store.PageMachines:
 			last.Title = "Stopped"
 			last.Rows = append(last.Rows, r)

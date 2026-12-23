@@ -1,6 +1,7 @@
 package container
 
 import (
+	"cmp"
 	"errors"
 	"image"
 	"strings"
@@ -28,12 +29,12 @@ type Draft struct {
 	run, cancel, copy                kit.Plaque
 	opened                           bool
 	tried                            bool
-	suggested                        string
 }
 
 func (d *Draft) spec() docker.RunSpec {
+	image, name := strings.TrimSpace(d.image.Text()), strings.TrimSpace(d.name.Text())
 	return docker.RunSpec{
-		Image: strings.TrimSpace(d.image.Text()), Name: strings.TrimSpace(d.name.Text()), Keep: d.keep.Value,
+		Image: image, Name: cmp.Or(name, docker.NameFor(image)), Keep: d.keep.Value,
 		Ports: docker.SplitList(d.ports.Text()), Folders: docker.SplitList(d.folders.Text()), Env: docker.SplitEnv(d.env.Text()),
 	}
 }
@@ -57,11 +58,6 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		}
 	}
 	submitted = appkit.Saved(gtx) || submitted
-	// the name follows the image until the reader gives one
-	if name := docker.NameFor(strings.TrimSpace(d.image.Text())); name != d.suggested && (d.name.Text() == "" || d.name.Text() == d.suggested) {
-		d.name.SetText(name)
-		d.suggested = name
-	}
 	spec := d.spec()
 	problem := spec.Check()
 	caps := e.Snap.Host.Containers
@@ -78,6 +74,7 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if d.run.Clicked(gtx) || submitted {
 		if d.tried = problem != nil; problem == nil {
 			e.Ops.RunNew(spec)
+			e.Nav.SetTab(env.EngineTab, "")
 			leave = true
 		}
 	}
@@ -127,7 +124,7 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	form := func(gtx layout.Context) layout.Dimensions {
 		return common.Stack(gtx, th.Sp.S3,
 			field(&d.image, "Image", "nginx", "From Docker Hub, or with its registry, such as ghcr.io/owner/app:1.2."),
-			field(&d.name, "Name", "", "What the list shows."),
+			field(&d.name, "Name", docker.NameFor(spec.Image), "What the list shows. Its image names it when you do not."),
 			field(&d.ports, "Ports", "8080:80", "The port here, then the one inside. Several with commas."),
 			field(&d.folders, "Folders", "~/media:/media", "The folder here, then where it is inside. A bare name makes a volume."),
 			field(&d.env, "Environment", "TZ=Asia/Tokyo", "NAME=value. Several with commas."),

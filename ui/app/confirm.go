@@ -74,7 +74,7 @@ func (c *confirmOverlay) Layout(gtx layout.Context, e *env.Env) {
 			return words(gtx)
 		}
 		return common.Stack(gtx, th.Sp.S3, words, func(gtx layout.Context) layout.Dimensions {
-			c.field.Label, c.field.Placeholder = "Type "+asked.TypeToConfirm+" to confirm", asked.TypeToConfirm
+			c.field.Label = "Type " + asked.TypeToConfirm + " to confirm"
 			dims := c.field.Layout(gtx, th)
 			take(gtx, &c.field.Editor)
 			return dims

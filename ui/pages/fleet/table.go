@@ -26,6 +26,8 @@ import (
 // Table is a run of resources a reader compares and acts on: figures in
 // columns, the acts of each row at its end, and groups that act as one.
 type Table struct {
+	// spoke are the columns that had a value at some time.
+	spoke map[string]bool
 	// Page picks the columns and which acts stand in a row.
 	Page store.Page
 	// Narrow is the plain list beside an open page: a row is a name and its
@@ -106,7 +108,14 @@ func (t *Table) shape(gtx layout.Context, e *env.Env) shape {
 	}
 	left := width - leadWidth - markSize - stateWidth - nameMinimum - slotWidth - 36
 	// a column nothing has a value for is room for those that say something
-	columns := slices.DeleteFunc(all, func(c column) bool { return t.sort != c.title && !t.says(e, c) })
+	columns := slices.DeleteFunc(all, func(c column) bool { return t.sort != c.title && !t.spoke[c.title] && !t.says(e, c) })
+	// and keeps it while its things restart
+	if t.spoke == nil {
+		t.spoke = make(map[string]bool)
+	}
+	for _, c := range columns {
+		t.spoke[c.title] = true
+	}
 	// the figures one compares come before the buttons, which the menu has too
 	first := unit.Dp(0)
 	for _, c := range columns {

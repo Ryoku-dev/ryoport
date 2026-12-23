@@ -26,6 +26,8 @@ import (
 // tile is one resource drawn as what it is: a machine by its screen, a server
 // by its load, a container as a block of its project.
 type tile struct {
+	// taken is how much of the foot's right end others stand on.
+	taken int
 	row
 	screen common.Screen
 	hills  appkit.Landscape
@@ -117,6 +119,7 @@ func (t *tile) layoutScreen(gtx layout.Context, e *env.Env, r model.Resource, bi
 		return layout.SW.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = image.Point{}
 			lift := unit.Dp(4 * up)
+			gtx.Constraints.Max.X -= t.taken
 			return layout.Inset{Left: inset, Right: inset, Bottom: inset + lift}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				line := func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,

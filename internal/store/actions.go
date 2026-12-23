@@ -518,7 +518,11 @@ func (s *Store) CreatePassthrough(options passthrough.CreateOptions) string {
 }
 
 func (s *Store) OpenHubGPU() {
-	s.runAction("", "Opened GPU settings", "open GPU settings", func(context.Context) error { return passthrough.OpenHubGPU() }, nil)
+	s.runAction("", "Opened GPU settings", "open GPU settings", func(context.Context) error { return passthrough.OpenHub("gpu") }, nil)
+}
+
+func (s *Store) OpenHubStyle() {
+	s.runAction("", "Opened Ryoku Settings", "open Ryoku Settings", func(context.Context) error { return passthrough.OpenHub("appearance") }, nil)
 }
 
 func (s *Store) Connect(alias string) {

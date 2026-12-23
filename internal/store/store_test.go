@@ -260,10 +260,11 @@ func TestAlertDerivation(t *testing.T) {
 		Servers: map[string]*Server{
 			"ally": {Host: remote.Host{Alias: "ally"}, Probe: &remote.Probe{NeedAuth: true}},
 		},
-		GPU:    passthrough.Readiness{Blocker: "IOMMU is disabled"},
-		Jobs:   []model.Job{{ID: "job-1", Title: "Create lab", State: model.JobFailed, Err: "download failed"}},
-		Update: update.Info{Available: true, Latest: "1.2.3"},
-		Loaded: map[Source]bool{SourcePassthrough: true},
+		GPU:         passthrough.Readiness{Blocker: "IOMMU is disabled"},
+		Passthrough: map[string]*Passthrough{"gaming": {}},
+		Jobs:        []model.Job{{ID: "job-1", Title: "Create lab", State: model.JobFailed, Err: "download failed"}},
+		Update:      update.Info{Available: true, Latest: "1.2.3"},
+		Loaded:      map[Source]bool{SourcePassthrough: true},
 	}
 	alerts := deriveAlerts(snap)
 	fixes := make(map[model.Fix]bool)
@@ -273,6 +274,12 @@ func TestAlertDerivation(t *testing.T) {
 	for _, fix := range []model.Fix{model.FixSavePassword, model.FixOpenHubGPU, model.FixOpenSettings} {
 		if !fixes[fix] {
 			t.Fatalf("missing alert fix %q in %#v", fix, alerts)
+		}
+	}
+	snap.Passthrough = nil
+	for _, alert := range deriveAlerts(snap) {
+		if alert.Fix == model.FixOpenHubGPU {
+			t.Fatal("a computer without passthrough machines is told to set passthrough up")
 		}
 	}
 	failed := false

@@ -11,7 +11,6 @@ import (
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/docker"
-	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/format"
@@ -24,8 +23,6 @@ const (
 	shelfImages     = "Images"
 	shelfVolumes    = "Volumes"
 	shelfNetworks   = "Networks"
-	// shelfTab keys the open tab in Nav beside those of the resource pages.
-	shelfTab model.Kind = "engine"
 )
 
 var shelfTabs = []string{shelfContainers, shelfImages, shelfVolumes, shelfNetworks}
@@ -57,7 +54,7 @@ type item struct {
 }
 
 func (s *shelf) tab(e *env.Env) string {
-	if tab := e.Nav.Tab(shelfTab); slices.Contains(shelfTabs, tab) {
+	if tab := e.Nav.Tab(env.EngineTab); slices.Contains(shelfTabs, tab) {
 		return tab
 	}
 	return shelfContainers
@@ -68,7 +65,7 @@ func (s *shelf) layoutTabs(gtx layout.Context, e *env.Env) layout.Dimensions {
 		s.tabs.Labels, s.tabs.Selected = shelfTabs, slices.Index(shelfTabs, s.tab(e))
 		dims := s.tabs.Layout(gtx, e.Th)
 		if i, ok := s.tabs.Changed(); ok {
-			e.Nav.SetTab(shelfTab, shelfTabs[i])
+			e.Nav.SetTab(env.EngineTab, shelfTabs[i])
 		}
 		return dims
 	})
@@ -76,7 +73,6 @@ func (s *shelf) layoutTabs(gtx layout.Context, e *env.Env) layout.Dimensions {
 
 func (s *shelf) Layout(gtx layout.Context, e *env.Env, tab, query string) layout.Dimensions {
 	th, kept := e.Th, e.Snap.Storage
-	e.Nav.Rows = nil
 	if kept.Stale(e.Now) && kept.Error == "" || s.refresh.Clicked(gtx) {
 		e.Ops.RefreshStorage()
 	}

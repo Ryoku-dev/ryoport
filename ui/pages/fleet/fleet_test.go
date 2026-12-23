@@ -1,9 +1,15 @@
 package fleet
 
 import (
+	"image"
 	"reflect"
 	"slices"
 	"testing"
+
+	"gioui.org/io/input"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
@@ -189,5 +195,47 @@ func TestHeldKeepsTilesUnderThePointer(t *testing.T) {
 	}
 	if got := names(held(rows("b", "a", "d"), []model.ID{"a", "b", "c"})); got != "bad" {
 		t.Errorf("a new one is not where it belongs: %q", got)
+	}
+}
+
+type quietOps struct{ store.Ops }
+
+func (quietOps) RefreshStorage() {}
+
+func TestChoiceAndFilterEndWithTheirList(t *testing.T) {
+	e := homeFixture()
+	e.Nav.Page = store.PageContainers
+	e.Snap.Host.Containers.Reachable = true
+	e.Snap.Loaded = map[store.Source]bool{sectionSource(store.PageContainers): true}
+	e.Ops = quietOps{}
+	view, router := New(store.PageContainers), new(input.Router)
+	draw := func(what func(layout.Context, *env.Env) layout.Dimensions) {
+		var ops op.Ops
+		what(layout.Context{Ops: &ops, Constraints: layout.Exact(image.Pt(1200, 800)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Now: e.Now, Source: router.Source()}, e)
+		router.Frame(&ops)
+	}
+	choose := func() { e.Nav.Marked = map[model.ID]bool{"container:web": true} }
+	choose()
+	draw(view.Layout)
+	if len(e.Nav.Marked) != 1 {
+		t.Fatal("the choice is gone while its container shows")
+	}
+	e.Nav.SetTab(env.EngineTab, shelfImages)
+	draw(view.Layout)
+	if len(e.Nav.Marked) != 0 {
+		t.Fatal("a container stays chosen on the Images tab")
+	}
+	e.Nav.SetTab(env.EngineTab, "")
+	choose()
+	e.Snap.Resources = e.Snap.Resources[1:]
+	draw(view.Layout)
+	if len(e.Nav.Marked) != 0 {
+		t.Fatal("a removed container stays chosen")
+	}
+	view.chip = 3
+	e.Nav.Open(env.Draft{Kind: env.DraftContainer})
+	draw(view.Beside)
+	if view.chip != 0 {
+		t.Fatal("the list beside a new container shows only problems")
 	}
 }

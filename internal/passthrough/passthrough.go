@@ -203,12 +203,13 @@ func indexedMetric(key, prefix, suffix string) bool {
 	return true
 }
 
-func OpenHubGPU() error {
+// OpenHub opens Ryoku Settings at page.
+func OpenHub(page string) error {
 	path, err := exec.LookPath("ryoku-shell")
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(path, "hub", "open", "gpu")
+	cmd := exec.Command(path, "hub", "open", page)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
 	if err := cmd.Start(); err != nil {

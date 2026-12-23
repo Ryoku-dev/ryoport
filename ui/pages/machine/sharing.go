@@ -167,9 +167,12 @@ func (v *View) layoutFolder(gtx layout.Context, e *env.Env, resource model.Resou
 		value := machine.Shared
 		if value == "" || !shared {
 			value = filepath.Join(home, "Public")
+			if _, err := os.Stat(value); err != nil {
+				value = ""
+			}
 		}
 		e.Nav.AskText(env.Prompt{
-			Title: "Share a folder with " + name, Body: "The system inside can read and change everything in it.", Label: "Folder", Value: value, Action: "Share folder",
+			Title: "Share a folder with " + name, Body: "The system inside can read and change everything in it.", Label: "Folder", Placeholder: filepath.Join(home, "Shared"), Value: value, Action: "Share folder",
 			Check: checkFolder(home),
 			Run:   func(path string) { e.Ops.SetConfig(name, "public_dir", expand(home, path)) },
 		})

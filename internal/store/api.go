@@ -311,6 +311,7 @@ type Ops interface {
 	RemovePassthrough(name string, deleteDisk bool)
 	CreatePassthrough(options passthrough.CreateOptions) string
 	OpenHubGPU()
+	OpenHubStyle()
 
 	Connect(alias string)
 	OpenFiles(alias string)

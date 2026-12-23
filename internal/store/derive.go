@@ -303,7 +303,8 @@ func deriveAlerts(snap *Snapshot) []model.Alert {
 			alerts = append(alerts, model.Alert{ID: "server:" + alias, Target: model.NewID(model.KindServer, alias), Severity: model.SeverityWarn, Title: alias + title, Body: body, Since: server.DownSince})
 		}
 	}
-	if snap.Host.Passthrough && snap.Loaded[SourcePassthrough] && !snap.GPU.Ready {
+	// who never made a machine with its own graphics card has nothing to fix
+	if len(snap.Passthrough) > 0 && snap.Loaded[SourcePassthrough] && !snap.GPU.Ready {
 		body := snap.GPU.Blocker
 		if body == "" {
 			body = "GPU passthrough is not ready."

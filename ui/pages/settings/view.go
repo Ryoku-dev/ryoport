@@ -72,6 +72,7 @@ type View struct {
 	rows map[string]*kit.SettingRow
 
 	installEngine kit.Plaque
+	openStyle     kit.Plaque
 	openGPU       kit.Plaque
 	makeKey       kit.Plaque
 	checkUpdate   kit.Plaque
@@ -302,6 +303,9 @@ func (v *View) handleButtons(gtx layout.Context, e *env.Env) {
 	}
 	if v.openGPU.Clicked(gtx) {
 		e.Ops.OpenHubGPU()
+	}
+	if v.openStyle.Clicked(gtx) {
+		e.Ops.OpenHubStyle()
 	}
 	if v.makeKey.Clicked(gtx) {
 		e.Ops.Keygen("ryoport", "ed25519")

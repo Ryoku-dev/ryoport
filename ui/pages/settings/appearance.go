@@ -3,8 +3,10 @@ package settings
 import (
 	"gioui.org/layout"
 
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/config"
 	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/ui/icons"
 )
 
 var (
@@ -33,7 +35,10 @@ func (v *View) layoutAppearance(gtx layout.Context, e *env.Env) layout.Dimension
 	if e.Desktop {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return v.settingRow(gtx, e.Th, "Style and colours", "Ryoport wears the style, colours and motion set in Ryoku Settings › Appearance.", true, false, nil)
+				return v.settingRow(gtx, e.Th, "Style and colours", "Ryoport wears the ones you chose for all of Ryoku.", true, false, func(gtx layout.Context) layout.Dimensions {
+					v.openStyle.Small, v.openStyle.Kind, v.openStyle.Icon, v.openStyle.Label = true, kit.PlaqueTonal, icons.Tune, "Change"
+					return v.openStyle.Layout(gtx, e.Th)
+				})
 			}),
 			density,
 		)

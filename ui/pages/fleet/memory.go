@@ -112,7 +112,7 @@ func (s *memory) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			hot = h.name
 		}
 	}
-	free := format.Bytes(int64(host.MemoryTotal-host.MemoryUsed)) + " of " + format.Bytes(int64(host.MemoryTotal)) + " free"
+	free := format.Bytes(int64(host.MemoryTotal-host.MemoryUsed)) + " of " + format.Bytes(int64(host.MemoryTotal)) + " memory free"
 	return common.Stack(gtx, th.Sp.S3,
 		func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,

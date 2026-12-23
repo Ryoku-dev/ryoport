@@ -218,9 +218,14 @@ func diskWords(machine *store.Machine, off bool) string {
 // partition into it, which is said before and not after.
 func askSize(e *env.Env, name string, machine *store.Machine) {
 	have := sizeGB(machine.Disk)
+	step, room := max(have, 8), ""
+	if free := int(e.Snap.HostStats.VMDiskFree >> 30); free > 0 {
+		step = min(step, max(8, free/2))
+		room = " This computer has " + strconv.Itoa(free) + " GB free."
+	}
 	prompt := env.Prompt{
-		Title: "Grow the disk of " + name, Body: "The system inside sees the extra room as free space. Grow its partition into it from there.",
-		Label: "New size in GB", Value: strconv.Itoa(max(have, 8) * 2), Action: "Grow",
+		Title: "Grow the disk of " + name, Body: "The system inside sees the extra room as free space. Grow its partition into it from there." + room,
+		Label: "New size in GB", Value: strconv.Itoa(have + step), Action: "Grow",
 		Check: func(text string) string {
 			size, err := strconv.Atoi(strings.TrimSpace(text))
 			switch {

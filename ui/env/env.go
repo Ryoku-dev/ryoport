@@ -302,6 +302,10 @@ func (n *Nav) Back() bool {
 	return true
 }
 
+// EngineTab keys the open tab of the Containers list beside those of the
+// resource pages.
+const EngineTab model.Kind = "engine"
+
 func (n *Nav) Tab(k model.Kind) string { return n.tabs[k] }
 
 func (n *Nav) SetTab(k model.Kind, tab string) {
