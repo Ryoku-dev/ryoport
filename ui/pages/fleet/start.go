@@ -109,7 +109,8 @@ func (h *Home) layoutStart(gtx layout.Context, e *env.Env) layout.Dimensions {
 		head := gtx
 		top := h.layoutTop(head, e, 0).Size.Y
 		left := size.X * 61 / 100
-		h.plate(gtx, e, 0, image.Rect(0, top, left, size.Y), appkit.Bites{}, func(gtx layout.Context) layout.Dimensions { return h.layoutSystems(gtx, e) })
+		e.Sheet.Column = image.Pt(0, left)
+		h.plate(gtx, e, 0, image.Rect(0, top, left, size.Y-gtx.Dp(env.BarRoom)), appkit.Bites{}, func(gtx layout.Context) layout.Dimensions { return h.layoutSystems(gtx, e) })
 		each := (size.Y - top - 2*gap) / len(ways)
 		for i := range ways {
 			y := top + i*(each+gap)
@@ -162,11 +163,7 @@ func (h *Home) layoutSystems(gtx layout.Context, e *env.Env) layout.Dimensions {
 		},
 	).Size.Y + 2*pad
 	offset.Pop()
-	low := h.clear(gtx, e, 0, size.X, size.Y) - pad/2
-	if e.Dock.Empty() {
-		low = size.Y - pad
-	}
-	h.layoutMarks(gtx, e, image.Rect(pad, high, size.X-pad, low), gap, 40)
+	h.layoutMarks(gtx, e, image.Rect(pad, high, size.X-pad, size.Y-pad), gap, 40)
 	return layout.Dimensions{Size: size}
 }
 

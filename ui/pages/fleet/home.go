@@ -483,7 +483,7 @@ func (h *Home) layoutPage(gtx layout.Context, e *env.Env, d deck) layout.Dimensi
 			one := h.tiles.of(front.ID)
 			one.follow(gtx, e, front.ID, image.Rectangle{})
 			return appkit.Plate{}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions {
-				return one.layoutScreen(gtx, e, front, gtx.Constraints.Max.X > gtx.Dp(560))
+				return one.layoutScreen(gtx, e, front, false)
 			})
 		}))
 	}

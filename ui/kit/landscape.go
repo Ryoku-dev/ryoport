@@ -87,11 +87,11 @@ func (l *Landscape) Layout(gtx layout.Context, th *theme.Theme, ink color.NRGBA,
 }
 
 // leastTop is the least a hill's highest point may stand for.
-const leastTop = .2
+const leastTop = .4
 
-// top is what the full height stands for in layer i: a little above its peak,
-// so something that idles has a land to look at too, but never so little that
-// noise turns into mountains.
+// top is what the full height stands for in layer i: a little above its peak
+// for something busy, and enough for something idle to lie low, or a steady
+// tenth would look like a wall.
 func (l *Landscape) top(gtx layout.Context, th *theme.Theme, i int, values []float64) float32 {
 	for len(l.tops) <= i {
 		l.tops = append(l.tops, Glide{})
@@ -100,7 +100,7 @@ func (l *Landscape) top(gtx layout.Context, th *theme.Theme, i int, values []flo
 	for _, value := range values[max(0, len(values)-landscapeSteps-1):] {
 		peak = max(peak, value)
 	}
-	return l.tops[i].To(gtx, th, float32(min(1, max(leastTop, peak*1.4))))
+	return l.tops[i].To(gtx, th, float32(min(1, max(leastTop, peak*1.2))))
 }
 
 // hill is lit along its ridge and falls off into the ground.
