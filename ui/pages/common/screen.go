@@ -58,7 +58,7 @@ func Backdrop(gtx layout.Context, e *env.Env, r model.Resource, near float32) {
 	}
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	defer op.Offset(at).Push(gtx.Ops).Pop()
-	defer paint.PushOpacity(gtx.Ops, .07+.05*near).Pop()
+	defer paint.PushOpacity(gtx.Ops, .04+.04*near).Pop()
 	gtx.Constraints = layout.Exact(image.Pt(side, side))
 	Mark(e, r, gtx.Metric.PxToDp(side), e.Th.R.Fg)(gtx)
 }

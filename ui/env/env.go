@@ -218,8 +218,11 @@ func (n *Nav) Select(id model.ID) {
 // window, so its page can grow out of there.
 func (n *Nav) SelectFrom(id model.ID, at image.Rectangle) {
 	n.Select(id)
-	n.from = at
+	n.GrowFrom(at)
 }
+
+// GrowFrom says where in the window the open resource was a moment ago.
+func (n *Nav) GrowFrom(at image.Rectangle) { n.from = at }
 
 // TakeFrom reports and clears where the open resource grows from.
 func (n *Nav) TakeFrom() image.Rectangle {

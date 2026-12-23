@@ -393,20 +393,31 @@ func (t *Table) clicked(gtx layout.Context, e *env.Env, id model.ID, mods key.Mo
 	switch {
 	case t.Embedded:
 		e.Nav.Select(id)
-	case mods.Contain(key.ModShift):
-		e.Nav.MarkTo(id)
-		e.Nav.Cursor = id
-	case mods.Contain(key.ModShortcut):
-		e.Nav.Mark(id)
-		e.Nav.Cursor = id
-	case !t.Narrow:
-		e.Nav.OpenRow(id)
+	case !t.Narrow || mods.Contain(key.ModShift) || mods.Contain(key.ModShortcut):
+		choose(gtx, e, id, mods)
 	case times >= 2:
 		acts.Main(e, id)
 	default:
 		e.Nav.Select(id)
 	}
 	// the keys act on the current row, not on the button that was clicked
+	gtx.Execute(key.FocusCmd{})
+	gtx.Execute(op.InvalidateCmd{})
+}
+
+// choose answers a click on a row or a tile of a section: it opens it, or
+// chooses it together with others while Ctrl or Shift is held.
+func choose(gtx layout.Context, e *env.Env, id model.ID, mods key.Modifiers) {
+	switch {
+	case mods.Contain(key.ModShift):
+		e.Nav.MarkTo(id)
+		e.Nav.Cursor = id
+	case mods.Contain(key.ModShortcut):
+		e.Nav.Mark(id)
+		e.Nav.Cursor = id
+	default:
+		e.Nav.OpenRow(id)
+	}
 	gtx.Execute(key.FocusCmd{})
 	gtx.Execute(op.InvalidateCmd{})
 }

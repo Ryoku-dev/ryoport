@@ -3,6 +3,7 @@
 package fleet
 
 import (
+	"image"
 	"slices"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoport/internal/config"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
@@ -31,6 +33,8 @@ type View struct {
 	table  Table
 	narrow Table
 	shelf  shelf
+	wall   wall
+	look   kit.Segmented
 	alerts common.Alerts
 
 	create, second, everything kit.Plaque
@@ -44,7 +48,7 @@ type View struct {
 
 // New makes the list of section page.
 func New(page store.Page) *View {
-	return &View{page: page, table: Table{Page: page}, narrow: Table{Page: page, Narrow: true}}
+	return &View{page: page, wall: wall{page: page}, table: Table{Page: page}, narrow: Table{Page: page, Narrow: true}}
 }
 
 func (v *View) ready(gtx layout.Context, e *env.Env) bool {
@@ -60,10 +64,15 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	v.offers(gtx, e)
 	// the bar and the head ask which rows there are before the table is drawn
 	e.Nav.Rows = v.table.order
+	if !v.listed(e) {
+		e.Nav.Rows = v.wall.order
+	}
 	side := th.Sp.S5
 	if gtx.Constraints.Max.X < gtx.Dp(560) {
 		side = th.Sp.S3
 	}
+	size := gtx.Constraints.Max
+	v.wall.at = image.Pt(gtx.Dp(side), size.Y)
 	shelves := v.page == store.PageContainers && e.Snap.Host.Containers.Reachable
 	tab := shelfContainers
 	if shelves {
@@ -265,15 +274,50 @@ func (v *View) layoutChips(gtx layout.Context, e *env.Env, rows []model.Resource
 		v.chips.Labels[i], v.chips.Counts[i] = c.label, len(filterRows(rows, c.admits))
 	}
 	v.chips.Selected = v.chip
-	return layout.Inset{Bottom: e.Th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	looks := func(gtx layout.Context) layout.Dimensions {
+		v.look.Labels, v.look.Selected = []string{"Tiles", "List"}, 0
+		if v.listed(e) {
+			v.look.Selected = 1
+		}
+		dims := v.look.Layout(gtx, e.Th)
+		if i, ok := v.look.Changed(); ok {
+			page := string(v.page)
+			e.Ops.UpdateSettings(func(settings *config.Settings) {
+				settings.Lists = slices.DeleteFunc(settings.Lists, func(p string) bool { return p == page })
+				if i == 1 {
+					settings.Lists = append(settings.Lists, page)
+				}
+			})
+		}
+		return dims
+	}
+	filters := func(gtx layout.Context) layout.Dimensions {
 		dims := v.chips.Layout(gtx, e.Th)
 		if i, ok := v.chips.Changed(); ok {
 			v.chip = i
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		return dims
+	}
+	return layout.Inset{Bottom: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		if gtx.Constraints.Max.X < gtx.Dp(620) {
+			return filters(gtx)
+		}
+		return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S4)}.Layout(gtx,
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = 0
+				dims := filters(gtx)
+				dims.Size.X = gtx.Constraints.Max.X
+				return dims
+			}),
+			layout.Rigid(looks),
+		)
 	})
 }
+
+// listed is set where the reader has this section as a table and not as
+// pictures.
+func (v *View) listed(e *env.Env) bool { return slices.Contains(e.Snap.Settings.Lists, string(v.page)) }
 
 func sectionCount(page store.Page, resources []model.Resource) int {
 	return len(rowsOf(resources, page, ""))
@@ -306,7 +350,12 @@ func (v *View) layoutTable(gtx layout.Context, e *env.Env, rows []model.Resource
 		}
 		return kit.Empty{Icon: icons.Search, Title: title, Body: body, Actions: []*kit.Plaque{&v.everything}}.Layout(gtx, e.Th)
 	}
-	return v.table.Layout(gtx, e, groupRows(v.page, rows))
+	if v.listed(e) {
+		return v.table.Layout(gtx, e, groupRows(v.page, rows))
+	}
+	// what is last on the page reaches its foot
+	v.wall.at.Y -= gtx.Constraints.Max.Y
+	return v.wall.Layout(gtx, e, groupRows(v.page, rows))
 }
 
 // offers runs what the section's create buttons do.

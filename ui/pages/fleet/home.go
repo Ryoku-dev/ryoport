@@ -44,7 +44,7 @@ type Home struct {
 	page    appkit.List
 	bar     acts.Bar
 	share   memory
-	stacks  map[string]*appkit.Press
+	stacks  stackHeads
 	heads   [3]appkit.Press
 	near    [3]appkit.Tint
 	more    [3]appkit.Press
@@ -54,7 +54,7 @@ type Home struct {
 }
 
 func NewHome() *Home {
-	return &Home{tiles: make(tiles), stacks: make(map[string]*appkit.Press), alerts: common.Alerts{Plain: true}}
+	return &Home{tiles: make(tiles), alerts: common.Alerts{Plain: true}}
 }
 
 // deck is what Home shows, sorted out once a frame.
@@ -393,7 +393,7 @@ func (h *Home) layoutStacks(gtx layout.Context, e *env.Env, stacks []stack, at i
 			break
 		}
 		h.place(gtx, e, 5+i, image.Rect(x, 0, x+width, low), func(gtx layout.Context) layout.Dimensions {
-			y := h.stackHead(gtx, e, s).Size.Y
+			y := h.stacks.layout(gtx, e, s.project).Size.Y
 			fit := max(1, (low-y+between)/(block+between))
 			for j, r := range s.rows {
 				bounds := image.Rect(0, y, width, y+block)
@@ -403,7 +403,7 @@ func (h *Home) layoutStacks(gtx layout.Context, e *env.Env, stacks []stack, at i
 				}
 				one := h.tiles.of(r.ID)
 				one.follow(gtx, e, r.ID, bounds.Add(at).Add(image.Pt(x, 0)).Add(e.At))
-				h.place(gtx, e, 5+i+j, bounds, func(gtx layout.Context) layout.Dimensions { return one.layoutBlock(gtx, e, r, blockName(e, r)) })
+				h.place(gtx, e, 5+i+j, bounds, func(gtx layout.Context) layout.Dimensions { return one.layoutBlock(gtx, e, r, blockName(e, r), blockHeight) })
 				y += block + between
 			}
 			return layout.Dimensions{}
@@ -419,29 +419,6 @@ func (h *Home) stackRest(gtx layout.Context, e *env.Env, bounds image.Rectangle,
 		gtx.Constraints.Min = image.Point{}
 		return layout.Inset{Left: e.Th.Sp.S3}.Layout(gtx, kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, strconv.Itoa(n)+" more"))
 	})
-}
-
-// stackHead names a project over its blocks and opens it.
-func (h *Home) stackHead(gtx layout.Context, e *env.Env, s stack) layout.Dimensions {
-	th, name := e.Th, s.project
-	gtx.Constraints.Min = image.Point{}
-	words := func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Left: th.Sp.S1, Right: th.Sp.S1, Top: 2, Bottom: th.Sp.S2}.Layout(gtx, kit.Text(th, th.T.Body, th.R.Fg2, name))
-	}
-	if name == "" {
-		name = "On their own"
-		return words(gtx)
-	}
-	press := h.stacks[name]
-	if press == nil {
-		press = new(appkit.Press)
-		h.stacks[name] = press
-	}
-	if press.Clicked(gtx) {
-		e.Nav.Select(model.NewID(model.KindProject, name))
-	}
-	gtx.Constraints.Min.X = min(gtx.Constraints.Max.X, gtx.Dp(48))
-	return press.Layout(gtx, th, "Project "+name, th.Spec().Corner.Nav, false, false, words)
 }
 
 // layoutPage is Home in less room: the same parts one under the other.
@@ -518,12 +495,12 @@ func (h *Home) layoutPage(gtx layout.Context, e *env.Env, d deck) layout.Dimensi
 
 // layoutStack is a whole project as a column of blocks.
 func (h *Home) layoutStack(gtx layout.Context, e *env.Env, s stack) layout.Dimensions {
-	parts := []layout.Widget{func(gtx layout.Context) layout.Dimensions { return h.stackHead(gtx, e, s) }}
+	parts := []layout.Widget{func(gtx layout.Context) layout.Dimensions { return h.stacks.layout(gtx, e, s.project) }}
 	for _, r := range s.rows {
 		parts = append(parts, func(gtx layout.Context) layout.Dimensions {
 			one := h.tiles.of(r.ID)
 			one.follow(gtx, e, r.ID, image.Rectangle{})
-			return one.layoutBlock(gtx, e, r, blockName(e, r))
+			return one.layoutBlock(gtx, e, r, blockName(e, r), blockHeight)
 		})
 	}
 	return common.Stack(gtx, 4, parts...)

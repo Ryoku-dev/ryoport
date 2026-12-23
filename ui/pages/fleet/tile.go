@@ -9,6 +9,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -30,6 +31,8 @@ type tile struct {
 	load   appkit.Count
 	fill   appkit.Glide
 	lift   appkit.Glide
+	// what stands over the tile while the pointer is on it
+	acts, chosen appkit.Tint
 }
 
 // tiles keeps the state of each tile drawn.
@@ -94,6 +97,11 @@ func (t *tile) layoutScreen(gtx layout.Context, e *env.Env, r model.Resource, bi
 	if onPicture {
 		ink, quiet = th.R.White, palette.WithAlpha(th.R.White, .82)
 		appkit.Shade(gtx, th, image.Rect(0, size.Y*4/10, size.X, size.Y), .92)
+	}
+	if _, _, _, progress, _, becoming := common.BecomingWords(e, r); becoming {
+		// it fills up as it is made
+		done := t.fill.To(gtx, th, float32(progress))
+		paint.FillShape(gtx.Ops, palette.WithAlpha(th.R.Gold, .26), clip.Rect(image.Rect(0, 0, int(float32(size.X)*done), size.Y)).Op())
 	}
 	// a plate is cut already, so its wash goes to the edge
 	return t.button(gtx, e, r, 0, func(gtx layout.Context) layout.Dimensions {
@@ -230,9 +238,9 @@ const blockHeight = unit.Dp(36)
 
 // layoutBlock is a container as a block, filled as far as it is busy. One that
 // is off is only an outline, and one that broke is in the colour of that.
-func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, name string) layout.Dimensions {
+func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, name string, high unit.Dp) layout.Dimensions {
 	th := e.Th
-	gtx = full(gtx, blockHeight)
+	gtx = full(gtx, high)
 	size, corner := gtx.Constraints.Max, th.Spec().Corner.Tile
 	bounds := image.Rectangle{Max: size}
 	corner = min(corner, 8)
@@ -262,7 +270,14 @@ func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, nam
 			gtx.Constraints.Min.Y = 0
 			return layout.Inset{Left: th.Sp.S3, Right: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-					layout.Flexed(1, kit.Text(th, th.T.Row, ink, name)),
+					layout.Rigid(kit.Text(th, th.T.Row, ink, name)),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						if high <= blockHeight {
+							return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)}
+						}
+						gtx.Constraints.Min.X = gtx.Constraints.Max.X
+						return kit.Label{Style: th.T.Caption, Color: quiet, MaxLines: 1}.Layout(gtx, th, r.Detail)
+					}),
 					layout.Rigid(kit.Text(th, th.T.Caption, quiet, reading)),
 				)
 			})
@@ -338,4 +353,39 @@ func blockName(e *env.Env, r model.Resource) string {
 		return c.Compose.Service
 	}
 	return r.Name
+}
+
+// stackHeads name the projects over their blocks, and open them.
+type stackHeads map[string]*row
+
+func (s *stackHeads) layout(gtx layout.Context, e *env.Env, project string) layout.Dimensions {
+	th, name := e.Th, project
+	if name == "" {
+		name = "On their own"
+	}
+	gtx.Constraints.Min = image.Point{}
+	words := func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Left: th.Sp.S1, Right: th.Sp.S1, Top: 2, Bottom: th.Sp.S2}.Layout(gtx, kit.Text(th, th.T.Body, th.R.Fg2, name))
+	}
+	if project == "" {
+		return words(gtx)
+	}
+	if *s == nil {
+		*s = make(stackHeads)
+	}
+	head, id := (*s)[project], model.NewID(model.KindProject, project)
+	if head == nil {
+		head = new(row)
+		(*s)[project] = head
+	}
+	if head.Clicked(gtx) {
+		e.Nav.Select(id)
+	}
+	if head.menu(gtx) {
+		e.Nav.OpenMenu(acts.For(e, id))
+	}
+	gtx.Constraints.Min.X = min(gtx.Constraints.Max.X, gtx.Dp(48))
+	dims := head.Press.Layout(gtx, th, "Project "+project, th.Spec().Corner.Nav, false, false, words)
+	head.menuArea(gtx, dims.Size)
+	return dims
 }

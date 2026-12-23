@@ -1,0 +1,256 @@
+package fleet
+
+import (
+	"image"
+	"slices"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/paint"
+	"gioui.org/unit"
+
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
+	"github.com/ryoku-dev/ryoport/internal/model"
+	"github.com/ryoku-dev/ryoport/internal/store"
+	"github.com/ryoku-dev/ryoport/ui/env"
+	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/acts"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
+)
+
+// wall is a section as pictures: machines by their screens, servers by their
+// load, containers as the stacks of their projects. It has the same rows, in
+// the same order, as the table.
+type wall struct {
+	page    store.Page
+	tiles   tiles
+	stacks  stackHeads
+	list    appkit.List
+	reveals appkit.Reveals
+	order   []model.ID
+	// at is where the wall starts on its page, for a page that grows from a tile.
+	at image.Point
+}
+
+const (
+	screenTile = unit.Dp(280)
+	loadTile   = unit.Dp(224)
+	loadHeight = unit.Dp(176)
+	loadMost   = unit.Dp(280)
+	stackTile  = unit.Dp(250)
+)
+
+func (w *wall) Layout(gtx layout.Context, e *env.Env, groups []Group) layout.Dimensions {
+	th, gap := e.Th, gtx.Dp(e.Th.Sp.S3)
+	if w.tiles == nil {
+		w.tiles = make(tiles)
+	}
+	w.tiles.prune(e)
+	w.reveals.Begin(gtx, e.Frame)
+	w.order = w.order[:0]
+	var rows []model.Resource
+	for _, g := range groups {
+		rows = append(rows, g.Rows...)
+	}
+	least, count := screenTile, len(rows)
+	switch w.page {
+	case store.PageServers:
+		least = loadTile
+	case store.PageContainers:
+		groups = stacked(groups)
+		least, count, rows = stackTile, len(groups), nil
+		for _, g := range groups {
+			rows = append(rows, g.Rows...)
+		}
+	}
+	for _, r := range rows {
+		w.order = append(w.order, r.ID)
+	}
+	e.Nav.Rows = w.order
+	for id := range e.Nav.Marked {
+		if !slices.Contains(w.order, id) {
+			delete(e.Nav.Marked, id)
+		}
+	}
+	width := gtx.Constraints.Max.X
+	across := max(1, (width+gap)/(gtx.Dp(least)+gap))
+	across = min(across, max(count, min(across, 3)))
+	room := gtx.Constraints.Max.Y - foot(gtx) - gtx.Dp(th.Sp.S2)
+	sizeFor := func(across int) (image.Point, int) {
+		each, lines := (width-(across-1)*gap)/across, (count+across-1)/across
+		if w.page == store.PageServers {
+			return image.Pt(each, min(gtx.Dp(loadMost), max(gtx.Dp(loadHeight), (room+gap)/max(1, lines)-gap))), lines
+		}
+		return image.Pt(each, each*10/16), lines
+	}
+	size, lines := sizeFor(across)
+	// a few are shown larger, for as long as all of them are in sight
+	for w.page == store.PageMachines && across > 2 {
+		larger, fewer := sizeFor(across - 1)
+		if fewer*(larger.Y+gap)-gap > room {
+			break
+		}
+		across--
+		size, lines = larger, fewer
+	}
+	each := size.X
+	if e.Nav.TakeReveal() && w.page != store.PageContainers {
+		if at := slices.Index(w.order, e.Nav.Cursor); at >= 0 {
+			w.reveal(at / across)
+		}
+	}
+	w.list.ScrollPages(gtx, e.Nav.TakeScroll())
+	from := w.list.Position
+	return w.list.Layout(gtx, th, lines, func(gtx layout.Context, line int) layout.Dimensions {
+		high := 0
+		for i := line * across; i < min(count, (line+1)*across); i++ {
+			cell := gtx
+			cell.Constraints = layout.Constraints{Min: image.Pt(each, 0), Max: image.Pt(each, 1<<20)}
+			offset := op.Offset(image.Pt((i-line*across)*(each+gap), 0)).Push(gtx.Ops)
+			dims := w.reveals.Part(cell, th, i, func(gtx layout.Context) layout.Dimensions {
+				if w.page == store.PageContainers {
+					return w.layoutStack(gtx, e, groups[i])
+				}
+				at := image.Pt((i-line*across)*(each+gap), (line-from.First)*(size.Y+gap)-from.Offset)
+				return w.layoutTile(gtx, e, rows[i], image.Rectangle{Max: size}.Add(at).Add(w.at).Add(e.At))
+			})
+			offset.Pop()
+			high = max(high, dims.Size.Y)
+		}
+		return layout.Dimensions{Size: image.Pt(width, high+gap)}
+	})
+}
+
+// reveal brings a line of tiles into sight.
+func (w *wall) reveal(line int) {
+	switch at := w.list.Position; {
+	case at.Count == 0 || line <= at.First:
+		w.list.ScrollTo(line)
+	case line >= at.First+at.Count-1:
+		w.list.ScrollTo(max(0, line-at.Count+2))
+	}
+}
+
+// stacked puts pinned containers back with their projects: a stack shows what
+// belongs together, and a pin is not a project.
+func stacked(groups []Group) []Group {
+	var rows []model.Resource
+	for _, g := range groups {
+		rows = append(rows, g.Rows...)
+	}
+	var out []Group
+	for _, s := range stacksOf(rows) {
+		out = append(out, Group{Title: s.project, Project: s.project, Rows: s.rows})
+	}
+	return out
+}
+
+// foot is the room the bar takes from the end of a list.
+func foot(gtx layout.Context) int {
+	over, _ := gtx.Values[appkit.FootKey].(int)
+	return over
+}
+
+// layoutTile lays r out as a tile, which is at bounds of the window.
+func (w *wall) layoutTile(gtx layout.Context, e *env.Env, r model.Resource, bounds image.Rectangle) layout.Dimensions {
+	size := bounds.Size()
+	gtx.Constraints = layout.Exact(size)
+	one := w.tiles.of(r.ID)
+	one.answer(gtx, e, r.ID)
+	if e.Nav.Selected == r.ID {
+		e.Nav.GrowFrom(bounds)
+	}
+	if w.page == store.PageServers {
+		one.layoutLoad(gtx, e, r)
+	} else {
+		appkit.Plate{Ink: e.Th.R.Field}.Layout(gtx, e.Th, func(gtx layout.Context) layout.Dimensions { return one.layoutScreen(gtx, e, r, false) })
+	}
+	corner := e.Th.Spec().Corner.Card
+	if w.page != store.PageServers {
+		corner = float32(gtx.Metric.PxToDp(int(appkit.PlateCorner(gtx, e.Th))))
+	}
+	one.over(gtx, e, r, slotsOf(w.page), corner)
+	return layout.Dimensions{Size: size}
+}
+
+// answer is a press on a tile of the wall, which chooses tiles as a row of the
+// table is chosen, and a request for its menu.
+func (t *tile) answer(gtx layout.Context, e *env.Env, id model.ID) {
+	for {
+		click, ok := t.Click.Update(gtx)
+		if !ok {
+			break
+		}
+		choose(gtx, e, id, click.Modifiers)
+	}
+	if t.menu(gtx) {
+		e.Nav.Cursor = id
+		if len(e.Nav.Marked) > 1 && e.Nav.Marked[id] {
+			e.Nav.OpenMenu(acts.Bulk(e, e.Nav.Targets()))
+			return
+		}
+		e.Nav.OpenMenu(acts.For(e, id))
+	}
+}
+
+// over is what a tile shows while the pointer is on it: the acts of its table
+// row, and the box that chooses it, which stays while any is chosen. They lie
+// over the tile's button and not in it, so a press on one is only that.
+func (t *tile) over(gtx layout.Context, e *env.Env, r model.Resource, places [][]string, corner float32) {
+	th, size := e.Th, gtx.Constraints.Max
+	marked := e.Nav.Marked[r.ID]
+	near := t.Hovered() || t.box.Hovered() || t.more.Hovered() || r.ID == e.Nav.Cursor
+	for _, b := range t.buttons {
+		near = near || b.Hovered()
+	}
+	shown, chosen := t.acts.On(gtx, th, near), t.chosen.On(gtx, th, near || len(e.Nav.Marked) > 0)
+	if marked {
+		kit.StrokePart(gtx, th, image.Rectangle{Max: size}, corner, th.R.Gold)
+	}
+	inset, high := gtx.Dp(th.Sp.S2), gtx.Dp(slotWidth)
+	plane := palette.Mix(appkit.PlateInk(th), th.R.Field, .5)
+	lay := func(at image.Point, share float32, w layout.Widget) {
+		room := gtx
+		room.Constraints = layout.Constraints{Max: image.Pt(size.X, high)}
+		record := op.Record(gtx.Ops)
+		dims := w(room)
+		call := record.Stop()
+		if at.X < 0 {
+			at.X = size.X - inset - dims.Size.X
+		}
+		defer op.Offset(at).Push(gtx.Ops).Pop()
+		defer paint.PushOpacity(gtx.Ops, share).Pop()
+		kit.FillPart(gtx, th, image.Rectangle{Max: dims.Size}, th.Spec().Corner.Nav, plane)
+		call.Add(gtx.Ops)
+	}
+	if shown > 0 {
+		list := acts.For(e, r.ID)
+		has := slices.DeleteFunc(slices.Clone(places), func(ids []string) bool { act, ok := slot(list, ids); return !ok || act.Off() })
+		lay(image.Pt(-1, inset-int(float32(gtx.Dp(6))*(1-shown))), shown, t.slots(e, list, has, true))
+	}
+	if chosen > 0 && size.Y > 2*high {
+		lay(image.Pt(inset, inset), chosen, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Max.X = high
+			return t.checkbox(e, r.ID, marked, th.R.Fg)(gtx)
+		})
+	}
+}
+
+func (w *wall) layoutStack(gtx layout.Context, e *env.Env, g Group) layout.Dimensions {
+	parts := []layout.Widget{func(gtx layout.Context) layout.Dimensions { return w.stacks.layout(gtx, e, g.Project) }}
+	for _, r := range g.Rows {
+		parts = append(parts, func(gtx layout.Context) layout.Dimensions {
+			one := w.tiles.of(r.ID)
+			one.answer(gtx, e, r.ID)
+			dims := one.layoutBlock(gtx, e, r, blockName(e, r), 46)
+			gtx.Constraints = layout.Exact(dims.Size)
+			one.over(gtx, e, r, slotsOf(w.page)[:3], min(e.Th.Spec().Corner.Tile, 8))
+			return dims
+		})
+	}
+	return layout.Inset{Bottom: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Min.Y = 0
+		return common.Stack(gtx, 4, parts...)
+	})
+}
