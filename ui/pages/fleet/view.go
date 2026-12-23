@@ -30,6 +30,11 @@ type View struct {
 	search kit.Search
 	chips  kit.Filters
 	chip   int
+	// group is the only one shown, or empty for all.
+	group  string
+	groups kit.Plaque
+	// pick is groups where there is no room for its words.
+	pick   kit.IconPlaque
 	table  Table
 	narrow Table
 	shelf  shelf
@@ -99,7 +104,7 @@ func (v *View) layoutBody(gtx layout.Context, e *env.Env, shelves bool, tab stri
 		}))
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 	}
-	rows := rowsOf(e.Snap.Resources, v.page, v.search.Text())
+	rows := v.found(e)
 	if sectionCount(v.page, e.Snap.Resources) > 0 {
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutChips(gtx, e, rows) }))
 	}
@@ -125,22 +130,22 @@ func (v *View) Beside(gtx layout.Context, e *env.Env) layout.Dimensions {
 	th := e.Th
 	// a form for something new stands beside everything there is
 	if v.everything.Clicked(gtx) || e.Nav.Draft.Kind != env.DraftNone {
-		v.chip = 0
+		v.chip, v.group = 0, ""
 	}
 	return layout.Inset{Top: th.Sp.S3, Right: th.Sp.S2, Bottom: th.Sp.S2, Left: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutUp(gtx, e) }),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return v.layoutSearch(gtx, e, "Search") }),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if v.chip == 0 {
+				if v.chip == 0 && v.group == "" {
 					return layout.Dimensions{}
 				}
 				v.everything.Small, v.everything.Kind, v.everything.Icon = true, kit.PlaqueQuiet, icons.Close
-				v.everything.Label = "Only " + strings.ToLower(chipsOf(v.page)[v.chip].label)
+				v.everything.Label = "Only " + v.narrowed()
 				return v.everything.Layout(gtx, th)
 			}),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				rows := filterRows(rowsOf(e.Snap.Resources, v.page, v.search.Text()), chipsOf(v.page)[v.chip].admits)
+				rows := filterRows(v.found(e), chipsOf(v.page)[v.chip].admits)
 				if len(rows) == 0 {
 					e.Nav.Rows = nil
 					none := "Nothing matches."
@@ -299,6 +304,28 @@ func (v *View) layoutChips(gtx layout.Context, e *env.Env, rows []model.Resource
 		}
 		return dims
 	}
+	named := groupsOf(v.page, e.Snap.Resources)
+	if a, b := v.groups.Clicked(gtx), v.pick.Clicked(gtx); a || b {
+		e.Nav.OpenMenu(v.groupActs(named))
+	}
+	group := func(gtx layout.Context) layout.Dimensions {
+		if len(named) < 2 {
+			return layout.Dimensions{}
+		}
+		v.groups.Small, v.groups.Kind, v.groups.Icon, v.groups.Label = true, kit.PlaqueQuiet, icons.ExpandMore, "Every "+groupWord(v.page)
+		if v.group != "" {
+			v.groups.Kind, v.groups.Label = kit.PlaqueTonal, v.group
+		}
+		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(180))
+		return v.groups.Layout(gtx, e.Th)
+	}
+	pick := func(gtx layout.Context) layout.Dimensions {
+		if len(named) < 2 || v.group != "" {
+			return layout.Dimensions{}
+		}
+		v.pick.Small, v.pick.Kind, v.pick.Icon, v.pick.Description = true, kit.PlaqueQuiet, icons.ExpandMore, "Show one "+groupWord(v.page)
+		return v.pick.Layout(gtx, e.Th)
+	}
 	filters := func(gtx layout.Context) layout.Dimensions {
 		dims := v.chips.Layout(gtx, e.Th)
 		if i, ok := v.chips.Changed(); ok {
@@ -308,19 +335,70 @@ func (v *View) layoutChips(gtx layout.Context, e *env.Env, rows []model.Resource
 		return dims
 	}
 	return layout.Inset{Bottom: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		if gtx.Constraints.Max.X < gtx.Dp(580) {
-			return filters(gtx)
+		beside := group
+		if gtx.Constraints.Max.X < gtx.Dp(760) {
+			beside = pick
 		}
-		return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S4)}.Layout(gtx,
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Min.X = 0
-				dims := filters(gtx)
-				dims.Size.X = gtx.Constraints.Max.X
-				return dims
-			}),
-			layout.Rigid(looks),
-		)
+		line := func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx, layout.Rigid(filters), layout.Rigid(beside))
+		}
+		if gtx.Constraints.Max.X < gtx.Dp(580) {
+			looks = func(layout.Context) layout.Dimensions { return layout.Dimensions{} }
+		}
+		first := func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S4)}.Layout(gtx,
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min.X = 0
+					dims := line(gtx)
+					dims.Size.X = gtx.Constraints.Max.X
+					return dims
+				}),
+				layout.Rigid(looks),
+			)
+		}
+		if gtx.Constraints.Max.X >= gtx.Dp(760) || v.group == "" {
+			return first(gtx)
+		}
+		return common.Stack(gtx, e.Th.Sp.S2, first, group)
 	})
+}
+
+// found are the section's rows in the chosen group that the search finds.
+func (v *View) found(e *env.Env) []model.Resource {
+	rows := rowsOf(e.Snap.Resources, v.page, v.search.Text())
+	if v.group == "" {
+		return rows
+	}
+	if !slices.Contains(groupsOf(v.page, e.Snap.Resources), v.group) {
+		v.group = "" // its last member left
+		return rows
+	}
+	return filterRows(rows, func(r model.Resource) bool { return r.Group == v.group })
+}
+
+// narrowed says what the list is narrowed to.
+func (v *View) narrowed() string {
+	var words []string
+	if v.chip != 0 {
+		words = append(words, strings.ToLower(chipsOf(v.page)[v.chip].label))
+	}
+	if v.group != "" {
+		words = append(words, "in "+v.group)
+	}
+	return strings.Join(words, " ")
+}
+
+func (v *View) groupActs(names []string) []env.Act {
+	pick := func(label, group string) env.Act {
+		return env.Act{ID: "group:" + group, Label: label, Run: func() { v.group = group }}
+	}
+	out := []env.Act{pick("Every "+groupWord(v.page), "")}
+	for _, name := range names {
+		act := pick(name, name)
+		act.Group = 1
+		out = append(out, act)
+	}
+	return out
 }
 
 // listed is set where the reader has this section as a table and not as
@@ -346,13 +424,13 @@ func (v *View) layoutTable(gtx layout.Context, e *env.Env, rows []model.Resource
 	if len(rows) == 0 {
 		e.Nav.Rows, e.Nav.Marked = nil, nil
 		if v.everything.Clicked(gtx) {
-			v.chip = 0
+			v.chip, v.group = 0, ""
 			v.search.SetText("")
 		}
 		v.everything.Small, v.everything.Kind, v.everything.Icon, v.everything.Label = true, kit.PlaqueTonal, icons.Close, "Show everything"
 		title, body := "Nothing matches", "Try another word or another filter."
 		if v.search.Text() == "" {
-			title, body = "Nothing here", "No "+strings.ToLower(sectionTitle(v.page))+" are "+strings.ToLower(chipsOf(v.page)[v.chip].label)+"."
+			title, body = "Nothing here", "No "+strings.ToLower(sectionTitle(v.page))+" are "+v.narrowed()+"."
 			if chipsOf(v.page)[v.chip].label == "Problems" {
 				title, body = "No problems", "Everything here is as it should be."
 			}

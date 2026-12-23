@@ -265,3 +265,27 @@ func TestBlocksGrowOnlyWhileAllFit(t *testing.T) {
 		}
 	}
 }
+
+// A pinned row leaves its group's title but not the group.
+func TestGroupFilterKeepsPinnedRows(t *testing.T) {
+	server := func(name, group string, pinned bool) model.Resource {
+		return model.Resource{ID: model.NewID(model.KindServer, name), Kind: model.KindServer, Name: name, Group: group, Pinned: pinned}
+	}
+	e := &env.Env{Snap: &store.Snapshot{Resources: []model.Resource{server("web", "Production", true), server("db", "Production", false), server("nas", "Home", false), server("pi", "", false)}}}
+	v := New(store.PageServers)
+	if got := groupsOf(v.page, e.Snap.Resources); !slices.Equal(got, []string{"Home", "Production"}) {
+		t.Fatal(got)
+	}
+	for _, act := range v.groupActs([]string{"Home", "Production"}) {
+		if act.Label == "Production" {
+			act.Run()
+		}
+	}
+	if got := v.found(e); len(got) != 2 {
+		t.Fatalf("Production shows %d of its 2 servers", len(got))
+	}
+	e.Snap.Resources = e.Snap.Resources[2:]
+	if got := v.found(e); len(got) != 2 || v.group != "" {
+		t.Fatalf("a group that is gone still narrows the list: %d, %q", len(got), v.group)
+	}
+}

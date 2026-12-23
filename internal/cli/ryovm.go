@@ -441,7 +441,7 @@ func usbCommand(ctx context.Context, manager *vm.Manager, args []string, stdout,
 		if args[3] != "on" && args[3] != "off" {
 			return fail(stderr, "", errors.New("usb set needs on|off"))
 		}
-		if err := manager.SetUSB(args[1], args[2], args[3] == "on"); err != nil {
+		if err := manager.SetUSB(ctx, args[1], args[2], args[3] == "on"); err != nil {
 			return fail(stderr, "", err)
 		}
 		fmt.Fprintf(stdout, "usb %s %s for %s\n", args[2], args[3], args[1])

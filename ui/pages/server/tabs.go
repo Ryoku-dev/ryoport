@@ -269,14 +269,10 @@ func (o *overviewTab) unitControl(gtx layout.Context, e *env.Env, server *store.
 		o.units[key] = b
 	}
 	if b.log.Clicked(gtx) {
-		e.Ops.RunOn([]string{server.Alias}, "systemctl status "+quoted(unit)+" --no-pager --full -n 60")
-		e.Nav.Open(env.Draft{Kind: env.DraftRun, Targets: server.Alias})
+		UnitLog(e, server, unit)
 	}
 	if b.restart.Clicked(gtx) {
-		e.Nav.Ask(env.Confirm{
-			Title: "Restart " + unit + " on " + server.Alias + "?", Body: "It opens in a terminal, which may ask for your password there.", Action: "Restart " + unit, Safe: true,
-			Run: func() { e.Ops.RunCommand(server.Alias, restartCommand(server.User, unit)) },
-		})
+		RestartUnit(e, server, unit)
 	}
 	return func(gtx layout.Context) layout.Dimensions {
 		b.log.Small, b.log.Kind, b.log.Icon, b.log.Label = true, kit.PlaqueTonal, icons.Description, "Log"
@@ -286,6 +282,19 @@ func (o *overviewTab) unitControl(gtx layout.Context, e *env.Env, server *store.
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return b.restart.Layout(gtx, e.Th) }),
 		)
 	}
+}
+
+// UnitLog shows the last a service said.
+func UnitLog(e *env.Env, server *store.Server, unit string) {
+	show(e, server.Alias, "systemctl status "+quoted(unit)+" --no-pager --full -n 60")
+}
+
+// RestartUnit asks, then restarts a service in a terminal.
+func RestartUnit(e *env.Env, server *store.Server, unit string) {
+	e.Nav.Ask(env.Confirm{
+		Title: "Restart " + unit + " on " + server.Alias + "?", Body: "It opens in a terminal, which may ask for your password there.", Action: "Restart " + unit, Safe: true,
+		Run: func() { e.Ops.RunCommand(server.Alias, restartCommand(server.User, unit)) },
+	})
 }
 
 // restartCommand restarts a unit and leaves its state on screen until Enter,
@@ -324,6 +333,8 @@ func aboutFacts(server *store.Server) []kit.Fact {
 	if p := server.Probe; p != nil && p.OK {
 		add("System", p.Distro, false)
 		add("Kernel", p.Kernel, true)
+		add("Containers", running(hosted(server, false)), false)
+		add("Machines", running(hosted(server, true)), false)
 		if p.Logins > 0 {
 			add("Signed in", sessions(p.Logins), false)
 		}

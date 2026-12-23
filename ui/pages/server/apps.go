@@ -23,7 +23,8 @@ type appsTab struct {
 	open  []kit.Plaque
 	guest []kit.Plaque
 
-	apps, guests common.Group
+	apps, guests         common.Group
+	containers, machines hostedList
 
 	remove    map[string]*kit.IconPlaque
 	name, url kit.TextField
@@ -82,13 +83,23 @@ func (a *appsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server) l
 			},
 		)
 	}
-	parts := []layout.Widget{common.Section(th, "Web apps", apps)}
+	var parts []layout.Widget
+	for _, sort := range []struct {
+		title string
+		list  *hostedList
+	}{{"Containers", &a.containers}, {"Machines", &a.machines}} {
+		if guests := hosted(server, sort.list == &a.machines); len(guests) > 0 {
+			parts = append(parts, common.Section(th, sort.title, func(gtx layout.Context) layout.Dimensions {
+				return sort.list.Layout(gtx, e, server.Alias, guests)
+			}))
+		}
+	}
 	if server.Pve != nil {
 		guests := make([]common.Row, len(server.Guests))
 		for i, guest := range server.Guests {
 			icon, label, action := icons.PlayArrow, "Start", "start"
 			if strings.EqualFold(guest.Status, "running") {
-				icon, label, action = icons.Stop, "Stop", "stop"
+				icon, label, action = icons.Stop, "Shut down", "shutdown"
 			}
 			if a.guest[i].Clicked(gtx) {
 				e.Ops.PVEAction(server.Alias, guest.Node, guest.Type, guest.VMID, action)
@@ -104,7 +115,7 @@ func (a *appsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server) l
 		}
 		parts = append(parts, common.Section(th, "Proxmox guests", list))
 	}
-	return common.Stack(gtx, th.Sp.S5, parts...)
+	return common.Stack(gtx, th.Sp.S5, append(parts, common.Section(th, "Web apps", apps))...)
 }
 
 // addRow is the line for one more web app.

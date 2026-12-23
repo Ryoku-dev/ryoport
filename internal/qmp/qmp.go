@@ -262,6 +262,38 @@ func Forward(ctx context.Context, monitorSock, host, guest string) error {
 	return nil
 }
 
+// USB hands the host's USB device vendor:product to a running machine, or takes
+// it back. Only one that was handed over while it ran can be taken back.
+func USB(ctx context.Context, monitorSock, device string, on bool) error {
+	m, err := dialMonitor(ctx, monitorSock)
+	if err != nil {
+		return fmt.Errorf("monitor: %w", err)
+	}
+	defer m.close()
+	vendor, product, _ := strings.Cut(device, ":")
+	id := "ryoport-" + vendor + "-" + product
+	commands := []string{"device_del " + id}
+	if on {
+		// quickemu's controllers for the host's devices: one is there when the
+		// machine started with such a device, the other when it has SPICE
+		add := ".0,vendorid=0x" + vendor + ",productid=0x" + product + ",id=" + id
+		commands = []string{"device_add usb-host,bus=hostpass" + add, "device_add usb-host,bus=spicepass" + add}
+	}
+	for _, command := range commands {
+		var reply string
+		if reply, err = m.cmd(ctx, command); err != nil {
+			return err
+		}
+		_, problem, failed := strings.Cut(reply, "Error: ")
+		if !failed {
+			return nil
+		}
+		problem, _, _ = strings.Cut(problem, "\n")
+		err = errors.New(strings.TrimSpace(problem))
+	}
+	return err
+}
+
 // Balloon changes the guest-visible memory size in MiB.
 func Balloon(ctx context.Context, monitorSock string, mb int) (int, error) {
 	if mb <= 0 {

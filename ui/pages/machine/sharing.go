@@ -251,6 +251,9 @@ func (v *View) layoutUSB(gtx layout.Context, e *env.Env, resource model.Resource
 				detail = "Goes to " + resource.Name + " when it restarts"
 			}
 		}
+		if device.Barred {
+			detail = "This account may not open it, so a machine can't either. A udev rule for " + device.ID + " changes that."
+		}
 		rows[i] = common.Row{Title: device.Name, Detail: detail, Control: func(gtx layout.Context) layout.Dimensions {
 			before := control.Value
 			dims := control.Layout(gtx, th)

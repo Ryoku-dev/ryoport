@@ -119,6 +119,9 @@ type Probe struct {
 	NeedAuth       bool              `json:"needAuth,omitempty"`
 	// FailedNames are the first units FailedUnits counts.
 	FailedNames []string `json:"-"`
+	// Guests are the containers and libvirt machines on it that the user it
+	// signs in with may see.
+	Guests []Hosted `json:"-"`
 }
 
 func (p Probe) MarshalJSON() ([]byte, error) {
@@ -1203,7 +1206,8 @@ echo "net_rx_bytes=${1:-0}"; echo "net_tx_bytes=${2:-0}"
 command -v systemctl >/dev/null 2>&1 && echo "failed_units=$(systemctl --failed --no-legend 2>/dev/null | wc -l)"
 command -v systemctl >/dev/null 2>&1 && echo "failed_names=$(systemctl --failed --no-legend --plain 2>/dev/null | awk "NR<=8{printf \"%s \",\$1}")"
 echo "logins=$(who 2>/dev/null | wc -l)"
-ps -eo pcpu,comm --sort=-pcpu 2>/dev/null | awk "NR>1&&NR<=4{printf \"top%d=%s:%s\n\",NR-1,\$2,\$1}"`
+ps -eo pcpu,comm --sort=-pcpu 2>/dev/null | awk "NR>1&&NR<=4{printf \"top%d=%s:%s\n\",NR-1,\$2,\$1}"
+` + hostedScript
 
 func probeOne(ctx context.Context, alias string, watch []string, passwordAlias string) Probe {
 	usePassword := passwordAlias != ""
@@ -1346,6 +1350,7 @@ func fillProbe(alias string, values map[string]string) Probe {
 			probe.FailedNames = append(probe.FailedNames, unit)
 		}
 	}
+	probe.Guests = hostedOf(values)
 	for key, value := range values {
 		if service, ok := strings.CutPrefix(key, "service."); ok {
 			probe.Services[service] = value

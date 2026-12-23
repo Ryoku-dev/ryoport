@@ -317,6 +317,8 @@ type Ops interface {
 	OpenFiles(alias string)
 	RunCommand(alias, command string)
 	RunOn(aliases []string, command string)
+	// HostedAction starts, stops or restarts what a server runs.
+	HostedAction(alias string, what remote.Hosted, action string)
 	SaveServer(input remote.HostInput, previous string)
 	RemoveServer(alias string)
 	SetPassword(alias, password string)

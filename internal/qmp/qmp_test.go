@@ -103,3 +103,37 @@ func TestCollectMissingMonitorCompatibilityJSON(t *testing.T) {
 		t.Fatalf("JSON = %s", data)
 	}
 }
+
+// A machine without quickemu's first controller for USB still gets the device
+// on the second, and one with neither says why.
+func TestUSBFindsAController(t *testing.T) {
+	for _, c := range []struct {
+		bus string
+		ok  bool
+	}{{"hostpass", true}, {"spicepass", true}, {"none", false}} {
+		socket := filepath.Join(t.TempDir(), "m.sock")
+		listener, err := net.Listen("unix", socket)
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			defer conn.Close()
+			_, _ = conn.Write([]byte("QEMU 11 monitor\r\n(qemu) "))
+			for scanner := bufio.NewScanner(conn); scanner.Scan(); {
+				reply := "Error: Bus '" + c.bus + "' not found\r\n(qemu) "
+				if scanner.Text() == "device_add usb-host,bus="+c.bus+".0,vendorid=0x1050,productid=0x0407,id=ryoport-1050-0407" {
+					reply = "\r\n(qemu) "
+				}
+				_, _ = conn.Write([]byte(reply))
+			}
+		}()
+		if err := USB(context.Background(), socket, "1050:0407", true); (err == nil) != c.ok {
+			t.Errorf("%s: %v", c.bus, err)
+		}
+		listener.Close()
+	}
+}

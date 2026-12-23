@@ -405,7 +405,7 @@ func (s *Store) OpenFolder(name string) {
 }
 
 func (s *Store) SetUSB(name, idValue string, on bool) {
-	s.machineAuxAction(name, "Changed USB devices for "+name, "change USB devices for "+name, func(context.Context) error { return s.o.VM.SetUSB(name, idValue, on) })
+	s.machineAuxAction(name, "Changed USB devices for "+name, "change USB devices for "+name, func(ctx context.Context) error { return s.o.VM.SetUSB(ctx, name, idValue, on) })
 }
 
 func (s *Store) AddForward(name, spec string) {
@@ -545,6 +545,15 @@ func (s *Store) RunCommand(alias, command string) {
 			time.AfterFunc(wait, func() { s.refreshProbe(alias) })
 		}
 	})
+}
+
+var hostedDid = map[string]string{"start": "Started ", "stop": "Stopped ", "restart": "Restarted "}
+
+func (s *Store) HostedAction(alias string, what remote.Hosted, action string) {
+	id := model.NewID(model.KindServer, alias)
+	s.runAction(id, hostedDid[action]+what.Name+" on "+alias, action+" "+what.Name+" on "+alias, func(ctx context.Context) error {
+		return s.o.Remote.HostedAction(ctx, alias, what.Engine, what.Name, action)
+	}, func(bool) { go s.refreshProbe(alias) })
 }
 
 // runsKept is how many commands sent to several servers stay readable.

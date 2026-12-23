@@ -212,10 +212,10 @@ port_forwards=("2022:22" "8080:80")
 	if err := manager.SetConfig("box", "ram", "8G"); err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.SetUSB("box", "abcd:1234", true); err != nil {
+	if err := manager.SetUSB(context.Background(), "box", "abcd:1234", true); err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.SetUSB("box", "1111:2222", false); err != nil {
+	if err := manager.SetUSB(context.Background(), "box", "1111:2222", false); err != nil {
 		t.Fatal(err)
 	}
 	if err := manager.AddPortForward(context.Background(), "box", "2022:2222"); err != nil {

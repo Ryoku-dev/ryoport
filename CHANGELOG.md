@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.1.2
+
+- **See what your servers run.** A server's Apps tab lists its Docker or Podman containers and its libvirt machines, with their state. Start, stop and restart them there, and read a container's log.
+- **Find anything on any server.** Ctrl K knows the servers' services, those that failed first, and their containers and machines: type "restart nginx" and pick where.
+- **Show one group.** Servers can be narrowed to a group and containers to a project, pinned ones included.
+- **USB without a restart.** A running machine gets a USB device at once when it has SPICE or started with another one, and gives it back the same way. A device this account may not open says so.
+- Proxmox guests shut down instead of being switched off.
+
 ## v2.1.1
 
 - The tabs of a machine, server or container stay on their plate however long the title is.

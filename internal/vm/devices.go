@@ -2,6 +2,7 @@ package vm
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,19 +11,23 @@ import (
 	"strings"
 
 	"github.com/ryoku-dev/ryoport/internal/qmp"
+	"golang.org/x/sys/unix"
 )
 
 var (
 	usbIDPattern   = regexp.MustCompile(`^[0-9a-f]{4}:[0-9a-f]{4}$`)
-	lsusbPattern   = regexp.MustCompile(`ID ([0-9a-f]{4}:[0-9a-f]{4}) ?(.*)$`)
+	lsusbPattern   = regexp.MustCompile(`Bus (\d+) Device (\d+): ID ([0-9a-f]{4}:[0-9a-f]{4}) ?(.*)$`)
 	forwardPattern = regexp.MustCompile(`^[0-9]+:[0-9]+$`)
 )
 
-// USBDevice is one host USB device and its next-boot assignment state.
+// USBDevice is one host USB device and whether the machine is to have it.
 type USBDevice struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Assigned bool   `json:"assigned"`
+	// Barred is set when this account may not open the device, so a machine
+	// that is given it sees nothing.
+	Barred bool `json:"-"`
 }
 
 // USB lists assignable host USB devices.
@@ -42,21 +47,23 @@ func (m *Manager) USB(ctx context.Context, name string) ([]USBDevice, error) {
 	devices := make([]USBDevice, 0)
 	for line := range strings.SplitSeq(string(output), "\n") {
 		match := lsusbPattern.FindStringSubmatch(line)
-		if match == nil || strings.Contains(match[2], "root hub") {
+		if match == nil || strings.Contains(match[4], "root hub") {
 			continue
 		}
-		label := strings.TrimSpace(match[2])
+		label := strings.TrimSpace(match[4])
 		if label == "" {
 			label = "USB device"
 		}
-		_, on := assigned[match[1]]
-		devices = append(devices, USBDevice{ID: match[1], Name: label, Assigned: on})
+		_, on := assigned[match[3]]
+		barred := errors.Is(unix.Access("/dev/bus/usb/"+match[1]+"/"+match[2], unix.R_OK|unix.W_OK), unix.EACCES)
+		devices = append(devices, USBDevice{ID: match[3], Name: label, Assigned: on, Barred: barred})
 	}
 	return devices, nil
 }
 
-// SetUSB changes one USB assignment for the next start.
-func (m *Manager) SetUSB(name, id string, on bool) error {
+// SetUSB changes one USB assignment. A running machine gets or loses the device
+// at once where it can, and otherwise when it next starts.
+func (m *Manager) SetUSB(ctx context.Context, name, id string, on bool) error {
 	if !usbIDPattern.MatchString(id) {
 		return fmt.Errorf("bad device id: %s", id)
 	}
@@ -76,6 +83,10 @@ func (m *Manager) SetUSB(name, id string, on bool) error {
 	}
 	if err := conf.SetList("usb_devices", updated); err != nil {
 		return err
+	}
+	monitor, _, pid := m.Sockets(name)
+	if running(pid) && qmp.USB(ctx, monitor, id, on) == nil {
+		defer keepModTime(confPath)()
 	}
 	return conf.Write(confPath)
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/model"
+	"github.com/ryoku-dev/ryoport/internal/remote"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
@@ -297,6 +298,7 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 		}
 	}
 	if query != "" {
+		out = append(out, remoteEntries(e)...)
 		for _, set := range server.Sets(e.Snap) {
 			out = append(out, entry{key: "run:" + set.Name, label: "Run a command: " + set.Name, detail: strings.Join(set.Aliases, ", "), terms: "command execute group every " + set.Name, icon: icons.Terminal, run: func() {
 				e.Nav.Open(env.Draft{Kind: env.DraftRun, Targets: strings.Join(set.Aliases, " ")})
@@ -326,6 +328,45 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 	)
 }
 
+// remoteEntries are the acts on what the servers run: their services, those
+// that failed first, their containers and their machines.
+func remoteEntries(e *env.Env) []entry {
+	var out []entry
+	for _, alias := range slices.Sorted(maps.Keys(e.Snap.Servers)) {
+		s := e.Snap.Servers[alias]
+		if s.Probe == nil || !s.Probe.OK {
+			continue
+		}
+		add := func(kind, name, detail string, act env.Act, main bool) {
+			out = append(out, entry{key: "on:" + alias + ":" + kind + ":" + name + ":" + act.ID, label: act.Label + ": " + name + " on " + alias, detail: detail, terms: kind + " " + synonyms[act.ID], icon: act.Icon, run: act.Run, main: main})
+		}
+		units := slices.Clone(s.Probe.FailedNames)
+		for _, unit := range slices.Sorted(maps.Keys(s.Probe.Services)) {
+			if !slices.Contains(units, unit) && !slices.Contains(units, unit+".service") {
+				units = append(units, unit)
+			}
+		}
+		for i, unit := range units {
+			failed, detail := i < len(s.Probe.FailedNames), "Service"
+			if failed {
+				detail = "Failed service"
+			}
+			add("service unit systemd", unit, detail, env.Act{ID: "restart", Label: "Restart", Icon: icons.RestartAlt, Run: func() { server.RestartUnit(e, s, unit) }}, failed)
+			add("service unit systemd", unit, detail, env.Act{ID: "logs", Label: "Log", Icon: icons.Description, Run: func() { server.UnitLog(e, s, unit) }}, failed)
+		}
+		for _, guest := range s.Probe.Guests {
+			kind := "container"
+			if guest.Engine == remote.Libvirt {
+				kind = "machine"
+			}
+			for _, act := range server.HostedActs(e, alias, guest) {
+				add(kind+" "+guest.Engine, guest.Name, "A "+kind+", "+guest.State, act, false)
+			}
+		}
+	}
+	return out
+}
+
 // synonyms are other words for what an act does.
 var synonyms = map[string]string{
 	"connect": "ssh shell terminal sign in", "terminal": "ssh shell console", "stop": "stop power off", "run": "command execute",
@@ -340,7 +381,11 @@ func known(e *env.Env, r model.Resource) string {
 	if r.Kind != model.KindServer || server == nil || server.Probe == nil {
 		return ""
 	}
-	return strings.Join(append(slices.Collect(maps.Keys(server.Probe.Services)), server.Probe.FailedNames...), " ")
+	words := append(slices.Collect(maps.Keys(server.Probe.Services)), server.Probe.FailedNames...)
+	for _, guest := range server.Probe.Guests {
+		words = append(words, guest.Name)
+	}
+	return strings.Join(words, " ")
 }
 
 // actEntries are the acts on one thing, named with it. One that cannot run now

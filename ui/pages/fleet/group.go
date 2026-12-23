@@ -59,6 +59,25 @@ func chipsOf(page store.Page) []chip {
 	return []chip{everything, {"Running", IsUp}, {"Stopped", func(r model.Resource) bool { return !IsUp(r) && r.State != model.StateCreating }}, problems}
 }
 
+// groupsOf names the reader's own groups in a section, or its projects.
+func groupsOf(page store.Page, resources []model.Resource) []string {
+	var out []string
+	for _, r := range resources {
+		if page.Lists(r.Kind) && r.Group != "" && !slices.Contains(out, r.Group) {
+			out = append(out, r.Group)
+		}
+	}
+	slices.SortFunc(out, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	return out
+}
+
+func groupWord(page store.Page) string {
+	if page == store.PageContainers {
+		return "project"
+	}
+	return "group"
+}
+
 // rowsOf are the section's rows that the search finds.
 func rowsOf(resources []model.Resource, page store.Page, query string) []model.Resource {
 	needle := foldedRunes(strings.TrimSpace(query))
