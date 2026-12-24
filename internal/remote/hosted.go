@@ -135,7 +135,9 @@ func (v Volume) Failing() bool { return v.Health != "" && v.Health != "ONLINE" }
 // datasets would each show the whole of it. A disk that hangs is given up.
 const volumeScript = `
 timeout 4 df -P -k -l 2>/dev/null </dev/null | awk "NR>1 && \$1 ~ /^\// && \$1 !~ /^\/dev\/(loop|sr)/ && \$6 !~ /^\/(boot|snap|run|dev|sys|proc)(\/|\$)/ && !seen[\$1]++ && n<12 {n++; m=\$6; for(i=7;i<=NF;i++) m=m \" \" \$i; print \"volume.\" n+100 \"=\" \$2 \"|\" \$3 \"|\" \$5 \"||\" m}"
-command -v zpool >/dev/null 2>&1 && timeout 4 zpool list -Hp -o size,allocated,capacity,health,name </dev/null 2>/dev/null | awk "NR<=12{print \"volume.\" NR+200 \"=\" int(\$1/1024) \"|\" int(\$2/1024) \"|\" \$3 \"|\" \$4 \"|\" \$5}"
+if command -v zpool >/dev/null 2>&1; then
+timeout 4 zpool list -Hp -o size,allocated,capacity,health,name </dev/null 2>/dev/null | awk "NR<=12{print \"volume.\" NR+200 \"=\" int(\$1/1024) \"|\" int(\$2/1024) \"|\" \$3 \"|\" \$4 \"|\" \$5}"
+fi
 `
 
 func volumesOf(values map[string]string) []Volume {
