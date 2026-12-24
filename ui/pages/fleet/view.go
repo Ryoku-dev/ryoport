@@ -438,7 +438,11 @@ func (v *View) layoutTable(gtx layout.Context, e *env.Env, rows []model.Resource
 		v.everything.Small, v.everything.Kind, v.everything.Icon, v.everything.Label = true, kit.PlaqueTonal, icons.Close, i18n.T("Show everything")
 		title, body := i18n.T("Nothing matches"), i18n.T("Try another word or another filter.")
 		if e.Nav.Query == "" {
-			title, body = i18n.T("Nothing here"), fmt.Sprintf(sectionWords(v.page, i18n.T("No machines are %s."), i18n.T("No servers are %s."), i18n.T("No containers are %s.")), v.narrowed())
+			title = i18n.T("Nothing here")
+			// a state word cannot agree with its noun in other languages
+			if len(i18n.Table()) == 0 {
+				body = fmt.Sprintf(sectionWords(v.page, "No machines are %s.", "No servers are %s.", "No containers are %s."), v.narrowed())
+			}
 			if chipsOf(v.page)[v.chip].label == i18n.T("Problems") {
 				title, body = i18n.T("No problems"), i18n.T("Everything here is as it should be.")
 			}
