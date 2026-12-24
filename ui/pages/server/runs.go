@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 	"gioui.org/unit"
@@ -74,7 +76,7 @@ func (u *runs) sorts(gtx layout.Context, e *env.Env, server *store.Server) []run
 		if len(guests) == 0 {
 			continue
 		}
-		sort := runSort{title: map[model.Kind]string{model.KindHostedContainer: "Containers", model.KindHostedMachine: "Machines"}[kind], count: running(guests)}
+		sort := runSort{title: map[model.Kind]string{model.KindHostedContainer: i18n.T("Containers"), model.KindHostedMachine: i18n.T("Machines")}[kind], count: running(guests)}
 		// what broke is the first one looks for
 		slices.SortStableFunc(guests, func(a, b store.Hosted) int {
 			if (a.State == "failed") == (b.State == "failed") {
@@ -92,7 +94,7 @@ func (u *runs) sorts(gtx layout.Context, e *env.Env, server *store.Server) []run
 		out = append(out, sort)
 	}
 	if len(server.Apps) > 0 {
-		sort := runSort{title: "Web apps"}
+		sort := runSort{title: i18n.T("Web apps")}
 		for _, app := range server.Apps {
 			_, host, _ := strings.Cut(app.URL, "://")
 			sort.items = append(sort.items, runItem{name: app.Name, state: app.State, detail: strings.TrimSuffix(host, "/"), icon: icons.OpenInNew, press: func() { e.Ops.OpenURL(app.URL) }})
@@ -100,12 +102,12 @@ func (u *runs) sorts(gtx layout.Context, e *env.Env, server *store.Server) []run
 		out = append(out, sort)
 	}
 	if volumes := server.Probe.Volumes; len(volumes) > 1 || len(volumes) == 1 && volumes[0].Failing() {
-		sort := runSort{title: "Disks"}
+		sort := runSort{title: i18n.T("Disks")}
 		for _, volume := range volumes {
-			item := runItem{name: volume.Name, detail: format.Bytes(volume.UsedKb*1024) + " of " + format.Bytes(volume.TotalKb*1024), share: float32(volume.Pct) / 100}
+			item := runItem{name: volume.Name, detail: i18n.Tf("%s of %s", format.Bytes(volume.UsedKb*1024), format.Bytes(volume.TotalKb*1024)), share: float32(volume.Pct) / 100}
 			switch {
 			case volume.Failing():
-				item.state, item.detail = "failed", displayWord(strings.ToLower(volume.Health))+", "+item.detail
+				item.state, item.detail = "failed", common.Word(strings.ToLower(volume.Health))+", "+item.detail
 			case volume.Pct >= 90:
 				item.state = "warn"
 			}
@@ -116,14 +118,14 @@ func (u *runs) sorts(gtx layout.Context, e *env.Env, server *store.Server) []run
 	if u.watch.Clicked(gtx) {
 		watchService(e, server)
 	}
-	services := runSort{title: "Services", none: "Watch the ones that matter, and Ryoport says when one fails.", trailing: func(gtx layout.Context) layout.Dimensions {
-		u.watch.Small, u.watch.Kind, u.watch.Icon, u.watch.Label = true, kit.PlaqueQuiet, icons.Add, "Watch one"
+	services := runSort{title: i18n.T("Services"), none: i18n.T("Watch the ones that matter, and Ryoport says when one fails."), trailing: func(gtx layout.Context) layout.Dimensions {
+		u.watch.Small, u.watch.Kind, u.watch.Icon, u.watch.Label = true, kit.PlaqueQuiet, icons.Add, i18n.T("Watch one")
 		return u.watch.Layout(gtx, e.Th)
 	}}
 	for _, name := range watched(server.Probe) {
 		todo := []env.Act{
-			{ID: "logs", Label: "Logs", Icon: icons.Description, Run: func() { UnitLog(e, server, name) }},
-			{ID: "restart", Label: "Restart", Icon: icons.RestartAlt, Run: func() { RestartUnit(e, server, name) }},
+			{ID: "logs", Label: i18n.T("Logs"), Icon: icons.Description, Run: func() { UnitLog(e, server, name) }},
+			{ID: "restart", Label: i18n.T("Restart"), Icon: icons.RestartAlt, Run: func() { RestartUnit(e, server, name) }},
 		}
 		services.items = append(services.items, runItem{name: name, state: server.Probe.Services[name], icon: icons.MoreHoriz, press: func() { menu(name, todo) }})
 	}
@@ -214,9 +216,9 @@ func (u *runs) block(gtx layout.Context, e *env.Env, key string, item runItem) l
 	tone, ink, quiet := serviceStatusTone(item.state), th.R.Fg, th.R.Fg2
 	// how long it has been so says more than what it is made of
 	what, since, _ := strings.Cut(item.detail, ", ")
-	words := displayWord(item.state)
+	words := common.Word(item.state)
 	if since != "" && tone != model.ToneBusy {
-		words = displayWord(since)
+		words = common.Word(since)
 	}
 	if what != "" {
 		words += ", " + what
@@ -304,10 +306,10 @@ func watched(probe *remote.Probe) []string {
 
 func watchService(e *env.Env, server *store.Server) {
 	e.Nav.AskText(env.Prompt{
-		Title: "Watch a service on " + server.Alias, Body: "Ryoport shows its state here, and says so when it fails.", Label: "Service", Placeholder: "nginx", Action: "Watch",
+		Title: i18n.Tf("Watch a service on %s", server.Alias), Body: i18n.T("Ryoport shows its state here, and says so when it fails."), Label: i18n.T("Service"), Placeholder: "nginx", Action: i18n.T("Watch"),
 		Check: func(name string) string {
 			if name = strings.TrimSpace(name); name == "" || strings.ContainsAny(name, " \t'\"/;|&$") {
-				return "Use the name systemctl knows it by, such as nginx."
+				return i18n.T("Use the name systemctl knows it by, such as nginx.")
 			}
 			return ""
 		},

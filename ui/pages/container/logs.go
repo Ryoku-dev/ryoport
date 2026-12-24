@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/io/key"
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
@@ -167,7 +169,7 @@ func (l *logsTab) layout(gtx layout.Context, e *env.Env, sources []source) layou
 	l.gather(sources)
 	th := e.Th
 	if l.copy.Clicked(gtx) {
-		e.Nav.Copy(countWord(len(l.lines), "line", "lines"), logText(l.lines))
+		e.Nav.Copy(lineCount(len(l.lines)), logText(l.lines))
 	}
 	if l.follow.Clicked(gtx) {
 		e.Ops.OpenContainerLogs(sources[0].name)
@@ -202,11 +204,11 @@ func (l *logsTab) layoutTools(gtx layout.Context, e *env.Env, single bool) layou
 	}
 	search := func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(300))
-		l.search.Placeholder = cmp.Or(l.find, "Find in the log")
+		l.search.Placeholder = cmp.Or(l.find, i18n.T("Find in the log"))
 		return appkit.Search(gtx, th, &l.search)
 	}
 	chips := func(gtx layout.Context) layout.Dimensions {
-		l.chips.Labels, l.chips.Counts, l.chips.Selected = []string{"Everything", "Errors", "Warnings"}, []int{l.all, l.bad, l.warnings}, l.chip
+		l.chips.Labels, l.chips.Counts, l.chips.Selected = []string{i18n.T("Everything"), i18n.T("Errors"), i18n.T("Warnings")}, []int{l.all, l.bad, l.warnings}, l.chip
 		dims := l.chips.Layout(gtx, th)
 		if i, ok := l.chips.Changed(); ok {
 			l.chip = i
@@ -218,14 +220,14 @@ func (l *logsTab) layoutTools(gtx layout.Context, e *env.Env, single bool) layou
 		if len(l.lines) == 0 {
 			gtx = gtx.Disabled()
 		}
-		l.copy.Small, l.copy.Kind, l.copy.Icon, l.copy.Label = true, kit.PlaqueTonal, icons.ContentCopy, "Copy these"
+		l.copy.Small, l.copy.Kind, l.copy.Icon, l.copy.Label = true, kit.PlaqueTonal, icons.ContentCopy, i18n.T("Copy these")
 		return l.copy.Layout(gtx, th)
 	}
 	follow := func(gtx layout.Context) layout.Dimensions {
 		if !single {
 			return layout.Dimensions{}
 		}
-		l.follow.Small, l.follow.Kind, l.follow.Icon, l.follow.Label = true, kit.PlaqueTonal, icons.Terminal, "Follow"
+		l.follow.Small, l.follow.Kind, l.follow.Icon, l.follow.Label = true, kit.PlaqueTonal, icons.Terminal, i18n.T("Follow")
 		return l.follow.Layout(gtx, th)
 	}
 	if l.find != "" {
@@ -248,9 +250,9 @@ func (l *logsTab) layoutWell(gtx layout.Context, e *env.Env, sources []source) l
 				return kit.Skeleton{Active: true, Rows: 6}.Layout(gtx, th)
 			})
 		case l.all == 0 && l.search.Text() == "":
-			return kit.Empty{Icon: icons.Description, Title: "Nothing in the log", Body: "It has written no output yet."}.Layout(gtx, th)
+			return kit.Empty{Icon: icons.Description, Title: i18n.T("Nothing in the log"), Body: i18n.T("It has written no output yet.")}.Layout(gtx, th)
 		}
-		return kit.Empty{Icon: icons.Search, Title: "No line matches", Body: "Only the newest " + strconv.Itoa(l.tail) + " lines of each log are searched. Clear the filter and read older ones to look further back."}.Layout(gtx, th)
+		return kit.Empty{Icon: icons.Search, Title: i18n.T("No line matches"), Body: i18n.Tf("Only the newest %s lines of each log are searched. Clear the filter and read older ones to look further back.", strconv.Itoa(l.tail))}.Layout(gtx, th)
 	}
 	layout.UniformInset(th.Sp.S1).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return l.layoutLines(gtx, e, sources) })
 	if l.list.Position.BeforeEnd && l.list.ScrollToEnd {
@@ -260,7 +262,7 @@ func (l *logsTab) layoutWell(gtx layout.Context, e *env.Env, sources []source) l
 		}
 		layout.S.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Bottom: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				l.newest.Small, l.newest.Kind, l.newest.Icon, l.newest.Label = true, kit.PlaqueGold, icons.ArrowDownward, "Newest"
+				l.newest.Small, l.newest.Kind, l.newest.Icon, l.newest.Label = true, kit.PlaqueGold, icons.ArrowDownward, i18n.T("Newest")
 				return l.newest.Layout(gtx, th)
 			})
 		})
@@ -284,7 +286,7 @@ func (l *logsTab) layoutLines(gtx layout.Context, e *env.Env, sources []source) 
 		dims := l.list.Layout(gtx, th, len(l.lines)+more, func(gtx layout.Context, i int) layout.Dimensions {
 			if i < more {
 				return layout.UniformInset(th.Sp.S2).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					l.older.Small, l.older.Kind, l.older.Icon, l.older.Label = true, kit.PlaqueQuiet, icons.ArrowUpward, "Read older lines"
+					l.older.Small, l.older.Kind, l.older.Icon, l.older.Label = true, kit.PlaqueQuiet, icons.ArrowUpward, i18n.T("Read older lines")
 					return l.older.Layout(gtx, th)
 				})
 			}
@@ -313,9 +315,9 @@ func (l *logsTab) line(gtx layout.Context, e *env.Env, i int, named bool) layout
 		}
 		if from := min(l.last, i); press.Modifiers.Contain(key.ModShift) && l.last < len(l.lines) {
 			lines := l.lines[from : max(l.last, i)+1]
-			e.Nav.Copy(countWord(len(lines), "line", "lines"), logText(lines))
+			e.Nav.Copy(lineCount(len(lines)), logText(lines))
 		} else {
-			e.Nav.Copy("the line", entry.Text)
+			e.Nav.Copy(i18n.T("the line"), entry.Text)
 		}
 		l.last = i
 		gtx.Execute(key.FocusCmd{})
@@ -338,7 +340,7 @@ func (l *logsTab) line(gtx layout.Context, e *env.Env, i int, named bool) layout
 	}
 	macro := op.Record(gtx.Ops)
 	dims := click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		semantic.LabelOp("Copy the line").Add(gtx.Ops)
+		semantic.LabelOp(i18n.T("Copy the line")).Add(gtx.Ops)
 		return layout.Inset{Top: 2, Bottom: 2, Left: th.Sp.S3, Right: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			cell := func(width unit.Dp, ink color.NRGBA, text string) layout.FlexChild {
 				return layout.Rigid(func(gtx layout.Context) layout.Dimensions {

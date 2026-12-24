@@ -3,6 +3,8 @@ package settings
 import (
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -28,42 +30,42 @@ func updateStateWords(info update.Info) updateState {
 		if latest == "" {
 			latest = current
 		}
-		return updateState{Title: "Restart to finish", Detail: "Ryoport " + latest + " is installed and will be used after the restart."}
+		return updateState{Title: i18n.T("Restart to finish"), Detail: i18n.Tf("Ryoport %s is installed and will be used after the restart.", latest)}
 	}
 	if info.Available {
-		title := "Ryoport " + latest + " is available"
+		title := i18n.Tf("Ryoport %s is available", latest)
 		if latest == "" {
-			title = "An update is available"
+			title = i18n.T("An update is available")
 		}
 		if info.CanInstall {
-			return updateState{Title: title, Detail: "You have Ryoport " + current + ". The update can be installed here."}
+			return updateState{Title: title, Detail: i18n.Tf("You have Ryoport %s. The update can be installed here.", current)}
 		}
 		reason := strings.TrimSpace(info.Reason)
 		switch info.Install {
 		case update.InstallDistro:
 			if reason == "" {
-				reason = "Use your distribution's package manager to update Ryoport."
+				reason = i18n.T("Use your distribution's package manager to update Ryoport.")
 			}
-			return updateState{Title: title, Detail: "Installed by your distribution. " + reason}
+			return updateState{Title: title, Detail: i18n.Tf("Installed by your distribution. %s", reason)}
 		case update.InstallSource:
 			if reason == "" {
-				reason = "Pull the latest source and rebuild Ryoport."
+				reason = i18n.T("Pull the latest source and rebuild Ryoport.")
 			}
-			return updateState{Title: title, Detail: "Installed from source. " + reason}
+			return updateState{Title: title, Detail: i18n.Tf("Installed from source. %s", reason)}
 		default:
 			if reason == "" {
-				reason = "This installation cannot update itself."
+				reason = i18n.T("This installation cannot update itself.")
 			}
 			return updateState{Title: title, Detail: reason}
 		}
 	}
 	if latest != "" && info.Unreleased {
-		return updateState{Title: "Ryoport " + latest + " is the latest release", Detail: "This build carries no release version, so Ryoport cannot compare it."}
+		return updateState{Title: i18n.Tf("Ryoport %s is the latest release", latest), Detail: i18n.T("This build carries no release version, so Ryoport cannot compare it.")}
 	}
 	if latest != "" {
-		return updateState{Title: "Ryoport is up to date", Detail: "You have Ryoport " + current + "."}
+		return updateState{Title: i18n.T("Ryoport is up to date"), Detail: i18n.Tf("You have Ryoport %s.", current)}
 	}
-	return updateState{Title: "Ryoport " + current, Detail: "Check for a newer release when you are ready."}
+	return updateState{Title: "Ryoport " + current, Detail: i18n.T("Check for a newer release when you are ready.")}
 }
 
 func (v *View) layoutUpdates(gtx layout.Context, e *env.Env) layout.Dimensions {
@@ -72,7 +74,7 @@ func (v *View) layoutUpdates(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(8)}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				v.checkUpdate.Small = true
-				v.checkUpdate.Kind, v.checkUpdate.Icon, v.checkUpdate.Label = kit.PlaqueGold, icons.Refresh, "Check now"
+				v.checkUpdate.Kind, v.checkUpdate.Icon, v.checkUpdate.Label = kit.PlaqueGold, icons.Refresh, i18n.T("Check now")
 				return v.checkUpdate.Layout(gtx, e.Th)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -80,7 +82,7 @@ func (v *View) layoutUpdates(gtx layout.Context, e *env.Env) layout.Dimensions {
 					return layout.Dimensions{}
 				}
 				v.applyUpdate.Small = true
-				v.applyUpdate.Kind, v.applyUpdate.Icon, v.applyUpdate.Label = kit.PlaqueGold, icons.Download, "Install the update"
+				v.applyUpdate.Kind, v.applyUpdate.Icon, v.applyUpdate.Label = kit.PlaqueGold, icons.Download, i18n.T("Install the update")
 				return v.applyUpdate.Layout(gtx, e.Th)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -88,15 +90,15 @@ func (v *View) layoutUpdates(gtx layout.Context, e *env.Env) layout.Dimensions {
 					return layout.Dimensions{}
 				}
 				v.relaunch.Small = true
-				v.relaunch.Kind, v.relaunch.Icon, v.relaunch.Label = kit.PlaqueTonal, icons.RestartAlt, "Restart Ryoport"
+				v.relaunch.Kind, v.relaunch.Icon, v.relaunch.Label = kit.PlaqueTonal, icons.RestartAlt, i18n.T("Restart Ryoport")
 				return v.relaunch.Layout(gtx, e.Th)
 			}),
 		)
 	}
 	daily := func(gtx layout.Context) layout.Dimensions {
-		return v.settingRow(gtx, e.Th, "Check daily", "Checks release metadata in the background while Ryoport is open.", false, true, func(gtx layout.Context) layout.Dimensions {
+		return v.settingRow(gtx, e.Th, i18n.T("Check daily"), i18n.T("Checks release metadata in the background while Ryoport is open."), false, true, func(gtx layout.Context) layout.Dimensions {
 			before := v.daily.Value
-			v.daily.Label = "Check daily"
+			v.daily.Label = i18n.T("Check daily")
 			dimensions := v.daily.Layout(gtx, e.Th)
 			if v.daily.Value != before {
 				value := v.daily.Value

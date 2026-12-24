@@ -2,6 +2,7 @@ package container
 
 import (
 	"gioui.org/layout"
+	"github.com/ryoku-dev/ryoport/internal/i18n"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
@@ -20,7 +21,7 @@ type storageTab struct {
 func (s *storageTab) Layout(gtx layout.Context, e *env.Env, c *store.Container) layout.Dimensions {
 	th := e.Th
 	if len(c.Mounts) == 0 {
-		return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, "No mounts. What it writes lives inside the container and goes when it is removed.")
+		return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, i18n.T("No mounts. What it writes lives inside the container and goes when it is removed."))
 	}
 	if len(s.copy) < len(c.Mounts) {
 		s.copy = make([]kit.IconPlaque, len(c.Mounts))
@@ -30,7 +31,7 @@ func (s *storageTab) Layout(gtx layout.Context, e *env.Env, c *store.Container) 
 		rows[i] = mountRow(th, mount)
 		access, button := rows[i].Control, &s.copy[i]
 		if button.Clicked(gtx) {
-			e.Nav.Copy("the path", mount.Source)
+			e.Nav.Copy(i18n.T("the path"), mount.Source)
 		}
 		rows[i].Control = func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
@@ -39,7 +40,7 @@ func (s *storageTab) Layout(gtx layout.Context, e *env.Env, c *store.Container) 
 					if mount.Source == "" {
 						return layout.Dimensions{}
 					}
-					button.Small, button.Kind, button.Icon, button.Description = true, kit.PlaqueQuiet, icons.ContentCopy, "Copy where it is on this computer"
+					button.Small, button.Kind, button.Icon, button.Description = true, kit.PlaqueQuiet, icons.ContentCopy, i18n.T("Copy where it is on this computer")
 					return button.Layout(gtx, th)
 				}),
 			)
@@ -57,11 +58,11 @@ func mountRow(th *theme.Theme, mount docker.Mount) common.Row {
 	}
 	where := mountKind(mount.Type) + " " + source
 	if source != mount.Source && mount.Source != "" {
-		where += ", stored at " + mount.Source
+		where += i18n.Tf(", stored at %s", mount.Source)
 	}
-	title, access := mount.Destination, kit.Text(th, th.T.Caption, th.R.Fg2, "Read and write")
+	title, access := mount.Destination, kit.Text(th, th.T.Caption, th.R.Fg2, i18n.T("Read and write"))
 	if mount.ReadOnly {
-		access = kit.Text(th, th.T.Caption, th.R.Fg2, "Read only")
+		access = kit.Text(th, th.T.Caption, th.R.Fg2, i18n.T("Read only"))
 	}
 	return common.Row{Title: title, Detail: where, Control: access}
 }
@@ -69,13 +70,13 @@ func mountRow(th *theme.Theme, mount docker.Mount) common.Row {
 func mountKind(kind string) string {
 	switch kind {
 	case "volume":
-		return "Volume"
+		return i18n.T("Volume")
 	case "bind":
-		return "Folder from this computer"
+		return i18n.T("Folder from this computer")
 	case "tmpfs":
-		return "In memory, gone when it stops"
+		return i18n.T("In memory, gone when it stops")
 	case "":
-		return "Mount"
+		return i18n.T("Mount")
 	}
-	return "Mount of type " + kind
+	return i18n.Tf("Mount of type %s", kind)
 }

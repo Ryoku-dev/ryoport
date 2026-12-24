@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -151,18 +153,18 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	editing := d.target != ""
 	name := d.name()
 	if name == "" {
-		name = "New server"
+		name = i18n.T("New server")
 		if editing {
-			name = "Edit server"
+			name = i18n.T("Edit server")
 		}
 	}
-	proof := "Add a server you can reach over SSH."
+	proof := i18n.T("Add a server you can reach over SSH.")
 	if editing {
-		proof = "Change how Ryoport reaches this server."
+		proof = i18n.T("Change how Ryoport reaches this server.")
 	}
 	switch {
 	case strings.TrimSpace(d.host.Text()) == "":
-		proof = "Give its address to save it."
+		proof = i18n.T("Give its address to save it.")
 	case errors.Any():
 		proof = cmp.Or(errors.Host, errors.Alias, errors.Port)
 	}
@@ -185,15 +187,15 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	aside := func(gtx layout.Context) layout.Dimensions {
 		rows := []layout.Widget{
 			kit.AsidePreview(e.Th, serverDraftPreview(d.hostInput())),
-			kit.AsideNote(e.Th, "Ryoport writes this stanza to ~/.ssh/config.d/ryoport. ~/.ssh/config includes it through Include config.d/*."),
+			kit.AsideNote(e.Th, i18n.T("Ryoport writes this stanza to ~/.ssh/config.d/ryoport. ~/.ssh/config includes it through Include config.d/*.")),
 		}
 		if d.authSelected == 1 {
-			rows = append(rows, kit.AsideNote(e.Th, "The password stays in the system keyring and is never written to this file."))
+			rows = append(rows, kit.AsideNote(e.Th, i18n.T("The password stays in the system keyring and is never written to this file.")))
 		}
 		if editing {
-			rows = append(rows, kit.AsideNote(e.Th, "Saving replaces the current stanza."))
+			rows = append(rows, kit.AsideNote(e.Th, i18n.T("Saving replaces the current stanza.")))
 		}
-		return kit.Aside(gtx, e.Th, "Saved to your SSH config", rows...)
+		return kit.Aside(gtx, e.Th, i18n.T("Saved to your SSH config"), rows...)
 	}
 	body := func(gtx layout.Context) layout.Dimensions {
 		return kit.DraftColumns(gtx, e.Th, form, aside)
@@ -277,12 +279,12 @@ func (d *Draft) layoutActions(gtx layout.Context, e *env.Env, errors validationE
 				saveGTX = gtx.Disabled()
 			}
 			d.save.Small = true
-			d.save.Kind, d.save.Icon, d.save.Label = kit.PlaqueGold, icons.Save, "Save"
+			d.save.Kind, d.save.Icon, d.save.Label = kit.PlaqueGold, icons.Save, i18n.T("Save")
 			return d.save.Layout(saveGTX, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			d.cancel.Small = true
-			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueTonal, icons.Close, "Cancel"
+			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueTonal, icons.Close, i18n.T("Cancel")
 			return d.cancel.Layout(gtx, e.Th)
 		}),
 	)
@@ -293,10 +295,10 @@ func (d *Draft) layoutForm(gtx layout.Context, e *env.Env, errors validationErro
 		if d.advancedOpen.Clicked(gtx) {
 			d.advanced = !d.advanced
 		}
-		label := "Show"
+		label := i18n.T("Show")
 		icon := icons.ExpandMore
 		if d.advanced {
-			label = "Hide"
+			label = i18n.T("Hide")
 			icon = icons.ExpandLess
 		}
 		d.advancedOpen.Small = true
@@ -304,10 +306,10 @@ func (d *Draft) layoutForm(gtx layout.Context, e *env.Env, errors validationErro
 		return d.advancedOpen.Layout(gtx, e.Th)
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(common.SectionTitle(e.Th, "Connection", nil)),
+		layout.Rigid(common.SectionTitle(e.Th, i18n.T("Connection"), nil)),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			dims := layoutValidatedField(gtx, &d.validation.host, &d.host, errors.Host, func(errText string) layout.Dimensions {
-				d.host.Label, d.host.Placeholder, d.host.Help, d.host.Error = "Address", "192.168.1.10 or server.example.com", "The only thing Ryoport has to know.", errText
+				d.host.Label, d.host.Placeholder, d.host.Help, d.host.Error = i18n.T("Address"), i18n.T("192.168.1.10 or server.example.com"), i18n.T("The only thing Ryoport has to know."), errText
 				return d.host.Layout(gtx, e.Th)
 			})
 			if d.focusFirst {
@@ -323,7 +325,7 @@ func (d *Draft) layoutForm(gtx layout.Context, e *env.Env, errors validationErro
 				if d.alias.Text() == "" && d.name() != "" {
 					placeholder = d.name()
 				}
-				d.alias.Label, d.alias.Placeholder, d.alias.Help, d.alias.Error = "Name", placeholder, "What the list shows, and what you type after ssh.", errText
+				d.alias.Label, d.alias.Placeholder, d.alias.Help, d.alias.Error = i18n.T("Name"), placeholder, i18n.T("What the list shows, and what you type after ssh."), errText
 				return d.alias.Layout(gtx, e.Th)
 			})
 		}),
@@ -331,22 +333,22 @@ func (d *Draft) layoutForm(gtx layout.Context, e *env.Env, errors validationErro
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return draftFieldPair(gtx, e,
 				func(gtx layout.Context) layout.Dimensions {
-					d.user.Label, d.user.Placeholder, d.user.Help, d.user.Error = "User", "root", "Leave empty to use your local user.", ""
+					d.user.Label, d.user.Placeholder, d.user.Help, d.user.Error = i18n.T("User"), "root", i18n.T("Leave empty to use your local user."), ""
 					return d.user.Layout(gtx, e.Th)
 				},
 				func(gtx layout.Context) layout.Dimensions {
 					d.port.Mono = true
 					return layoutValidatedField(gtx, &d.validation.port, &d.port, errors.Port, func(errText string) layout.Dimensions {
-						d.port.Label, d.port.Placeholder, d.port.Help, d.port.Error = "Port", "22", "SSH usually listens on port 22.", errText
+						d.port.Label, d.port.Placeholder, d.port.Help, d.port.Error = i18n.T("Port"), "22", i18n.T("SSH usually listens on port 22."), errText
 						return d.port.Layout(gtx, e.Th)
 					})
 				},
 			)
 		}),
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S5}.Layout),
-		layout.Rigid(common.SectionTitle(e.Th, "Signing in", nil)),
+		layout.Rigid(common.SectionTitle(e.Th, i18n.T("Signing in"), nil)),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			d.auth.Labels, d.auth.Counts, d.auth.Selected = []string{"Key", "Password"}, nil, d.authSelected
+			d.auth.Labels, d.auth.Counts, d.auth.Selected = []string{i18n.T("Key"), i18n.T("Password")}, nil, d.authSelected
 			dims := d.auth.Layout(gtx, e.Th)
 			if selected, changed := d.auth.Changed(); changed {
 				d.authSelected = selected
@@ -354,22 +356,22 @@ func (d *Draft) layoutForm(gtx layout.Context, e *env.Env, errors validationErro
 			return dims
 		}),
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S5}.Layout),
-		layout.Rigid(common.SectionTitle(e.Th, "In the list", nil)),
+		layout.Rigid(common.SectionTitle(e.Th, i18n.T("In the list"), nil)),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return draftFieldPair(gtx, e,
 				func(gtx layout.Context) layout.Dimensions {
-					d.group.Label, d.group.Placeholder, d.group.Help, d.group.Error = "Group", "Home lab", "Groups keep related servers together.", ""
+					d.group.Label, d.group.Placeholder, d.group.Help, d.group.Error = i18n.T("Group"), i18n.T("Home lab"), i18n.T("Groups keep related servers together."), ""
 					return d.group.Layout(gtx, e.Th)
 				},
 				func(gtx layout.Context) layout.Dimensions {
-					d.tags.Label, d.tags.Placeholder, d.tags.Help, d.tags.Error = "Tags", "gpu, build", "Separate tags with commas.", ""
+					d.tags.Label, d.tags.Placeholder, d.tags.Help, d.tags.Error = i18n.T("Tags"), i18n.T("gpu, build"), i18n.T("Separate tags with commas."), ""
 					return d.tags.Layout(gtx, e.Th)
 				},
 			)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return d.layoutGroups(gtx, e) }),
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S5}.Layout),
-		layout.Rigid(common.SectionTitle(e.Th, "Advanced", advancedAction)),
+		layout.Rigid(common.SectionTitle(e.Th, i18n.T("Advanced"), advancedAction)),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			d.advancedDisclosure.Open = d.advanced
 			return d.advancedDisclosure.Layout(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
@@ -421,19 +423,19 @@ func (d *Draft) layoutAdvanced(gtx layout.Context, e *env.Env) layout.Dimensions
 			return draftFieldPair(gtx, e,
 				func(gtx layout.Context) layout.Dimensions {
 					d.identity.Mono = true
-					d.identity.Label, d.identity.Placeholder, d.identity.Help, d.identity.Error = "Identity file", "~/.ssh/id_ed25519", "The private key SSH should use.", ""
+					d.identity.Label, d.identity.Placeholder, d.identity.Help, d.identity.Error = i18n.T("Identity file"), "~/.ssh/id_ed25519", i18n.T("The private key SSH should use."), ""
 					return d.identity.Layout(gtx, e.Th)
 				},
 				func(gtx layout.Context) layout.Dimensions {
 					d.proxy.Mono = true
-					d.proxy.Label, d.proxy.Placeholder, d.proxy.Help, d.proxy.Error = "Proxy jump", "bastion", "An SSH alias used to reach this server.", ""
+					d.proxy.Label, d.proxy.Placeholder, d.proxy.Help, d.proxy.Error = i18n.T("Proxy jump"), "bastion", i18n.T("An SSH alias used to reach this server."), ""
 					return d.proxy.Layout(gtx, e.Th)
 				},
 			)
 		}),
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			d.notes.Label, d.notes.Placeholder, d.notes.Help, d.notes.Error = "Notes", "What this server is for", "Shown under the server name.", ""
+			d.notes.Label, d.notes.Placeholder, d.notes.Help, d.notes.Error = i18n.T("Notes"), i18n.T("What this server is for"), i18n.T("Shown under the server name."), ""
 			return d.notes.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
@@ -441,12 +443,12 @@ func (d *Draft) layoutAdvanced(gtx layout.Context, e *env.Env) layout.Dimensions
 			return draftFieldPair(gtx, e,
 				func(gtx layout.Context) layout.Dimensions {
 					d.pveURL.Mono = true
-					d.pveURL.Label, d.pveURL.Placeholder, d.pveURL.Help, d.pveURL.Error = "Proxmox URL", "https://host:8006", "Leave empty when this is not a Proxmox host.", ""
+					d.pveURL.Label, d.pveURL.Placeholder, d.pveURL.Help, d.pveURL.Error = i18n.T("Proxmox URL"), "https://host:8006", i18n.T("Leave empty when this is not a Proxmox host."), ""
 					return d.pveURL.Layout(gtx, e.Th)
 				},
 				func(gtx layout.Context) layout.Dimensions {
 					d.pveToken.Secret = true
-					d.pveToken.Label, d.pveToken.Placeholder, d.pveToken.Help, d.pveToken.Error = "Proxmox token", "user@realm!token=secret", "An API token used to list and control guests.", ""
+					d.pveToken.Label, d.pveToken.Placeholder, d.pveToken.Help, d.pveToken.Error = i18n.T("Proxmox token"), "user@realm!token=secret", i18n.T("An API token used to list and control guests."), ""
 					return d.pveToken.Layout(gtx, e.Th)
 				},
 			)
@@ -534,20 +536,20 @@ func validateDraft(input validationInput) validationErrors {
 	alias := strings.TrimSpace(input.Alias)
 	switch {
 	case alias == "":
-		errors.Alias = "Enter an address or a name."
+		errors.Alias = i18n.T("Enter an address or a name.")
 	case !remote.ValidAlias(alias):
-		errors.Alias = "Use letters, numbers, dots, underscores, or hyphens."
+		errors.Alias = i18n.T("Use letters, numbers, dots, underscores, or hyphens.")
 	}
 	host := strings.TrimSpace(input.Host)
 	switch {
 	case host == "":
-		errors.Host = "Enter a host name or address."
+		errors.Host = i18n.T("Enter a host name or address.")
 	case strings.ContainsAny(host, " \t\r\n") || strings.HasPrefix(host, "-"):
-		errors.Host = "Host names cannot contain spaces or start with a hyphen."
+		errors.Host = i18n.T("Host names cannot contain spaces or start with a hyphen.")
 	}
 	port, err := strconv.Atoi(strings.TrimSpace(input.Port))
 	if err != nil || port < 1 || port > 65535 {
-		errors.Port = "Port must be from 1 to 65535."
+		errors.Port = i18n.T("Port must be from 1 to 65535.")
 	}
 	return errors
 }

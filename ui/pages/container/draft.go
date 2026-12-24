@@ -6,6 +6,8 @@ import (
 	"image"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/widget"
@@ -63,7 +65,7 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	caps := e.Snap.Host.Containers
 	engine := string(caps.Engine)
 	if caps.CLI == "" && problem == nil {
-		problem = errors.New("Install the " + engine + " command, which makes the container.")
+		problem = errors.New(i18n.Tf("Install the %s command, which makes the container.", engine))
 	}
 	shown := spec
 	if shown.Image == "" {
@@ -79,21 +81,21 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		}
 	}
 	if d.copy.Clicked(gtx) {
-		e.Nav.Copy("the command", command)
+		e.Nav.Copy(i18n.T("the command"), command)
 	}
 	if leave {
 		// the form is clear the next time it opens
 		*d = Draft{}
 		e.Nav.CloseDraft()
 	}
-	proof := "Ryoport gets the image and starts it."
+	proof := i18n.T("Ryoport gets the image and starts it.")
 	if problem != nil && (d.tried || spec.Image != "") {
 		proof = problem.Error()
 	}
 	header := func(gtx layout.Context) layout.Dimensions {
 		name := spec.Name
 		if name == "" {
-			name = "Run a container"
+			name = i18n.T("Run a container")
 		}
 		return d.header.Layout(gtx, e, common.HeaderContent{
 			Tone: model.ToneIdle, Mark: appkit.Icon(th, icons.DeployedCode, 28, th.R.Fg), Name: name, Outline: -1,
@@ -104,11 +106,11 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 						if problem != nil {
 							gtx = gtx.Disabled()
 						}
-						d.run.Small, d.run.Kind, d.run.Icon, d.run.Label = true, kit.PlaqueGold, icons.PlayArrow, "Run"
+						d.run.Small, d.run.Kind, d.run.Icon, d.run.Label = true, kit.PlaqueGold, icons.PlayArrow, i18n.T("Run")
 						return d.run.Layout(gtx, th)
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						d.cancel.Small, d.cancel.Kind, d.cancel.Icon, d.cancel.Label = true, kit.PlaqueTonal, icons.Close, "Cancel"
+						d.cancel.Small, d.cancel.Kind, d.cancel.Icon, d.cancel.Label = true, kit.PlaqueTonal, icons.Close, i18n.T("Cancel")
 						return d.cancel.Layout(gtx, th)
 					}),
 				)
@@ -123,19 +125,19 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	form := func(gtx layout.Context) layout.Dimensions {
 		return common.Stack(gtx, th.Sp.S3,
-			field(&d.image, "Image", "nginx", "From Docker Hub, or with its registry, such as ghcr.io/owner/app:1.2."),
-			field(&d.name, "Name", docker.NameFor(spec.Image), "What the list shows. Its image names it when you do not."),
-			field(&d.ports, "Ports", "8080:80", "The port here, then the one inside. Several with commas."),
-			field(&d.folders, "Folders", "~/media:/media", "The folder here, then where it is inside. A bare name makes a volume."),
-			field(&d.env, "Environment", "TZ=Asia/Tokyo", "NAME=value. Several with commas."),
+			field(&d.image, i18n.T("Image"), "nginx", i18n.T("From Docker Hub, or with its registry, such as ghcr.io/owner/app:1.2.")),
+			field(&d.name, i18n.T("Name"), docker.NameFor(spec.Image), i18n.T("What the list shows. Its image names it when you do not.")),
+			field(&d.ports, i18n.T("Ports"), "8080:80", i18n.T("The port here, then the one inside. Several with commas.")),
+			field(&d.folders, i18n.T("Folders"), "~/media:/media", i18n.T("The folder here, then where it is inside. A bare name makes a volume.")),
+			field(&d.env, i18n.T("Environment"), "TZ=Asia/Tokyo", i18n.T("NAME=value. Several with commas.")),
 			func(gtx layout.Context) layout.Dimensions {
-				d.keep.Label = "Start it again with this computer"
+				d.keep.Label = i18n.T("Start it again with this computer")
 				return d.keep.Layout(gtx, th)
 			},
 		)
 	}
 	aside := func(gtx layout.Context) layout.Dimensions {
-		return kit.Aside(gtx, th, "The command it runs",
+		return kit.Aside(gtx, th, i18n.T("The command it runs"),
 			func(gtx layout.Context) layout.Dimensions {
 				record := op.Record(gtx.Ops)
 				dims := layout.UniformInset(th.Sp.S3).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -147,9 +149,9 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 				call.Add(gtx.Ops)
 				return dims
 			},
-			kit.AsideNote(th, "It runs in a terminal, where you see the image arrive. That closes by itself when all is well."),
+			kit.AsideNote(th, i18n.T("It runs in a terminal, where you see the image arrive. That closes by itself when all is well.")),
 			func(gtx layout.Context) layout.Dimensions {
-				d.copy.Small, d.copy.Kind, d.copy.Icon, d.copy.Label = true, kit.PlaqueTonal, icons.ContentCopy, "Copy"
+				d.copy.Small, d.copy.Kind, d.copy.Icon, d.copy.Label = true, kit.PlaqueTonal, icons.ContentCopy, i18n.T("Copy")
 				return d.copy.Layout(gtx, th)
 			},
 		)

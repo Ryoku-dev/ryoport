@@ -3,6 +3,8 @@ package fleet
 import (
 	"image"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -66,7 +68,7 @@ func (h *Home) layoutStart(gtx layout.Context, e *env.Env) layout.Dimensions {
 		e.Nav.Go(store.PageCreate)
 		e.Ops.LoadCatalog(false)
 	}
-	containers := "Those you run with Docker or Podman show here by themselves."
+	containers := i18n.T("Those you run with Docker or Podman show here by themselves.")
 	if !e.Snap.Host.Containers.Reachable {
 		title, body, _ := engineProblem(e.Snap)
 		containers = title + ". " + body
@@ -76,9 +78,9 @@ func (h *Home) layoutStart(gtx layout.Context, e *env.Env) layout.Dimensions {
 		title, body string
 		run         func()
 	}{
-		{icons.Dns, "Add a server", "Watch and reach a computer over SSH. Its address and your name on it are enough.", func() { e.Nav.Open(env.Draft{Kind: env.DraftServer}) }},
-		{icons.Album, "Use an ISO you have", "Make a machine from an installer file on this computer.", func() { e.Nav.Open(env.Draft{Kind: env.DraftImport}) }},
-		{icons.DeployedCode, "Containers", containers, func() { e.Nav.Go(store.PageContainers) }},
+		{icons.Dns, i18n.T("Add a server"), i18n.T("Watch and reach a computer over SSH. Its address and your name on it are enough."), func() { e.Nav.Open(env.Draft{Kind: env.DraftServer}) }},
+		{icons.Album, i18n.T("Use an ISO you have"), i18n.T("Make a machine from an installer file on this computer."), func() { e.Nav.Open(env.Draft{Kind: env.DraftImport}) }},
+		{icons.DeployedCode, i18n.T("Containers"), containers, func() { e.Nav.Go(store.PageContainers) }},
 	}
 	for i := range ways {
 		if s.ways[i].Clicked(gtx) {
@@ -152,14 +154,14 @@ func (h *Home) layoutSystems(gtx layout.Context, e *env.Env) layout.Dimensions {
 	words.Constraints = layout.Constraints{Max: image.Pt(size.X-2*pad, size.Y)}
 	high := common.Stack(words, th.Sp.S1,
 		func(gtx layout.Context) layout.Dimensions {
-			return kit.Label{Style: th.T.Name, Color: th.R.Fg, MaxLines: 2}.Layout(gtx, th, "Make your first machine")
+			return kit.Label{Style: th.T.Name, Color: th.R.Fg, MaxLines: 2}.Layout(gtx, th, i18n.T("Make your first machine"))
 		},
 		func(gtx layout.Context) layout.Dimensions {
-			return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, "A computer inside this one, to try a system or keep work apart. Pick one and Ryoport downloads it and sets it up.")
+			return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, i18n.T("A computer inside this one, to try a system or keep work apart. Pick one and Ryoport downloads it and sets it up."))
 		},
 		func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				s.all.Kind, s.all.Icon, s.all.Label = kit.PlaqueTonal, icons.Search, "See every system"
+				s.all.Kind, s.all.Icon, s.all.Label = kit.PlaqueTonal, icons.Search, i18n.T("See every system")
 				return s.all.Layout(gtx, th)
 			})
 		},
@@ -195,7 +197,7 @@ func (h *Home) layoutMarks(gtx layout.Context, e *env.Env, area image.Rectangle,
 				ink = appkit.PlateInk(th)
 			}
 			kit.FillPart(gtx, th, image.Rectangle{Max: each}, corner, ink)
-			return one.Layout(gtx, th, "New "+system.name+" machine", corner, false, false, func(gtx layout.Context) layout.Dimensions {
+			return one.Layout(gtx, th, i18n.Tf("New %s machine", system.name), corner, false, false, func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints = layout.Exact(each)
 				layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Min = image.Point{}

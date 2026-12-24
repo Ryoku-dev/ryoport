@@ -1,11 +1,12 @@
 package machine
 
 import (
-	"fmt"
 	"image"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ryoku-dev/ryoport/internal/i18n"
 
 	"gioui.org/layout"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -21,7 +22,7 @@ import (
 
 func proofFor(machine *store.Machine, resource model.Resource, events []model.Event, now time.Time) []common.Span {
 	if machine == nil {
-		return []common.Span{{Text: "Machine details are still arriving."}}
+		return []common.Span{{Text: i18n.T("Machine details are still arriving.")}}
 	}
 	facts := hardwarePhrase(machine)
 	switch resource.State {
@@ -29,9 +30,9 @@ func proofFor(machine *store.Machine, resource model.Resource, events []model.Ev
 		if machine.RestartToApply {
 			facts = "" // what it has now is not what is saved
 		}
-		opening := "Running"
+		opening := i18n.T("Running")
 		if uptime := machineUptime(machine, resource.ID, events, now); uptime > 0 {
-			opening += " for " + format.Duration(uptime)
+			opening += i18n.Tf(" for %s", format.Duration(uptime))
 		}
 		opening += "."
 		if facts != "" {
@@ -45,26 +46,30 @@ func proofFor(machine *store.Machine, resource model.Resource, events []model.Ev
 		}
 		return []common.Span{{Text: opening}}
 	case model.StatePaused:
-		opening := "Paused."
+		opening := i18n.T("Paused.")
 		if facts != "" {
 			opening += " " + facts + "."
 		}
 		return []common.Span{{Text: opening}}
 	case model.StateAbsent:
-		return []common.Span{{Text: "Ready to install. Start the machine to open its installer."}}
+		return []common.Span{{Text: i18n.T("Ready to install. Start the machine to open its installer.")}}
 	case model.StateError:
-		return []common.Span{{Text: "The machine could not be read. Check Activity for what happened."}}
+		return []common.Span{{Text: i18n.T("The machine could not be read. Check Activity for what happened.")}}
 	default:
-		opening := "Stopped"
-		if at, ok := transitionAt(events, resource.ID, "Stopped "+resource.Name); ok {
-			opening += " since " + format.Ago(at, now)
+		opening := i18n.T("Stopped")
+		if at, ok := transitionAt(events, resource.ID, i18n.Tf("Stopped %s", resource.Name)); ok {
+			opening += i18n.Tf(" since %s", format.Ago(at, now))
 		}
 		opening += "."
 		if facts != "" {
 			opening += " " + facts + "."
 		}
 		if count := len(acts.Snapshots(machine)); count > 0 {
-			opening += fmt.Sprintf(" %d %s.", count, plural(count, "snapshot", "snapshots"))
+			if count == 1 {
+				opening += " " + i18n.T("1 snapshot.")
+			} else {
+				opening += " " + i18n.Tf("%d snapshots.", count)
+			}
 		}
 		return []common.Span{{Text: opening}}
 	}
@@ -75,9 +80,9 @@ func jobProof(job model.Job) []common.Span {
 }
 
 func jobSummary(job model.Job) string {
-	phase := strings.TrimSpace(job.Phase)
+	phase := strings.TrimSpace(store.PhaseWords(job.Phase))
 	if phase == "" {
-		phase = "Preparing"
+		phase = i18n.T("Preparing")
 	}
 	if progress := jobProgressSummary(job); progress != "" {
 		return phase + ", " + progress
@@ -95,7 +100,7 @@ func jobProgressSummary(job model.Job) string {
 	}
 	if job.Rate > 0 {
 		if summary != "" {
-			summary += " at "
+			summary += i18n.T(" at ")
 		}
 		summary += format.Rate(job.Rate)
 		if job.Total > job.Done {
@@ -113,7 +118,7 @@ func machineUptime(machine *store.Machine, id model.ID, events []model.Event, no
 	if machine.Stats != nil && machine.Stats.UptimeS != nil && *machine.Stats.UptimeS > 0 {
 		return time.Duration(*machine.Stats.UptimeS) * time.Second
 	}
-	if at, ok := transitionAt(events, id, "Started "+machine.Name); ok {
+	if at, ok := transitionAt(events, id, i18n.Tf("Started %s", machine.Name)); ok {
 		return max(time.Duration(0), now.Sub(at))
 	}
 	return 0
@@ -136,7 +141,7 @@ func hardwarePhrase(machine *store.Machine) string {
 	ram := displaySize(machine.RAM)
 	parts := make([]string, 0, 2)
 	if cores != "" && cores != "auto" {
-		parts = append(parts, cores+" "+pluralString(cores, "core", "cores"))
+		parts = append(parts, coreCount(cores))
 	}
 	if ram != "" && ram != "auto" {
 		parts = append(parts, ram)
@@ -172,17 +177,17 @@ func displaySize(value string) string {
 	return value
 }
 
-func pluralString(value, one, many string) string {
-	if value == "1" {
-		return one
+func coreCount(cores string) string {
+	if cores == "1" {
+		return i18n.T("1 core")
 	}
-	return many
+	return i18n.Tf("%s cores", cores)
 }
 
 func (v *View) layoutOverview(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Dimensions {
 	th := e.Th
 	if machine == nil {
-		return kit.Text(th, th.T.Body, th.R.Fg2, "Machine details are still arriving.")(gtx)
+		return kit.Text(th, th.T.Body, th.R.Fg2, i18n.T("Machine details are still arriving."))(gtx)
 	}
 	recent := common.Recent(e, resource.ID)
 	width := gtx.Constraints.Max.X
@@ -208,8 +213,8 @@ func (v *View) layoutParts(gtx layout.Context, e *env.Env, resource model.Resour
 			recent = did
 		}
 	}
-	about := common.Section(th, "About", common.Facts(th, aboutFacts(e, resource, machine)))
-	snapshots := common.Section(th, "Snapshots", func(gtx layout.Context) layout.Dimensions {
+	about := common.Section(th, i18n.T("About"), common.Facts(th, aboutFacts(e, resource, machine)))
+	snapshots := common.Section(th, i18n.T("Snapshots"), func(gtx layout.Context) layout.Dimensions {
 		return v.layoutNewest(gtx, e, resource, machine)
 	})
 	if resource.State != model.StateRunning && resource.State != model.StatePaused {
@@ -238,13 +243,13 @@ type wayIn struct{ title, value string }
 func waysInto(machine *store.Machine) []wayIn {
 	var ways []wayIn
 	if machine.SSH != "" {
-		ways = append(ways, wayIn{"From a terminal", acts.SSHCommand(machine)})
+		ways = append(ways, wayIn{i18n.T("From a terminal"), acts.SSHCommand(machine)})
 	}
 	for _, forward := range machine.Forwards {
-		ways = append(ways, wayIn{"Its port " + forward.Guest, "localhost:" + forward.Host})
+		ways = append(ways, wayIn{i18n.Tf("Its port %s", forward.Guest), "localhost:" + forward.Host})
 	}
 	if ip := guestIP(machine); ip != "" {
-		ways = append(ways, wayIn{"Its own address", ip})
+		ways = append(ways, wayIn{i18n.T("Its own address"), ip})
 	}
 	return ways
 }
@@ -265,11 +270,11 @@ func (v *View) connect(gtx layout.Context, e *env.Env, resource model.Resource, 
 			e.Nav.Copy(way.value, way.value)
 		}
 		rows[i] = common.Row{Title: way.value, Detail: way.title, Control: func(gtx layout.Context) layout.Dimensions {
-			button.Small, button.Kind, button.Icon, button.Description = true, kit.PlaqueQuiet, icons.ContentCopy, "Copy "+way.value
+			button.Small, button.Kind, button.Icon, button.Description = true, kit.PlaqueQuiet, icons.ContentCopy, i18n.Tf("Copy %s", way.value)
 			return button.Layout(gtx, e.Th)
 		}}
 	}
-	return common.Section(e.Th, "Connect", func(gtx layout.Context) layout.Dimensions { return v.connectRows.Layout(gtx, e.Th, rows...) })
+	return common.Section(e.Th, i18n.T("Connect"), func(gtx layout.Context) layout.Dimensions { return v.connectRows.Layout(gtx, e.Th, rows...) })
 }
 
 // layoutNewest is the snapshot one would go back to, and the button for the
@@ -283,11 +288,11 @@ func (v *View) layoutNewest(gtx layout.Context, e *env.Env, resource model.Resou
 		e.Nav.SetTab(model.KindMachine, tabSnapshots)
 	}
 	kept := acts.Snapshots(machine)
-	title, detail := "None yet", "Take one before a risky change, and go back to it if it goes wrong."
+	title, detail := i18n.T("None yet"), i18n.T("Take one before a risky change, and go back to it if it goes wrong.")
 	if len(kept) > 0 {
-		title, detail = kept[0].Name, "The newest, taken "+snapshotAge(kept[0], e.Now)
+		title, detail = kept[0].Name, i18n.Tf("The newest, taken %s", snapshotAge(kept[0], e.Now))
 		if len(kept) > 1 {
-			detail += fmt.Sprintf(". %d in all", len(kept))
+			detail += i18n.Tf(". %d in all", len(kept))
 		}
 	}
 	act, _ := acts.Find(acts.For(e, resource.ID), "snapshot")
@@ -296,12 +301,12 @@ func (v *View) layoutNewest(gtx layout.Context, e *env.Env, resource model.Resou
 			if act.Off() {
 				gtx = gtx.Disabled()
 			}
-			v.takeNow.Small, v.takeNow.Kind, v.takeNow.Icon, v.takeNow.Label = true, kit.PlaqueTonal, icons.Backup, "Take one"
+			v.takeNow.Small, v.takeNow.Kind, v.takeNow.Icon, v.takeNow.Label = true, kit.PlaqueTonal, icons.Backup, i18n.T("Take one")
 			return v.takeNow.Layout(gtx, th)
 		})}
 		if len(kept) > 0 {
 			buttons = append(buttons, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				v.showAll.Small, v.showAll.Kind, v.showAll.Label = true, kit.PlaqueQuiet, "Show all"
+				v.showAll.Small, v.showAll.Kind, v.showAll.Label = true, kit.PlaqueQuiet, i18n.T("Show all")
 				return v.showAll.Layout(gtx, th)
 			}))
 		}
@@ -312,7 +317,7 @@ func (v *View) layoutNewest(gtx layout.Context, e *env.Env, resource model.Resou
 func aboutFacts(e *env.Env, resource model.Resource, machine *store.Machine) []kit.Fact {
 	auto := func(value string) string {
 		if value == "" || value == "auto" {
-			return "Automatic"
+			return i18n.T("Automatic")
 		}
 		return value
 	}
@@ -322,24 +327,24 @@ func aboutFacts(e *env.Env, resource model.Resource, machine *store.Machine) []k
 			facts = append(facts, kit.Fact{Label: label, Value: value})
 		}
 	}
-	add("System", guestOS(e, machine))
+	add(i18n.T("System"), guestOS(e, machine))
 	if resource.State != model.StateRunning && resource.State != model.StatePaused {
 		cores := auto(machine.Cores)
-		if cores != "Automatic" {
-			cores += " " + pluralString(cores, "core", "cores")
+		if cores != i18n.T("Automatic") {
+			cores = coreCount(cores)
 		}
-		add("Processor", cores)
-		add("Memory", auto(displaySize(machine.RAM)))
-		add("Disk", stoppedDisk(machine))
+		add(i18n.T("Processor"), cores)
+		add(i18n.T("Memory"), auto(displaySize(machine.RAM)))
+		add(i18n.T("Disk"), stoppedDisk(machine))
 		// the history goes back only so far, so a disk that exists may have run
 		last := lastRunReading(e.Snap.Events, resource, e.Now)
 		if resource.State.Tone() != model.ToneBusy && (last != neverStarted || !machine.Installed) {
-			add("Last run", last)
+			add(i18n.T("Last run"), last)
 		}
 	}
 	choices, network := networkChoices(machine.Network)
-	add("Screen", screens[screenOf(machine.Display)].name)
-	add("Network", choices[network].name)
+	add(i18n.T("Screen"), screens[screenOf(machine.Display)].name)
+	add(i18n.T("Network"), choices[network].name)
 	return facts
 }
 
@@ -347,21 +352,21 @@ func stoppedDisk(machine *store.Machine) string {
 	size := displaySize(machine.Disk)
 	switch {
 	case !machine.Installed && size == "":
-		return "Made on the first start"
+		return i18n.T("Made on the first start")
 	case !machine.Installed:
-		return size + ", made on the first start"
+		return i18n.Tf("%s, made on the first start", size)
 	case size == "":
 		return format.Bytes(machine.DiskUsed)
 	}
-	return format.Bytes(machine.DiskUsed) + " of " + size
+	return i18n.Tf("%s of %s", format.Bytes(machine.DiskUsed), size)
 }
 
-const neverStarted = "Never started"
+var neverStarted = i18n.T("Never started")
 
 func lastRunReading(events []model.Event, resource model.Resource, now time.Time) string {
 	var latest time.Time
-	started := "Started " + resource.Name
-	stopped := "Stopped " + resource.Name
+	started := i18n.Tf("Started %s", resource.Name)
+	stopped := i18n.Tf("Stopped %s", resource.Name)
 	for _, event := range events {
 		if event.Target != resource.ID || (event.Text != started && event.Text != stopped) {
 			continue
@@ -441,11 +446,4 @@ func guestOS(e *env.Env, machine *store.Machine) string {
 		return machine.Stats.GuestOS
 	}
 	return slug
-}
-
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
 }

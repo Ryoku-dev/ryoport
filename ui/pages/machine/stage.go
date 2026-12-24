@@ -5,6 +5,8 @@ import (
 	"image/color"
 	"strconv"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
@@ -64,10 +66,12 @@ func (v *View) scene(gtx layout.Context, e *env.Env, resource model.Resource, ma
 		scene.Side = append([]layout.Widget{func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return common.Stack(gtx, 0, kit.Text(th, th.T.Row, th.R.Fg, "Changes are saved"), kit.Text(th, th.T.Caption, th.R.Fg2, "They need a restart"))
+					return common.Stack(gtx, 0, kit.Text(th, th.T.Row, th.R.Fg, i18n.T("Changes are saved")), func(gtx layout.Context) layout.Dimensions {
+						return kit.Label{Style: th.T.Caption, Color: th.R.Fg2}.Layout(gtx, th, i18n.T("They need a restart"))
+					})
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					v.restart.Small, v.restart.Kind, v.restart.Label = true, kit.PlaqueTonal, "Restart now"
+					v.restart.Small, v.restart.Kind, v.restart.Label = true, kit.PlaqueTonal, i18n.T("Restart now")
 					return v.restart.Layout(gtx, th)
 				}),
 			)
@@ -78,7 +82,7 @@ func (v *View) scene(gtx layout.Context, e *env.Env, resource model.Resource, ma
 		if ways := waysInto(machine); on && len(ways) > 0 {
 			parts = append(parts, func(gtx layout.Context) layout.Dimensions { return v.layoutWays(gtx, e, ways) })
 		}
-		parts = append(parts, common.Aside(e.Th, "About", kit.Facts(th, aboutFacts(e, resource, machine))))
+		parts = append(parts, common.Aside(e.Th, i18n.T("About"), kit.Facts(th, aboutFacts(e, resource, machine))))
 		return common.Stack(gtx, th.Sp.S5, parts...)
 	}
 	scene.Side = append(scene.Side, rest)
@@ -106,7 +110,7 @@ func (v *View) layoutScreen(gtx layout.Context, e *env.Env, resource model.Resou
 			return layout.UniformInset(th.Sp.S5).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				state, _ := common.StateWords(e, resource)
 				if held {
-					state = "Its screen is blank"
+					state = i18n.T("Its screen is blank")
 				}
 				return common.Stack(gtx, th.Sp.S1, kit.Text(th, th.T.Body, th.R.Fg2, state), kit.Text(th, th.T.Name, th.R.Fg, guestOS(e, machine)))
 			})
@@ -118,23 +122,23 @@ func (v *View) layoutScreen(gtx layout.Context, e *env.Env, resource model.Resou
 func (v *View) layoutTaken(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Dimensions {
 	cpu, mem := e.Snap.Series(resource.ID, model.MetricCPU), e.Snap.Series(resource.ID, model.MetricMem)
 	memory, disk := format.ParseSize(machine.RAM), format.ParseSize(machine.Disk)
-	readings := []common.Reading{{What: "processor", Series: cpu, Words: format.Percent}}
+	readings := []common.Reading{{What: i18n.T("processor"), Series: cpu, Words: format.Percent}}
 	if cpu == nil {
-		readings[0].Value = "Measuring"
+		readings[0].Value = i18n.T("Measuring")
 	}
 	if mem != nil && memory > 0 {
-		what := "of " + format.Bytes(memory) + " memory"
+		what := i18n.Tf("of %s memory", format.Bytes(memory))
 		if machine.RestartToApply {
-			what = "memory" // it may still run with another size
+			what = i18n.T("memory") // it may still run with another size
 		}
 		readings = append(readings, common.Reading{What: what, Series: mem, Words: func(share float64) string {
 			return format.Bytes(int64(share * float64(memory)))
 		}})
 	}
 	if disk > 0 {
-		readings = append(readings, common.Reading{What: "of " + format.Bytes(disk) + " disk", Value: format.Bytes(machine.DiskUsed), Share: float64(machine.DiskUsed) / float64(disk)})
+		readings = append(readings, common.Reading{What: i18n.Tf("of %s disk", format.Bytes(disk)), Value: format.Bytes(machine.DiskUsed), Share: float64(machine.DiskUsed) / float64(disk)})
 	}
-	readings = append(readings, common.Reading{What: "in, " + format.Rate(v.net.outbound) + " out", Value: format.Rate(v.net.inbound), Share: -1})
+	readings = append(readings, common.Reading{What: i18n.Tf("in, %s out", format.Rate(v.net.outbound)), Value: format.Rate(v.net.inbound), Share: -1})
 	return v.front.load.Layout(gtx, e, readings, cpu, mem)
 }
 
@@ -144,7 +148,7 @@ func (v *View) layoutWays(gtx layout.Context, e *env.Env, ways []wayIn) layout.D
 	for len(f.ways) < len(ways) {
 		f.ways = append(f.ways, way{})
 	}
-	return common.Aside(e.Th, "Ways in", func(gtx layout.Context) layout.Dimensions {
+	return common.Aside(e.Th, i18n.T("Ways in"), func(gtx layout.Context) layout.Dimensions {
 		rows := make([]layout.Widget, len(ways))
 		for i, in := range ways {
 			row := &f.ways[i]
@@ -153,7 +157,7 @@ func (v *View) layoutWays(gtx layout.Context, e *env.Env, ways []wayIn) layout.D
 			}
 			rows[i] = func(gtx layout.Context) layout.Dimensions {
 				near := row.near.On(gtx, th, row.Hovered())
-				return row.Layout(gtx, th, "Copy "+in.value, appkit.RowCorner(th), false, false, func(gtx layout.Context) layout.Dimensions {
+				return row.Layout(gtx, th, i18n.Tf("Copy %s", in.value), appkit.RowCorner(th), false, false, func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Top: 6, Bottom: 6, Left: th.Sp.S2, Right: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
 							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -228,16 +232,16 @@ func (p *past) Layout(gtx layout.Context, e *env.Env, resource model.Resource, m
 			})
 		}
 	}
-	p.keep.Kind, p.keep.Label = kit.PlaqueTonal, "Take one"
-	detail := "No snapshot yet"
+	p.keep.Kind, p.keep.Label = kit.PlaqueTonal, i18n.T("Take one")
+	detail := i18n.T("No snapshot yet")
 	if resource.State.Tone() == model.ToneBusy {
-		detail = "Once it has settled"
+		detail = i18n.T("Once it has settled")
 	} else if act.Off() {
-		detail = "Not now: " + act.Why
+		detail = i18n.Tf("Not now: %s", act.Why)
 	} else if len(kept) > 0 {
-		detail = "Changed since the last one"
+		detail = i18n.T("Changed since the last one")
 	}
-	rows := []layout.Widget{row("Now", detail, &p.keep, act.Off())}
+	rows := []layout.Widget{row(i18n.T("Now"), detail, &p.keep, act.Off())}
 	for i, snapshot := range shown {
 		s := p.stops[snapshot.Name]
 		if s == nil {
@@ -250,7 +254,7 @@ func (p *past) Layout(gtx layout.Context, e *env.Env, resource model.Resource, m
 		if s.hover.Hovered() || s.back.Hovered() {
 			reach = i + 1
 		}
-		s.back.Kind, s.back.Label = kit.PlaqueTonal, "Go back"
+		s.back.Kind, s.back.Label = kit.PlaqueTonal, i18n.T("Go back")
 		line := row(snapshot.Name, snapshotAge(snapshot, e.Now), &s.back, !settled)
 		rows = append(rows, func(gtx layout.Context) layout.Dimensions { return s.hover.Layout(gtx, line) })
 	}
@@ -265,12 +269,12 @@ func (p *past) Layout(gtx layout.Context, e *env.Env, resource model.Resource, m
 	return common.Stack(gtx, th.Sp.S2,
 		func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, kit.Text(th, th.T.Title, th.R.Fg, "Snapshots")),
+				layout.Flexed(1, kit.Text(th, th.T.Title, th.R.Fg, i18n.T("Snapshots"))),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					if len(kept) == 0 {
 						return layout.Dimensions{}
 					}
-					p.all.Small, p.all.Kind, p.all.Label = true, kit.PlaqueQuiet, "All "+strconv.Itoa(len(kept))
+					p.all.Small, p.all.Kind, p.all.Label = true, kit.PlaqueQuiet, i18n.Tf("All %s", strconv.Itoa(len(kept)))
 					return p.all.Layout(gtx, th)
 				}),
 			)

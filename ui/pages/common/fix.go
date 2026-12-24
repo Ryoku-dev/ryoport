@@ -2,6 +2,7 @@ package common
 
 import (
 	"gioui.org/widget"
+	"github.com/ryoku-dev/ryoport/internal/i18n"
 
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
@@ -14,25 +15,25 @@ import (
 func FixAction(fix model.Fix) (string, *widget.Icon) {
 	switch fix {
 	case model.FixSavePassword:
-		return "Enter password", icons.Key
+		return i18n.T("Enter password"), icons.Key
 	case model.FixDeployKey:
-		return "Deploy a key", icons.VpnKey
+		return i18n.T("Deploy a key"), icons.VpnKey
 	case model.FixInstallEngine:
-		return "Install the engine", icons.InstallDesktop
+		return i18n.T("Install the engine"), icons.InstallDesktop
 	case model.FixEnableKVM:
-		return "Review engine", icons.DeveloperBoard
+		return i18n.T("Review engine"), icons.DeveloperBoard
 	case model.FixOpenHubGPU:
-		return "GPU settings", icons.Hub
+		return i18n.T("GPU settings"), icons.Hub
 	case model.FixOpenSettings:
-		return "Open settings", icons.Settings
+		return i18n.T("Open settings"), icons.Settings
 	case model.FixStartContainers:
-		return "Start the engine", icons.PlayArrow
+		return i18n.T("Start the engine"), icons.PlayArrow
 	case model.FixTakeControl:
-		return "Take control", icons.Person
+		return i18n.T("Take control"), icons.Person
 	case model.FixGiveBack:
-		return "Give back", icons.SmartToy
+		return i18n.T("Give back"), icons.SmartToy
 	case model.FixJoinDockerGroup:
-		return "Grant access", icons.Key
+		return i18n.T("Grant access"), icons.Key
 	}
 	return "", nil
 }

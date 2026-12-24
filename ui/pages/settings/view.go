@@ -4,6 +4,8 @@ import (
 	"image"
 	"image/color"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -21,14 +23,14 @@ import (
 const repositoryURL = "https://github.com/ryoku-dev/ryoport"
 
 var settingsSections = [...]string{
-	"Appearance",
-	"New machines",
-	"VM engine",
-	"Agents",
-	"GPU passthrough",
-	"SSH keys",
-	"Updates",
-	"About",
+	i18n.T("Appearance"),
+	i18n.T("New machines"),
+	i18n.T("VM engine"),
+	i18n.T("Agents"),
+	i18n.T("GPU passthrough"),
+	i18n.T("SSH keys"),
+	i18n.T("Updates"),
+	i18n.T("About"),
 }
 
 // View is the full Settings page.
@@ -110,7 +112,7 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return common.Top(gtx, e, kit.Text(e.Th, e.Th.T.Section, e.Th.R.Fg, "Settings"), nil, nil)
+			return common.Top(gtx, e, kit.Text(e.Th, e.Th.T.Section, e.Th.R.Fg, i18n.T("Settings")), nil, nil)
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			if e.Under > 0 {
@@ -347,15 +349,15 @@ func (v *View) handleButtons(gtx layout.Context, e *env.Env) {
 
 func (v *View) layoutEngine(gtx layout.Context, e *env.Env) layout.Dimensions {
 	engine := e.Snap.Host.Engine
-	status := "Ready"
+	status := i18n.T("Ready")
 	tone := model.ToneAlive
 	detail := engine.Version
 	if !engine.Ready {
-		status = "Not ready"
+		status = i18n.T("Not ready")
 		tone = model.ToneAttention
 		detail = e.Snap.Host.Setup.Hint
 		if detail == "" {
-			detail = "Quickemu, QEMU and KVM are required."
+			detail = i18n.T("Quickemu, QEMU and KVM are required.")
 		}
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -369,7 +371,7 @@ func (v *View) layoutEngine(gtx layout.Context, e *env.Env) layout.Dimensions {
 				return layout.Dimensions{}
 			}
 			return sectionAction(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
-				v.installEngine.Kind, v.installEngine.Icon, v.installEngine.Label = kit.PlaqueGold, icons.InstallDesktop, "Install the engine"
+				v.installEngine.Kind, v.installEngine.Icon, v.installEngine.Label = kit.PlaqueGold, icons.InstallDesktop, i18n.T("Install the engine")
 				return v.installEngine.Layout(gtx, e.Th)
 			})
 		}),
@@ -377,15 +379,15 @@ func (v *View) layoutEngine(gtx layout.Context, e *env.Env) layout.Dimensions {
 }
 
 func (v *View) layoutGPU(gtx layout.Context, e *env.Env) layout.Dimensions {
-	status := "Unavailable"
+	status := i18n.T("Unavailable")
 	tone := model.ToneAttention
 	detail := e.Snap.GPU.Blocker
 	if e.Snap.GPU.Ready {
-		status = "Ready"
+		status = i18n.T("Ready")
 		tone = model.ToneAlive
-		detail = "GPU isolation and the passthrough guest are ready."
+		detail = i18n.T("GPU isolation and the passthrough guest are ready.")
 	} else if detail == "" {
-		detail = "Set up GPU passthrough in Ryoku Hub before making a passthrough machine."
+		detail = i18n.T("Set up GPU passthrough in Ryoku Hub before making a passthrough machine.")
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -396,7 +398,7 @@ func (v *View) layoutGPU(gtx layout.Context, e *env.Env) layout.Dimensions {
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return sectionAction(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
 				v.openGPU.Small = true
-				v.openGPU.Kind, v.openGPU.Icon, v.openGPU.Label = kit.PlaqueTonal, icons.Hub, "Open GPU settings"
+				v.openGPU.Kind, v.openGPU.Icon, v.openGPU.Label = kit.PlaqueTonal, icons.Hub, i18n.T("Open GPU settings")
 				return v.openGPU.Layout(gtx, e.Th)
 			})
 		}),
@@ -409,7 +411,7 @@ func (v *View) layoutKeys(gtx layout.Context, e *env.Env) layout.Dimensions {
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if count == 0 {
 				return common.OnCard(e.Th, func(gtx layout.Context) layout.Dimensions {
-					return wrapText(gtx, e.Th, e.Th.T.Body, e.Th.R.Fg2, "No SSH keys found. Make an Ed25519 key to deploy to your servers.")
+					return wrapText(gtx, e.Th, e.Th.T.Body, e.Th.R.Fg2, i18n.T("No SSH keys found. Make an Ed25519 key to deploy to your servers."))
 				})(gtx)
 			}
 			return column(gtx, count, 0, func(gtx layout.Context, index int) layout.Dimensions {
@@ -420,7 +422,7 @@ func (v *View) layoutKeys(gtx layout.Context, e *env.Env) layout.Dimensions {
 				key := e.Snap.Keys.Agent[index-len(e.Snap.Keys.Files)]
 				title := key.Comment
 				if title == "" {
-					title = "Key in the SSH agent"
+					title = i18n.T("Key in the SSH agent")
 				}
 				return v.settingRow(gtx, e.Th, title, key.Type, index == 0, index == count-1, kit.Text(e.Th, e.Th.T.MonoSm, e.Th.R.Fg3, key.Fingerprint))
 			})
@@ -428,7 +430,7 @@ func (v *View) layoutKeys(gtx layout.Context, e *env.Env) layout.Dimensions {
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return sectionAction(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
 				v.makeKey.Small = true
-				v.makeKey.Kind, v.makeKey.Icon, v.makeKey.Label = kit.PlaqueTonal, icons.Key, "Make a key"
+				v.makeKey.Kind, v.makeKey.Icon, v.makeKey.Label = kit.PlaqueTonal, icons.Key, i18n.T("Make a key")
 				return v.makeKey.Layout(gtx, e.Th)
 			})
 		}),
@@ -465,7 +467,7 @@ func (v *View) settingRow(gtx layout.Context, th *theme.Theme, title, detail str
 		v.rows[key] = row
 	}
 	// a narrow pane has no room for words beside a row of choices
-	row.Stacked = (title == "Density" || title == "Colour") && gtx.Constraints.Max.X < gtx.Dp(440)
+	row.Stacked = (title == i18n.T("Density") || title == i18n.T("Colour")) && gtx.Constraints.Max.X < gtx.Dp(440)
 	row.Title, row.Detail, row.First, row.Last = title, detail, first, last
 	return row.Layout(gtx, th, control)
 }

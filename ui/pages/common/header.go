@@ -3,6 +3,8 @@ package common
 import (
 	"image"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -102,7 +104,7 @@ func (h *Header) title(gtx layout.Context, e *env.Env, c HeaderContent) layout.D
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			h.back.Small, h.back.Kind, h.back.Icon, h.back.Description = true, kit.PlaqueTonal, icons.ArrowBack, "Back"
+			h.back.Small, h.back.Kind, h.back.Icon, h.back.Description = true, kit.PlaqueTonal, icons.ArrowBack, i18n.T("Back")
 			return h.back.Layout(gtx, th)
 		}))
 	}

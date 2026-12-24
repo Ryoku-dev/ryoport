@@ -1,10 +1,11 @@
 package machine
 
 import (
-	"fmt"
 	"image"
 	"strconv"
 	"strings"
+
+	"github.com/ryoku-dev/ryoport/internal/i18n"
 
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 
@@ -64,22 +65,23 @@ func stepStates(job model.Job) [4]stepStatus {
 func creationSteps(job model.Job, machine *store.Machine, e *env.Env) [4]creationStep {
 	states := stepStates(job)
 	// what was asked for is known here once it is in the machine's file
-	size := "The processor, memory and disk you chose"
+	size := i18n.T("The processor, memory and disk you chose")
 	if machine != nil {
 		cores, ram, disk := leadingInt(machine.Cores), sizeGB(machine.RAM), sizeGB(machine.Disk)
 		if cores > 0 && ram > 0 && disk > 0 {
-			size = fmt.Sprintf("%d cores, %d GB, %d GB disk", cores, ram, disk)
+			size = i18n.Tf("%d cores, %d GB, %d GB disk", cores, ram, disk)
 		}
 	}
-	imageName := strings.TrimSpace(strings.TrimPrefix(job.Title, "Create "))
+	imageName, _ := store.Making(job.Title)
+	imageName = strings.TrimSpace(imageName)
 	if imageName == "" {
-		imageName = "Machine image"
+		imageName = i18n.T("Machine image")
 	}
 	steps := [4]creationStep{
-		{title: "Find the image", detail: imageName, status: states[0]},
-		{title: "Download", detail: "Receiving the machine image", status: states[1]},
-		{title: "Write the config", detail: size, status: states[2]},
-		{title: "First boot", detail: "Prepare the window and SSH key", status: states[3]},
+		{title: i18n.T("Find the image"), detail: imageName, status: states[0]},
+		{title: i18n.T("Download"), detail: i18n.T("Receiving the machine image"), status: states[1]},
+		{title: i18n.T("Write the config"), detail: size, status: states[2]},
+		{title: i18n.T("First boot"), detail: i18n.T("Prepare the window and SSH key"), status: states[3]},
 	}
 	if detail := strings.TrimSpace(job.Detail); detail != "" {
 		for i := range steps {
@@ -95,10 +97,10 @@ func (v *View) layoutBecoming(gtx layout.Context, e *env.Env, machine *store.Mac
 	steps := creationSteps(job, machine, e)
 	readout := jobProgressSummary(job)
 	if readout == "" {
-		readout = strings.TrimSpace(job.Phase)
+		readout = strings.TrimSpace(store.PhaseWords(job.Phase))
 	}
 	if readout == "" {
-		readout = "Preparing"
+		readout = i18n.T("Preparing")
 	}
 	children := []layout.FlexChild{
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -109,7 +111,7 @@ func (v *View) layoutBecoming(gtx layout.Context, e *env.Env, machine *store.Mac
 			return kit.BladeProgress{Fraction: job.Progress, Active: job.State == model.JobRunning}.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(layout.Spacer{Height: 34}.Layout),
-		layout.Rigid(common.SectionTitle(e.Th, "Steps", nil)),
+		layout.Rigid(common.SectionTitle(e.Th, i18n.T("Steps"), nil)),
 	}
 	for i := range steps {
 		step := steps[i]
@@ -122,7 +124,7 @@ func (v *View) layoutBecoming(gtx layout.Context, e *env.Env, machine *store.Mac
 	if len(job.Log) > 0 {
 		children = append(children,
 			layout.Rigid(layout.Spacer{Height: 21}.Layout),
-			layout.Rigid(common.SectionTitle(e.Th, "Tool output", nil)),
+			layout.Rigid(common.SectionTitle(e.Th, i18n.T("Tool output"), nil)),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layoutJobLog(gtx, e, job.Log)
 			}),

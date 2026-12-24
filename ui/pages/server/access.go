@@ -3,6 +3,8 @@ package server
 import (
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -28,8 +30,8 @@ type accessTab struct {
 func (a *accessTab) Layout(gtx layout.Context, e *env.Env, server *store.Server) layout.Dimensions {
 	th := e.Th
 	return common.Stack(gtx, th.Sp.S5,
-		common.Section(th, "Signing in", func(gtx layout.Context) layout.Dimensions { return a.layoutWays(gtx, e, server) }),
-		common.Section(th, "Your keys", func(gtx layout.Context) layout.Dimensions { return a.layoutKeys(gtx, e, server.Alias) }),
+		common.Section(th, i18n.T("Signing in"), func(gtx layout.Context) layout.Dimensions { return a.layoutWays(gtx, e, server) }),
+		common.Section(th, i18n.T("Your keys"), func(gtx layout.Context) layout.Dimensions { return a.layoutKeys(gtx, e, server.Alias) }),
 	)
 }
 
@@ -52,32 +54,32 @@ func (a *accessTab) layoutWays(gtx layout.Context, e *env.Env, server *store.Ser
 			return b.Layout(gtx, th)
 		}
 	}
-	key := "SSH picks one, or your agent has it"
+	key := i18n.T("SSH picks one, or your agent has it")
 	if server.IdentityFile != "" {
 		key = server.IdentityFile
 	}
-	rows := []common.Row{{Title: "Key", Detail: key}}
-	password := common.Row{Title: "Password", Detail: "None kept. A key is safer.", Wide: true}
+	rows := []common.Row{{Title: i18n.T("Key"), Detail: key}}
+	password := common.Row{Title: i18n.T("Password"), Detail: i18n.T("None kept. A key is safer."), Wide: true}
 	switch {
 	case !e.Snap.Host.Keyring:
-		password.Detail = "Keeping one needs secret-tool, from libsecret."
+		password.Detail = i18n.T("Keeping one needs secret-tool, from libsecret.")
 	case kept:
-		password.Detail = "Kept in your keyring, never on a command line."
-		password.Control = button(&a.forget, "Forget it")
+		password.Detail = i18n.T("Kept in your keyring, never on a command line.")
+		password.Control = button(&a.forget, i18n.T("Forget it"))
 	default:
 		password.Control = func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(200))
-					a.password.Secret, a.password.Placeholder = true, "Password"
+					a.password.Secret, a.password.Placeholder = true, i18n.T("Password")
 					return a.password.Layout(gtx, th)
 				}),
-				layout.Rigid(button(&a.save, "Keep")),
+				layout.Rigid(button(&a.save, i18n.T("Keep"))),
 			)
 		}
 	}
 	rows = append(rows, password, common.Row{
-		Title: "Host key", Detail: "Known from the first connection. Forget it only when the server was reinstalled.", Control: button(&a.reset, "Forget…"),
+		Title: i18n.T("Host key"), Detail: i18n.T("Known from the first connection. Forget it only when the server was reinstalled."), Control: button(&a.reset, i18n.T("Forget…")),
 	})
 	return a.ways.Layout(gtx, th, rows...)
 }
@@ -107,18 +109,18 @@ func (a *accessTab) layoutKeys(gtx layout.Context, e *env.Env, alias string) lay
 			e.Ops.DeployKey(alias, key.Path)
 		}
 		rows = append(rows, common.Row{Title: key.Path, Detail: key.Fingerprint, Wide: true, Control: func(gtx layout.Context) layout.Dimensions {
-			b.Small, b.Kind, b.Icon, b.Label = true, kit.PlaqueTonal, icons.Upload, "Put on "+alias
+			b.Small, b.Kind, b.Icon, b.Label = true, kit.PlaqueTonal, icons.Upload, i18n.Tf("Put on %s", alias)
 			return b.Layout(gtx, th)
 		}})
 	}
 	for _, key := range e.Snap.Keys.Agent {
 		label := key.Comment
 		if label == "" {
-			label = key.Type + " key"
+			label = i18n.Tf("%s key", key.Type)
 		}
-		rows = append(rows, common.Row{Title: label, Detail: "In your agent, " + key.Fingerprint})
+		rows = append(rows, common.Row{Title: label, Detail: i18n.Tf("In your agent, %s", key.Fingerprint)})
 	}
-	rows = append(rows, common.Row{Title: "Make a new key", Detail: "An Ed25519 key in ~/.ssh.", Wide: true, Control: func(gtx layout.Context) layout.Dimensions {
+	rows = append(rows, common.Row{Title: i18n.T("Make a new key"), Detail: i18n.T("An Ed25519 key in ~/.ssh."), Wide: true, Control: func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(200))
@@ -126,7 +128,7 @@ func (a *accessTab) layoutKeys(gtx layout.Context, e *env.Env, alias string) lay
 				return a.keyName.Layout(gtx, th)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				a.makeKey.Small, a.makeKey.Kind, a.makeKey.Label = true, kit.PlaqueTonal, "Make"
+				a.makeKey.Small, a.makeKey.Kind, a.makeKey.Label = true, kit.PlaqueTonal, i18n.T("Make")
 				return a.makeKey.Layout(gtx, th)
 			}),
 		)

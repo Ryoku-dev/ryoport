@@ -3,6 +3,8 @@ package common
 import (
 	"image"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -83,7 +85,7 @@ func Top(gtx layout.Context, e *env.Env, title, rise, tools layout.Widget) layou
 		// the tabs say where one is, so they go before the last of the tools,
 		// which are in the menu too
 		line, lineCall = measure(rise, riseMost)
-		if over := line.X - free; over > 0 && set.X-over > gtx.Dp(200) {
+		if over := line.X - free; over > 0 && set.X-over > gtx.Dp(200) && len(i18n.Table()) == 0 {
 			set, setCall = measure(tools, set.X-over)
 			right, free = between()
 		}

@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -80,7 +82,7 @@ func (r *Run) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	header := func(gtx layout.Context) layout.Dimensions {
 		return r.header.Layout(gtx, e, common.HeaderContent{
-			Tone: model.ToneIdle, Mark: appkit.Icon(th, icons.Terminal, 28, th.R.Fg), Name: "Run a command", Outline: -1,
+			Tone: model.ToneIdle, Mark: appkit.Icon(th, icons.Terminal, 28, th.R.Fg), Name: i18n.T("Run a command"), Outline: -1,
 			Proof: []common.Span{{Text: targetWords(r.targets)}},
 			Acts:  func(gtx layout.Context) layout.Dimensions { return r.layoutClose(gtx, e) },
 		})
@@ -95,7 +97,7 @@ func (r *Run) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 }
 
 func (r *Run) layoutClose(gtx layout.Context, e *env.Env) layout.Dimensions {
-	r.close.Small, r.close.Kind, r.close.Icon, r.close.Label = true, kit.PlaqueTonal, icons.Close, "Close"
+	r.close.Small, r.close.Kind, r.close.Icon, r.close.Label = true, kit.PlaqueTonal, icons.Close, i18n.T("Close")
 	return r.close.Layout(gtx, e.Th)
 }
 
@@ -114,17 +116,17 @@ func (r *Run) layoutLog(gtx layout.Context, e *env.Env) layout.Dimensions {
 		e.Ops.RunCommand(alias, r.opened.Follow)
 	}
 	run, ok := latestRun(e.Snap.Runs, alias, r.opened.Seed)
-	proof := "Reading it on " + alias + "."
+	proof := i18n.Tf("Reading it on %s.", alias)
 	if ok && run.Results[0].Done {
-		proof = "On " + alias + ", read " + format.Ago(run.Started, e.Now) + "."
+		proof = i18n.Tf("On %s, read %s.", alias, format.Ago(run.Started, e.Now))
 	}
 	header := func(gtx layout.Context) layout.Dimensions {
 		return r.header.Layout(gtx, e, common.HeaderContent{
 			Tone: model.ToneIdle, Mark: appkit.Icon(th, icons.Description, 28, th.R.Fg), Name: r.opened.Title, Outline: -1,
 			Proof: []common.Span{{Text: proof}},
 			Acts: func(gtx layout.Context) layout.Dimensions {
-				r.reread.Small, r.reread.Kind, r.reread.Icon, r.reread.Label = true, kit.PlaqueTonal, icons.Refresh, "Read again"
-				r.follow.Small, r.follow.Kind, r.follow.Icon, r.follow.Label = true, kit.PlaqueTonal, icons.Terminal, "Follow"
+				r.reread.Small, r.reread.Kind, r.reread.Icon, r.reread.Label = true, kit.PlaqueTonal, icons.Refresh, i18n.T("Read again")
+				r.follow.Small, r.follow.Kind, r.follow.Icon, r.follow.Label = true, kit.PlaqueTonal, icons.Terminal, i18n.T("Follow")
 				return common.Acts(gtx, th.Sp.S2,
 					func(gtx layout.Context) layout.Dimensions { return r.reread.Layout(gtx, th) },
 					func(gtx layout.Context) layout.Dimensions { return r.follow.Layout(gtx, th) },
@@ -180,13 +182,13 @@ func (r *Run) chip(key string) *kit.Plaque {
 func targetWords(targets []string) string {
 	switch len(targets) {
 	case 0:
-		return "Choose the servers it runs on."
+		return i18n.T("Choose the servers it runs on.")
 	case 1:
-		return "On " + targets[0] + "."
+		return i18n.Tf("On %s.", targets[0])
 	case 2, 3, 4:
-		return "On " + strings.Join(targets[:len(targets)-1], ", ") + " and " + targets[len(targets)-1] + "."
+		return i18n.Tf("On %s and %s.", strings.Join(targets[:len(targets)-1], ", "), targets[len(targets)-1])
 	}
-	return "On " + strconv.Itoa(len(targets)) + " servers at once."
+	return i18n.Tf("On %s servers at once.", strconv.Itoa(len(targets)))
 }
 
 // Set is servers one goes to together.
@@ -198,7 +200,7 @@ type Set struct {
 // Sets are all servers and then the reader's own groups of them. One server
 // is no set.
 func Sets(s *store.Snapshot) []Set {
-	all := Set{Name: "All servers"}
+	all := Set{Name: i18n.T("All servers")}
 	groups := make(map[string][]string)
 	for _, r := range s.Resources {
 		if r.Kind != model.KindServer {
@@ -220,7 +222,7 @@ func (r *Run) layoutForm(gtx layout.Context, e *env.Env, command string) layout.
 	th := e.Th
 	var chips, sets []layout.Widget
 	for _, set := range Sets(e.Snap) {
-		chip := r.chip("set " + set.Name)
+		chip := r.chip(i18n.Tf("set %s", set.Name))
 		// pressed again, a set whose servers are all chosen lets them go
 		on := !slices.ContainsFunc(set.Aliases, func(alias string) bool { return !slices.Contains(r.targets, alias) })
 		if chip.Clicked(gtx) {
@@ -271,7 +273,7 @@ func (r *Run) layoutForm(gtx layout.Context, e *env.Env, command string) layout.
 	if !r.open {
 		groups = nil
 		chips = append(chips, func(gtx layout.Context) layout.Dimensions {
-			r.choose.Small, r.choose.Kind, r.choose.Icon, r.choose.Label = true, kit.PlaqueQuiet, icons.Dns, "Choose other servers"
+			r.choose.Small, r.choose.Kind, r.choose.Icon, r.choose.Label = true, kit.PlaqueQuiet, icons.Dns, i18n.T("Choose other servers")
 			return r.choose.Layout(gtx, th)
 		})
 	}
@@ -279,16 +281,16 @@ func (r *Run) layoutForm(gtx layout.Context, e *env.Env, command string) layout.
 		groups,
 		func(gtx layout.Context) layout.Dimensions { return common.Acts(gtx, th.Sp.S2, chips...) },
 		func(gtx layout.Context) layout.Dimensions {
-			r.command.Mono, r.command.Label, r.command.Placeholder = true, "Command", "uptime"
-			r.command.Help = "Enter runs it. It may not ask anything back, so run those in a terminal."
+			r.command.Mono, r.command.Label, r.command.Placeholder = true, i18n.T("Command"), "uptime"
+			r.command.Help = i18n.T("Enter runs it. It may not ask anything back, so run those in a terminal.")
 			return r.command.Layout(gtx, th)
 		},
 		func(gtx layout.Context) layout.Dimensions {
 			if command == "" || len(r.targets) == 0 {
 				gtx = gtx.Disabled()
 			}
-			r.send.Kind, r.send.Icon, r.send.Label = kit.PlaqueGold, icons.PlayArrow, "Run"
-			r.inside.Kind, r.inside.Icon, r.inside.Label = kit.PlaqueTonal, icons.Terminal, "Run in a terminal"
+			r.send.Kind, r.send.Icon, r.send.Label = kit.PlaqueGold, icons.PlayArrow, i18n.T("Run")
+			r.inside.Kind, r.inside.Icon, r.inside.Label = kit.PlaqueTonal, icons.Terminal, i18n.T("Run in a terminal")
 			return common.Acts(gtx, th.Sp.S2,
 				func(gtx layout.Context) layout.Dimensions { return r.send.Layout(gtx, th) },
 				func(gtx layout.Context) layout.Dimensions { return r.inside.Layout(gtx, th) },
@@ -315,7 +317,7 @@ func (r *Run) results(gtx layout.Context, e *env.Env, run store.Run) layout.Widg
 		return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
 			layout.Rigid(kit.Text(th, th.T.Caption, th.R.Fg3, format.Ago(run.Started, e.Now))),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				again.Small, again.Kind, again.Icon, again.Label = true, kit.PlaqueQuiet, icons.Refresh, "Run again"
+				again.Small, again.Kind, again.Icon, again.Label = true, kit.PlaqueQuiet, icons.Refresh, i18n.T("Run again")
 				return again.Layout(gtx, th)
 			}),
 		)
@@ -336,7 +338,7 @@ func (r *Run) answer(gtx layout.Context, e *env.Env, key string, result store.Ru
 	}
 	output := strings.TrimRight(result.Output, "\n")
 	if button.Clicked(gtx) {
-		e.Nav.Copy("what "+result.Alias+" answered", output)
+		e.Nav.Copy(i18n.Tf("what %s answered", result.Alias), output)
 	}
 	tone, says := answerWords(result)
 	text := output
@@ -366,7 +368,7 @@ func (r *Run) answer(gtx layout.Context, e *env.Env, key string, result store.Ru
 							if output == "" {
 								return layout.Dimensions{}
 							}
-							button.Small, button.Kind, button.Icon, button.Description = true, kit.PlaqueQuiet, icons.ContentCopy, "Copy what it answered"
+							button.Small, button.Kind, button.Icon, button.Description = true, kit.PlaqueQuiet, icons.ContentCopy, i18n.T("Copy what it answered")
 							return button.Layout(gtx, th)
 						}),
 					)
@@ -400,13 +402,13 @@ func column(set bool, width unit.Dp, w layout.Widget) layout.Widget {
 func answerWords(result store.RunResult) (model.Tone, string) {
 	switch {
 	case !result.Done:
-		return model.ToneBusy, "Running"
+		return model.ToneBusy, i18n.T("Running")
 	case result.Error != "":
-		return model.ToneBad, "Did not finish"
+		return model.ToneBad, i18n.T("Did not finish")
 	case result.Exit != 0:
-		return model.ToneBad, "Failed, exit " + strconv.Itoa(result.Exit)
+		return model.ToneBad, i18n.Tf("Failed, exit %s", strconv.Itoa(result.Exit))
 	case strings.TrimSpace(result.Output) == "":
-		return model.ToneAlive, "Done, no output"
+		return model.ToneAlive, i18n.T("Done, no output")
 	}
-	return model.ToneAlive, "Done"
+	return model.ToneAlive, i18n.T("Done")
 }

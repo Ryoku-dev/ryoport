@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/f32"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -307,7 +309,7 @@ func (p *promptOverlay) Layout(gtx layout.Context, e *env.Env) {
 	}
 	p.dialog.Layout(gtx, e.Th, asked.Title, body,
 		func(gtx layout.Context) layout.Dimensions {
-			p.cancel.Kind, p.cancel.Label = kit.PlaqueQuiet, "Cancel"
+			p.cancel.Kind, p.cancel.Label = kit.PlaqueQuiet, i18n.T("Cancel")
 			return p.cancel.Layout(gtx, e.Th)
 		},
 		func(gtx layout.Context) layout.Dimensions {
@@ -336,38 +338,38 @@ var helpKeys = [...]struct {
 	title string
 	keys  [][2]string
 }{
-	{"Anywhere", [][2]string{
-		{"/ or Ctrl K", "Find or do anything"},
-		{"Tab", "Keep the list to what was typed"},
-		{"Ctrl 1 to 6", "Go to a section"},
-		{"Ctrl N", "Make or add something"},
-		{"Ctrl S", "Save the open form"},
-		{"Ctrl R", "Check everything again"},
-		{"Esc", "Go back one step"},
-		{"Alt ←", "Go to where you were before"},
-		{"?", "This list"},
+	{i18n.T("Anywhere"), [][2]string{
+		{i18n.T("/ or Ctrl K"), i18n.T("Find or do anything")},
+		{"Tab", i18n.T("Keep the list to what was typed")},
+		{i18n.T("Ctrl 1 to 6"), i18n.T("Go to a section")},
+		{"Ctrl N", i18n.T("Make or add something")},
+		{"Ctrl S", i18n.T("Save the open form")},
+		{"Ctrl R", i18n.T("Check everything again")},
+		{"Esc", i18n.T("Go back one step")},
+		{"Alt ←", i18n.T("Go to where you were before")},
+		{"?", i18n.T("This list")},
 	}},
-	{"In a list", [][2]string{
-		{"↑ ↓ or J K", "Move"},
-		{"Enter", "Show the details"},
-		{"Ctrl Enter", "Start, open or connect"},
-		{"X", "Choose several rows"},
-		{"Ctrl A", "Choose every row"},
-		{"M", "Show everything it can do"},
+	{i18n.T("In a list"), [][2]string{
+		{i18n.T("↑ ↓ or J K"), i18n.T("Move")},
+		{"Enter", i18n.T("Show the details")},
+		{"Ctrl Enter", i18n.T("Start, open or connect")},
+		{"X", i18n.T("Choose several rows")},
+		{"Ctrl A", i18n.T("Choose every row")},
+		{"M", i18n.T("Show everything it can do")},
 	}},
-	{"On the current row", [][2]string{
-		{"S", "Start or stop"},
-		{"R", "Restart; on a server, run a command"},
-		{"P", "Pause or resume"},
-		{"T", "Terminal"},
-		{"O", "Open its window or web page"},
-		{"G", "Give control back to an agent"},
-		{"L", "Logs"},
-		{"F", "Files or folder"},
-		{"E", "Change its settings"},
-		{"B", "Take a snapshot"},
-		{"C", "Clone a machine"},
-		{"Del", "Delete or remove"},
+	{i18n.T("On the current row"), [][2]string{
+		{"S", i18n.T("Start or stop")},
+		{"R", i18n.T("Restart; on a server, run a command")},
+		{"P", i18n.T("Pause or resume")},
+		{"T", i18n.T("Terminal")},
+		{"O", i18n.T("Open its window or web page")},
+		{"G", i18n.T("Give control back to an agent")},
+		{"L", i18n.T("Logs")},
+		{"F", i18n.T("Files or folder")},
+		{"E", i18n.T("Change its settings")},
+		{"B", i18n.T("Take a snapshot")},
+		{"C", i18n.T("Clone a machine")},
+		{"Del", i18n.T("Delete or remove")},
 	}},
 }
 
@@ -419,17 +421,21 @@ func (h *helpOverlay) Layout(gtx layout.Context, e *env.Env) {
 			})
 		}
 		if wide {
-			return layout.Flex{Gap: gtx.Dp(e.Th.Sp.S6)}.Layout(gtx,
-				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return common.Stack(gtx, 0, func(gtx layout.Context) layout.Dimensions { return group(gtx, 0) }, func(gtx layout.Context) layout.Dimensions { return group(gtx, 1) })
-				}),
-				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return group(gtx, 2) }),
-			)
+			// longer words wrap to more lines than fit, so it scrolls then
+			columns := layout.Flex{Gap: gtx.Dp(e.Th.Sp.S6)}
+			return h.list.Layout(gtx, 1, func(gtx layout.Context, _ int) layout.Dimensions {
+				return columns.Layout(gtx,
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return common.Stack(gtx, 0, func(gtx layout.Context) layout.Dimensions { return group(gtx, 0) }, func(gtx layout.Context) layout.Dimensions { return group(gtx, 1) })
+					}),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return group(gtx, 2) }),
+				)
+			})
 		}
 		return h.list.Layout(gtx, len(helpKeys), group)
 	}
-	h.dialog.Layout(gtx, e.Th, "Keys", body, func(gtx layout.Context) layout.Dimensions {
-		h.close.Kind, h.close.Label = kit.PlaqueGold, "Close"
+	h.dialog.Layout(gtx, e.Th, i18n.T("Keys"), body, func(gtx layout.Context) layout.Dimensions {
+		h.close.Kind, h.close.Label = kit.PlaqueGold, i18n.T("Close")
 		return h.close.Layout(gtx, e.Th)
 	})
 	if !h.dialog.Open {

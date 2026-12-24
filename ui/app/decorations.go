@@ -3,6 +3,8 @@ package app
 import (
 	"image"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	gioapp "gioui.org/app"
 	"gioui.org/io/system"
 	"gioui.org/layout"
@@ -37,15 +39,15 @@ func (d *decorations) Layout(gtx layout.Context, th *theme.Theme, mode gioapp.Wi
 		d.close.Small = true
 		maximizeIcon := icons.CropSquare
 		maximizeAction := system.ActionMaximize
-		maximizeLabel := "Maximize"
+		maximizeLabel := i18n.T("Maximize")
 		if mode == gioapp.Maximized {
 			maximizeIcon = icons.FilterNone
 			maximizeAction = system.ActionUnmaximize
-			maximizeLabel = "Restore"
+			maximizeLabel = i18n.T("Restore")
 		}
 		dims := (layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(unit.Dp(4))}).Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				d.minimize.Kind, d.minimize.Icon, d.minimize.Description = kit.PlaqueQuiet, icons.Remove, "Minimize"
+				d.minimize.Kind, d.minimize.Icon, d.minimize.Description = kit.PlaqueQuiet, icons.Remove, i18n.T("Minimize")
 				return d.minimize.Layout(gtx, th)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -53,7 +55,7 @@ func (d *decorations) Layout(gtx layout.Context, th *theme.Theme, mode gioapp.Wi
 				return d.maximize.Layout(gtx, th)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				d.close.Kind, d.close.Icon, d.close.Description = kit.PlaqueQuiet, icons.Close, "Close"
+				d.close.Kind, d.close.Icon, d.close.Description = kit.PlaqueQuiet, icons.Close, i18n.T("Close")
 				return d.close.Layout(gtx, th)
 			}),
 		)

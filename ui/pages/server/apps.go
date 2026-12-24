@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
 
 	"gioui.org/layout"
@@ -57,11 +59,11 @@ func (a *appsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server) l
 		rows[i] = appRow(e, app, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S1)}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					a.open[i].Small, a.open[i].Kind, a.open[i].Icon, a.open[i].Label = true, kit.PlaqueTonal, icons.OpenInNew, "Open"
+					a.open[i].Small, a.open[i].Kind, a.open[i].Icon, a.open[i].Label = true, kit.PlaqueTonal, icons.OpenInNew, i18n.T("Open")
 					return a.open[i].Layout(gtx, th)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					remove.Small, remove.Kind, remove.Icon, remove.Description = true, kit.PlaqueQuiet, icons.Close, "Take "+app.Name+" off this list"
+					remove.Small, remove.Kind, remove.Icon, remove.Description = true, kit.PlaqueQuiet, icons.Close, i18n.Tf("Take %s off this list", app.Name)
 					return remove.Layout(gtx, th)
 				}),
 			)
@@ -84,14 +86,14 @@ func (a *appsTab) Layout(gtx layout.Context, e *env.Env, server *store.Server) l
 		title string
 		kind  model.Kind
 		list  *hostedList
-	}{{"Containers", model.KindHostedContainer, &a.containers}, {"Machines", model.KindHostedMachine, &a.machines}} {
+	}{{i18n.T("Containers"), model.KindHostedContainer, &a.containers}, {i18n.T("Machines"), model.KindHostedMachine, &a.machines}} {
 		if guests := hosted(server, sort.kind); len(guests) > 0 {
 			parts = append(parts, common.Section(th, sort.title, func(gtx layout.Context) layout.Dimensions {
 				return sort.list.Layout(gtx, e, guests)
 			}))
 		}
 	}
-	return common.Stack(gtx, th.Sp.S5, append(parts, common.Section(th, "Web apps", apps))...)
+	return common.Stack(gtx, th.Sp.S5, append(parts, common.Section(th, i18n.T("Web apps"), apps))...)
 }
 
 // addRow is the line for one more web app.
@@ -114,11 +116,11 @@ func (a *appsTab) addRow(gtx layout.Context, e *env.Env, server *store.Server) c
 			return f.Layout(gtx, th)
 		})
 	}
-	return common.Row{Title: "Add a web app", Detail: "Ryoport checks that it answers.", Wide: true, Control: func(gtx layout.Context) layout.Dimensions {
+	return common.Row{Title: i18n.T("Add a web app"), Detail: i18n.T("Ryoport checks that it answers."), Wide: true, Control: func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-			field(&a.name, "Photos", 90), field(&a.url, "https://…", 140),
+			field(&a.name, i18n.T("Photos"), 90), field(&a.url, "https://…", 140),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				a.add.Small, a.add.Kind, a.add.Label = true, kit.PlaqueTonal, "Add"
+				a.add.Small, a.add.Kind, a.add.Label = true, kit.PlaqueTonal, i18n.T("Add")
 				return a.add.Layout(gtx, th)
 			}),
 		)
@@ -134,13 +136,13 @@ func appFrom(name, address string, have []remote.App) (remote.App, string) {
 	}
 	parsed, err := url.Parse(address)
 	if err != nil || parsed.Host == "" || parsed.Scheme != "http" && parsed.Scheme != "https" {
-		return remote.App{}, "Write the address as in the browser, such as https://photos.example.org."
+		return remote.App{}, i18n.T("Write the address as in the browser, such as https://photos.example.org.")
 	}
 	if name == "" {
 		name = parsed.Hostname()
 	}
 	if slices.ContainsFunc(have, func(app remote.App) bool { return app.Name == name }) {
-		return remote.App{}, "There is a web app called " + name + " already."
+		return remote.App{}, i18n.Tf("There is a web app called %s already.", name)
 	}
 	return remote.App{Name: name, URL: address}, ""
 }
@@ -155,7 +157,7 @@ func appRow(e *env.Env, app remote.AppCheck, action layout.Widget) common.Row {
 
 // stateRow is something a server runs, its state and the action on it.
 func stateRow(e *env.Env, name, state, detail string, action layout.Widget) common.Row {
-	tone, word := appkit.Tone(serviceStatusTone(state)), displayWord(state)
+	tone, word := appkit.Tone(serviceStatusTone(state)), common.Word(state)
 	control := func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S4)}.Layout(gtx,
 			layout.Rigid(kit.Claim(e.Th, tone, word)),
@@ -163,11 +165,4 @@ func stateRow(e *env.Env, name, state, detail string, action layout.Widget) comm
 		)
 	}
 	return common.Row{Title: name, Detail: detail, Control: control, Wide: true}
-}
-
-func displayWord(value string) string {
-	if value == "" {
-		return ""
-	}
-	return strings.ToUpper(value[:1]) + value[1:]
 }

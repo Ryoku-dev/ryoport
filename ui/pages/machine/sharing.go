@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/widget"
 
@@ -48,12 +50,12 @@ func (s *sharingState) reset() {
 func (v *View) layoutSharing(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Dimensions {
 	th := e.Th
 	if machine == nil {
-		return kit.Text(th, th.T.Body, th.R.Fg2, "Sharing details are not available.")(gtx)
+		return kit.Text(th, th.T.Body, th.R.Fg2, i18n.T("Sharing details are not available."))(gtx)
 	}
 	return common.Stack(gtx, th.Sp.S5,
-		common.Section(th, "Shared folder", func(gtx layout.Context) layout.Dimensions { return v.layoutFolder(gtx, e, resource, machine) }),
-		common.Section(th, "Forwarded ports", func(gtx layout.Context) layout.Dimensions { return v.layoutPorts(gtx, e, resource, machine) }),
-		common.Section(th, "USB devices", func(gtx layout.Context) layout.Dimensions { return v.layoutUSB(gtx, e, resource, machine) }),
+		common.Section(th, i18n.T("Shared folder"), func(gtx layout.Context) layout.Dimensions { return v.layoutFolder(gtx, e, resource, machine) }),
+		common.Section(th, i18n.T("Forwarded ports"), func(gtx layout.Context) layout.Dimensions { return v.layoutPorts(gtx, e, resource, machine) }),
+		common.Section(th, i18n.T("USB devices"), func(gtx layout.Context) layout.Dimensions { return v.layoutUSB(gtx, e, resource, machine) }),
 	)
 }
 
@@ -96,12 +98,12 @@ func (v *View) layoutPorts(gtx layout.Context, e *env.Env, resource model.Resour
 		if remove.Clicked(gtx) {
 			e.Ops.RemoveForward(resource.Name, spec)
 		}
-		rows = append(rows, common.Row{Title: "localhost:" + forward.Host, Detail: "Leads to port " + forward.Guest + " in " + resource.Name, Control: func(gtx layout.Context) layout.Dimensions {
-			remove.Small, remove.Kind, remove.Icon, remove.Description = true, kit.PlaqueQuiet, icons.Close, "Stop forwarding port "+forward.Host
+		rows = append(rows, common.Row{Title: "localhost:" + forward.Host, Detail: i18n.Tf("Leads to port %s in %s", forward.Guest, resource.Name), Control: func(gtx layout.Context) layout.Dimensions {
+			remove.Small, remove.Kind, remove.Icon, remove.Description = true, kit.PlaqueQuiet, icons.Close, i18n.Tf("Stop forwarding port %s", forward.Host)
 			return remove.Layout(gtx, th)
 		}})
 	}
-	rows = append(rows, common.Row{Title: "Forward a port", Detail: "Opens a port of this computer that leads into " + resource.Name + ".", Wide: true, Control: func(gtx layout.Context) layout.Dimensions {
+	rows = append(rows, common.Row{Title: i18n.T("Forward a port"), Detail: i18n.Tf("Opens a port of this computer that leads into %s.", resource.Name), Wide: true, Control: func(gtx layout.Context) layout.Dimensions {
 		field := func(f *kit.TextField, label, example string) layout.FlexChild {
 			return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(92))
@@ -111,10 +113,10 @@ func (v *View) layoutPorts(gtx layout.Context, e *env.Env, resource model.Resour
 			})
 		}
 		return layout.Flex{Alignment: layout.End, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-			field(&s.host, "Port here", "8080"),
-			field(&s.guest, "Its port", "80"),
+			field(&s.host, i18n.T("Port here"), "8080"),
+			field(&s.guest, i18n.T("Its port"), "80"),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				s.add.Kind, s.add.Icon, s.add.Label = kit.PlaqueTonal, icons.Add, "Add"
+				s.add.Kind, s.add.Icon, s.add.Label = kit.PlaqueTonal, icons.Add, i18n.T("Add")
 				return s.add.Layout(gtx, th)
 			}),
 		)
@@ -143,11 +145,11 @@ func forwardFrom(host, guest string, have []vm.PortForward) (spec, problem strin
 	to, err2 := strconv.Atoi(guest)
 	switch {
 	case err1 != nil || err2 != nil || from < 1 || to < 1 || from > 65535 || to > 65535:
-		return "", "Use port numbers from 1 to 65535, such as 8080 and 80."
+		return "", i18n.T("Use port numbers from 1 to 65535, such as 8080 and 80.")
 	case from < 1024:
-		return "", "Ports below 1024 on this computer need an administrator. Use " + strconv.Itoa(8000+from) + ", for example."
+		return "", i18n.Tf("Ports below 1024 on this computer need an administrator. Use %s, for example.", strconv.Itoa(8000+from))
 	case slices.ContainsFunc(have, func(f vm.PortForward) bool { return f.Host == strconv.Itoa(from) }):
-		return "", "Port " + host + " of this computer already leads into this machine."
+		return "", i18n.Tf("Port %s of this computer already leads into this machine.", host)
 	}
 	return strconv.Itoa(from) + ":" + strconv.Itoa(to), ""
 }
@@ -156,12 +158,12 @@ func (v *View) layoutFolder(gtx layout.Context, e *env.Env, resource model.Resou
 	th, s, name := e.Th, &v.sharing, resource.Name
 	home, _ := os.UserHomeDir()
 	shared := machine.Shared != "none"
-	title, detail := "Your Public folder", "Windows and most Linux guests show it under Network."
+	title, detail := i18n.T("Your Public folder"), i18n.T("Windows and most Linux guests show it under Network.")
 	if shared && machine.Shared != "" {
 		title = machine.Shared
 	}
 	if !shared {
-		title, detail = "Nothing is shared", name+" sees no folder of this computer."
+		title, detail = i18n.T("Nothing is shared"), i18n.Tf("%s sees no folder of this computer.", name)
 	}
 	if s.change.Clicked(gtx) {
 		value := machine.Shared
@@ -172,7 +174,7 @@ func (v *View) layoutFolder(gtx layout.Context, e *env.Env, resource model.Resou
 			}
 		}
 		e.Nav.AskText(env.Prompt{
-			Title: "Share a folder with " + name, Body: "The system inside can read and change everything in it.", Label: "Folder", Placeholder: "Such as ~/Projects", Value: value, Action: "Share folder",
+			Title: i18n.Tf("Share a folder with %s", name), Body: i18n.T("The system inside can read and change everything in it."), Label: i18n.T("Folder"), Placeholder: i18n.T("Such as ~/Projects"), Value: value, Action: i18n.T("Share folder"),
 			Check: checkFolder(home),
 			Run:   func(path string) { e.Ops.SetConfig(name, "public_dir", expand(home, path)) },
 		})
@@ -191,17 +193,17 @@ func (v *View) layoutFolder(gtx layout.Context, e *env.Env, resource model.Resou
 	}
 	rows := []common.Row{
 		{Title: title, Detail: detail, Wide: true, Control: func(gtx layout.Context) layout.Dimensions {
-			children := []layout.FlexChild{layout.Rigid(button(&s.change, "Choose…", icons.FolderOpen))}
+			children := []layout.FlexChild{layout.Rigid(button(&s.change, i18n.T("Choose…"), icons.FolderOpen))}
 			if shared {
-				children = append(children, layout.Rigid(button(&s.off, "Share nothing", icons.Close)))
+				children = append(children, layout.Rigid(button(&s.off, i18n.T("Share nothing"), icons.Close)))
 			}
 			return layout.Flex{Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx, children...)
 		}},
-		{Title: "Its own files", Detail: machine.Dir, Control: func(gtx layout.Context) layout.Dimensions {
+		{Title: i18n.T("Its own files"), Detail: machine.Dir, Control: func(gtx layout.Context) layout.Dimensions {
 			if machine.Dir == "" {
 				gtx = gtx.Disabled()
 			}
-			return button(&s.open, "Open", icons.FolderOpen)(gtx)
+			return button(&s.open, i18n.T("Open"), icons.FolderOpen)(gtx)
 		}},
 	}
 	return s.folder.Layout(gtx, th, rows...)
@@ -219,10 +221,10 @@ func checkFolder(home string) func(string) string {
 	return func(path string) string {
 		path = expand(home, path)
 		if !filepath.IsAbs(path) {
-			return "Write the whole path, such as ~/Projects."
+			return i18n.T("Write the whole path, such as ~/Projects.")
 		}
 		if info, err := os.Stat(path); err != nil || !info.IsDir() {
-			return "There is no such folder."
+			return i18n.T("There is no such folder.")
 		}
 		return ""
 	}
@@ -231,7 +233,7 @@ func checkFolder(home string) func(string) string {
 func (v *View) layoutUSB(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Dimensions {
 	th, s := e.Th, &v.sharing
 	if len(machine.USB) == 0 {
-		return common.OnCard(th, common.Quiet(th, th.T.Body, "No USB devices are plugged into this computer that a machine could use."))(gtx)
+		return common.OnCard(th, common.Quiet(th, th.T.Body, i18n.T("No USB devices are plugged into this computer that a machine could use.")))(gtx)
 	}
 	if s.usb == nil {
 		s.usb = make(map[string]*usbSwitch)
@@ -244,15 +246,15 @@ func (v *View) layoutUSB(gtx layout.Context, e *env.Env, resource model.Resource
 			control.Value = device.Assigned
 			s.usb[device.ID] = control
 		}
-		detail := "Used by this computer"
+		detail := i18n.T("Used by this computer")
 		if device.Assigned {
-			detail = "Handed to " + resource.Name + " while it runs"
+			detail = i18n.Tf("Handed to %s while it runs", resource.Name)
 			if machine.RestartToApply {
-				detail = "Goes to " + resource.Name + " when it restarts"
+				detail = i18n.Tf("Goes to %s when it restarts", resource.Name)
 			}
 		}
 		if device.Barred {
-			detail = "This account may not open it, so a machine can't either. A udev rule for " + device.ID + " changes that."
+			detail = i18n.Tf("This account may not open it, so a machine can't either. A udev rule for %s changes that.", device.ID)
 		}
 		rows[i] = common.Row{Title: device.Name, Detail: detail, Control: func(gtx layout.Context) layout.Dimensions {
 			before := control.Value
@@ -263,7 +265,7 @@ func (v *View) layoutUSB(gtx layout.Context, e *env.Env, resource model.Resource
 			if control.Value && needed.MatchString(device.Name) {
 				control.Value = before
 				e.Nav.Ask(env.Confirm{
-					Title: "Hand over " + device.Name + "?", Body: "This computer cannot use it while " + resource.Name + " runs. If it is your only keyboard, mouse or way online, you are without it until then.", Action: "Hand it over", Safe: true,
+					Title: i18n.Tf("Hand over %s?", device.Name), Body: i18n.Tf("This computer cannot use it while %s runs. If it is your only keyboard, mouse or way online, you are without it until then.", resource.Name), Action: i18n.T("Hand it over"), Safe: true,
 					Run: func() { e.Ops.SetUSB(resource.Name, device.ID, true) },
 				})
 				return dims

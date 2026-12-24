@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -56,7 +58,7 @@ func (o *overviewTab) lastWords(e *env.Env, r model.Resource, c *store.Container
 		o.read, o.readAt = r.ID, e.Now
 		e.Ops.RefreshContainerLogs(r.ID.Key(), logTail)
 	}
-	title, lines := "The last it said", c.Logs
+	title, lines := i18n.T("The last it said"), c.Logs
 	if fleet.IsProblem(r) {
 		var wrong []docker.LogLine
 		for _, line := range c.Logs {
@@ -65,7 +67,7 @@ func (o *overviewTab) lastWords(e *env.Env, r model.Resource, c *store.Container
 			}
 		}
 		if len(wrong) > 0 {
-			title, lines = "Its last errors", wrong
+			title, lines = i18n.T("Its last errors"), wrong
 		}
 	}
 	return title, lines[max(0, len(lines)-most):]
@@ -77,7 +79,7 @@ func (o *overviewTab) wholeLog(e *env.Env) layout.Widget {
 			e.Nav.SetTab(model.KindContainer, tabLogs)
 			gtx.Execute(op.InvalidateCmd{})
 		}
-		o.log.Small, o.log.Kind, o.log.Icon, o.log.Label = true, kit.PlaqueQuiet, icons.Description, "The whole log"
+		o.log.Small, o.log.Kind, o.log.Icon, o.log.Label = true, kit.PlaqueQuiet, icons.Description, i18n.T("The whole log")
 		return o.log.Layout(gtx, e.Th)
 	}
 }
@@ -161,7 +163,7 @@ func (o *overviewTab) layoutEnd(gtx layout.Context, e *env.Env, r model.Resource
 	high := layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return common.Stack(gtx, th.Sp.S1, append([]layout.Widget{func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, kit.Text(th, th.T.Title, th.R.Fg, "The last it said")), layout.Rigid(o.wholeLog(e)))
+				layout.Flexed(1, kit.Text(th, th.T.Title, th.R.Fg, i18n.T("The last it said"))), layout.Rigid(o.wholeLog(e)))
 		}}, logRows(e, lines, 1)...)...)
 	}).Size.Y
 	log := inside.Stop()
@@ -181,13 +183,13 @@ func (o *overviewTab) layoutLand(gtx layout.Context, e *env.Env, r model.Resourc
 		return common.Still(gtx, e, r, claim)
 	}
 	stats := c.Stats
-	readings := []common.Reading{{What: "of " + countWord(max(stats.OnlineCPUs, 1), "core", "cores"), Series: cpu, Words: format.Percent}}
+	readings := []common.Reading{{What: ofCores(max(stats.OnlineCPUs, 1)), Series: cpu, Words: format.Percent}}
 	if cpu == nil {
-		readings[0].Value = "Measuring"
+		readings[0].Value = i18n.T("Measuring")
 	}
-	memory := common.Reading{What: "memory", Value: format.Bytes(int64(stats.MemoryUsed)), Share: -1}
+	memory := common.Reading{What: i18n.T("memory"), Value: format.Bytes(int64(stats.MemoryUsed)), Share: -1}
 	if limit := float64(stats.MemoryLimit); limit > 0 {
-		memory.What, memory.Share = "of "+format.Bytes(int64(limit))+" memory", float64(stats.MemoryUsed)/limit
+		memory.What, memory.Share = i18n.Tf("of %s memory", format.Bytes(int64(limit))), float64(stats.MemoryUsed)/limit
 		if mem != nil {
 			memory.Series, memory.Words = mem, func(share float64) string { return format.Bytes(int64(share * limit)) }
 		}
@@ -196,7 +198,7 @@ func (o *overviewTab) layoutLand(gtx layout.Context, e *env.Env, r model.Resourc
 		now, _ := lastRate(e, r.ID, metric)
 		return common.Reading{What: what, Value: format.Rate(now), Share: -1}
 	}
-	readings = append(readings, memory, rate(model.MetricNet, "network"), rate(model.MetricDisk, "disk"))
+	readings = append(readings, memory, rate(model.MetricNet, i18n.T("network")), rate(model.MetricDisk, i18n.T("disk")))
 	return o.load.Layout(gtx, e, readings, cpu, mem)
 }
 
@@ -210,7 +212,7 @@ func (o *overviewTab) ready(gtx layout.Context, e *env.Env, r model.Resource, c 
 			e.Ops.OpenContainerPort(r.ID.Key(), port)
 		}
 		if o.ports[i].copy.Clicked(gtx) {
-			e.Nav.Copy("the address", "localhost:"+strconv.Itoa(port.HostPort))
+			e.Nav.Copy(i18n.T("the address"), "localhost:"+strconv.Itoa(port.HostPort))
 		}
 	}
 }
@@ -222,10 +224,10 @@ func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, c
 		return common.LoadCard(th, func(gtx layout.Context) layout.Dimensions { return o.layoutLand(gtx, e, r, c) })(gtx)
 	}
 	if c.State != "running" {
-		load = common.Section(th, "Load", func(gtx layout.Context) layout.Dimensions {
+		load = common.Section(th, i18n.T("Load"), func(gtx layout.Context) layout.Dimensions {
 			return appkit.Card(gtx, th, th.Cut.Mid, func(gtx layout.Context) layout.Dimensions {
 				return layout.UniformInset(th.Sp.S4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, "Not running. CPU, memory and traffic show here while it runs.")
+					return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, i18n.T("Not running. CPU, memory and traffic show here while it runs."))
 				})
 			})
 		})
@@ -239,14 +241,14 @@ func (o *overviewTab) layoutFacts(gtx layout.Context, e *env.Env, r model.Resour
 	th := e.Th
 	var traffic layout.Widget
 	if c.State == "running" && c.Stats != nil {
-		traffic = common.Section(th, "Traffic", common.Facts(th, trafficFacts(c)))
+		traffic = common.Section(th, i18n.T("Traffic"), common.Facts(th, trafficFacts(c)))
 	}
 	return common.Stack(gtx, th.Sp.S5,
-		common.Section(th, "Ports", func(gtx layout.Context) layout.Dimensions { return o.layoutPorts(gtx, e, c) }),
+		common.Section(th, i18n.T("Ports"), func(gtx layout.Context) layout.Dimensions { return o.layoutPorts(gtx, e, c) }),
 		o.composeProject(gtx, e, c),
 		traffic,
-		common.Section(th, "About", common.Facts(th, aboutFacts(c, e))),
-		common.Section(th, "Networks", func(gtx layout.Context) layout.Dimensions { return layoutNetworks(gtx, e, c) }),
+		common.Section(th, i18n.T("About"), common.Facts(th, aboutFacts(c, e))),
+		common.Section(th, i18n.T("Networks"), func(gtx layout.Context) layout.Dimensions { return layoutNetworks(gtx, e, c) }),
 		o.events(e, r.ID),
 	)
 }
@@ -254,12 +256,12 @@ func (o *overviewTab) layoutFacts(gtx layout.Context, e *env.Env, r model.Resour
 // trafficFacts are totals: how fast it goes now stands over the chart.
 func trafficFacts(c *store.Container) []kit.Fact {
 	stats := c.Stats
-	network := format.Bytes(int64(stats.NetRx)) + " in, " + format.Bytes(int64(stats.NetTx)) + " out"
-	disk := format.Bytes(int64(stats.BlockRead)) + " read, " + format.Bytes(int64(stats.BlockWrite)) + " written"
+	network := i18n.Tf("%s in, %s out", format.Bytes(int64(stats.NetRx)), format.Bytes(int64(stats.NetTx)))
+	disk := i18n.Tf("%s read, %s written", format.Bytes(int64(stats.BlockRead)), format.Bytes(int64(stats.BlockWrite)))
 	return []kit.Fact{
-		{Label: "Network", Value: network},
-		{Label: "Disk", Value: disk},
-		{Label: "Processes", Value: strconv.FormatUint(stats.PIDs, 10)},
+		{Label: i18n.T("Network"), Value: network},
+		{Label: i18n.T("Disk"), Value: disk},
+		{Label: i18n.T("Processes"), Value: strconv.FormatUint(stats.PIDs, 10)},
 	}
 }
 
@@ -273,19 +275,19 @@ func lastRate(e *env.Env, id model.ID, metric model.Metric) (float64, bool) {
 }
 
 func aboutFacts(c *store.Container, e *env.Env) []kit.Fact {
-	facts := []kit.Fact{{Label: "Image", Value: c.Image, Mono: true}}
+	facts := []kit.Fact{{Label: i18n.T("Image"), Value: c.Image, Mono: true}}
 	if !c.Created.IsZero() {
-		facts = append(facts, kit.Fact{Label: "Created", Value: format.Ago(c.Created, e.Now)})
+		facts = append(facts, kit.Fact{Label: i18n.T("Created"), Value: format.Ago(c.Created, e.Now)})
 	}
 	if !c.StartedAt.IsZero() {
-		facts = append(facts, kit.Fact{Label: "Started", Value: format.Ago(c.StartedAt, e.Now)})
+		facts = append(facts, kit.Fact{Label: i18n.T("Started"), Value: format.Ago(c.StartedAt, e.Now)})
 	}
 	if c.State != "running" && !c.FinishedAt.IsZero() {
-		facts = append(facts, kit.Fact{Label: "Stopped", Value: format.Ago(c.FinishedAt, e.Now)})
+		facts = append(facts, kit.Fact{Label: i18n.T("Stopped"), Value: format.Ago(c.FinishedAt, e.Now)})
 	}
-	facts = append(facts, kit.Fact{Label: "Restarts", Value: restartsFact(c)})
+	facts = append(facts, kit.Fact{Label: i18n.T("Restarts"), Value: restartsFact(c)})
 	if len(c.Command) > 0 {
-		facts = append(facts, kit.Fact{Label: "Command", Value: commandLine(c.Command), Mono: true})
+		facts = append(facts, kit.Fact{Label: i18n.T("Command"), Value: commandLine(c.Command), Mono: true})
 	}
 	return facts
 }
@@ -293,13 +295,13 @@ func aboutFacts(c *store.Container, e *env.Env) []kit.Fact {
 func (o *overviewTab) layoutPorts(gtx layout.Context, e *env.Env, c *store.Container) layout.Dimensions {
 	th := e.Th
 	if len(c.Ports) == 0 {
-		return kit.Text(th, th.T.Body, th.R.Fg2, "It exposes no ports.")(gtx)
+		return kit.Text(th, th.T.Body, th.R.Fg2, i18n.T("It exposes no ports."))(gtx)
 	}
 	rows := make([]common.Row, len(c.Ports))
 	for i, port := range c.Ports {
 		control := func(gtx layout.Context) layout.Dimensions {
 			if !port.Published() {
-				return kit.Text(th, th.T.Caption, th.R.Fg3, "Inside only")(gtx)
+				return kit.Text(th, th.T.Caption, th.R.Fg3, i18n.T("Inside only"))(gtx)
 			}
 			b := &o.ports[i]
 			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S1)}.Layout(gtx,
@@ -307,11 +309,11 @@ func (o *overviewTab) layoutPorts(gtx layout.Context, e *env.Env, c *store.Conta
 					if c.State != "running" || !slices.ContainsFunc(acts.WebPorts(c), func(web docker.Port) bool { return web.HostPort == port.HostPort }) {
 						return layout.Dimensions{}
 					}
-					b.open.Small, b.open.Kind, b.open.Icon, b.open.Label = true, kit.PlaqueTonal, icons.OpenInNew, "Open"
+					b.open.Small, b.open.Kind, b.open.Icon, b.open.Label = true, kit.PlaqueTonal, icons.OpenInNew, i18n.T("Open")
 					return b.open.Layout(gtx, th)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					b.copy.Small, b.copy.Kind, b.copy.Icon, b.copy.Description = true, kit.PlaqueQuiet, icons.ContentCopy, "Copy the address"
+					b.copy.Small, b.copy.Kind, b.copy.Icon, b.copy.Description = true, kit.PlaqueQuiet, icons.ContentCopy, i18n.T("Copy the address")
 					return b.copy.Layout(gtx, th)
 				}),
 			)
@@ -325,7 +327,7 @@ func (o *overviewTab) layoutPorts(gtx layout.Context, e *env.Env, c *store.Conta
 func layoutNetworks(gtx layout.Context, e *env.Env, c *store.Container) layout.Dimensions {
 	th := e.Th
 	if len(c.Networks) == 0 {
-		return kit.Text(th, th.T.Body, th.R.Fg2, "It is on no network.")(gtx)
+		return kit.Text(th, th.T.Body, th.R.Fg2, i18n.T("It is on no network."))(gtx)
 	}
 	facts := make([]kit.Fact, 0, len(c.Networks))
 	for _, network := range c.Networks {
@@ -337,9 +339,9 @@ func layoutNetworks(gtx layout.Context, e *env.Env, c *store.Container) layout.D
 			address += network.IPv6
 		}
 		if address == "" {
-			address = "No address"
+			address = i18n.T("No address")
 		}
-		facts = append(facts, kit.Fact{Label: network.Name, Value: address, Mono: address != "No address"})
+		facts = append(facts, kit.Fact{Label: network.Name, Value: address, Mono: address != i18n.T("No address")})
 	}
 	return common.Facts(th, facts)(gtx)
 }
@@ -357,7 +359,7 @@ func (o *overviewTab) events(e *env.Env, id model.ID) layout.Widget {
 	if len(lines) == 0 {
 		return nil
 	}
-	return common.Section(e.Th, "Recent", common.TimeLines(e, lines))
+	return common.Section(e.Th, i18n.T("Recent"), common.TimeLines(e, lines))
 }
 
 // composeProject is the project a container is a service of, and the way to its
@@ -376,8 +378,8 @@ func (o *overviewTab) composeProject(gtx layout.Context, e *env.Env, c *store.Co
 	if o.folder.Clicked(gtx) {
 		e.Ops.OpenProjectFolder(name)
 	}
-	rows := []common.Row{{Title: name, Detail: "This is its service " + c.Compose.Service, Control: func(gtx layout.Context) layout.Dimensions {
-		o.open.Small, o.open.Kind, o.open.Icon, o.open.Label = true, kit.PlaqueTonal, icons.Hub, "Show project"
+	rows := []common.Row{{Title: name, Detail: i18n.Tf("This is its service %s", c.Compose.Service), Control: func(gtx layout.Context) layout.Dimensions {
+		o.open.Small, o.open.Kind, o.open.Icon, o.open.Label = true, kit.PlaqueTonal, icons.Hub, i18n.T("Show project")
 		return o.open.Layout(gtx, th)
 	}}}
 	icon := func(b *kit.IconPlaque, icon *widget.Icon, says string) layout.Widget {
@@ -387,10 +389,10 @@ func (o *overviewTab) composeProject(gtx layout.Context, e *env.Env, c *store.Co
 		}
 	}
 	if len(c.Compose.Files) > 0 {
-		rows = append(rows, common.Row{Title: "Compose file", Detail: c.Compose.Files[0], Control: icon(&o.file, icons.Edit, "Open the compose file")})
+		rows = append(rows, common.Row{Title: i18n.T("Compose file"), Detail: c.Compose.Files[0], Control: icon(&o.file, icons.Edit, i18n.T("Open the compose file"))})
 	}
 	if c.Compose.WorkingDir != "" {
-		rows = append(rows, common.Row{Title: "Folder", Detail: c.Compose.WorkingDir, Control: icon(&o.folder, icons.FolderOpen, "Open the folder")})
+		rows = append(rows, common.Row{Title: i18n.T("Folder"), Detail: c.Compose.WorkingDir, Control: icon(&o.folder, icons.FolderOpen, i18n.T("Open the folder"))})
 	}
-	return common.Section(th, "Project", func(gtx layout.Context) layout.Dimensions { return o.project.Layout(gtx, th, rows...) })
+	return common.Section(th, i18n.T("Project"), func(gtx layout.Context) layout.Dimensions { return o.project.Layout(gtx, th, rows...) })
 }

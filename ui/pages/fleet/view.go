@@ -3,9 +3,12 @@
 package fleet
 
 import (
+	"fmt"
 	"image"
 	"slices"
 	"strings"
+
+	"github.com/ryoku-dev/ryoport/internal/i18n"
 
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -154,16 +157,16 @@ func (v *View) Beside(gtx layout.Context, e *env.Env) layout.Dimensions {
 					return layout.Dimensions{}
 				}
 				v.everything.Small, v.everything.Kind, v.everything.Icon = true, kit.PlaqueQuiet, icons.Close
-				v.everything.Label = "Only " + v.narrowed()
+				v.everything.Label = i18n.Tf("Only %s", v.narrowed())
 				return v.everything.Layout(gtx, th)
 			}),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				rows := v.sifted(e)
 				if len(rows) == 0 {
 					e.Nav.Rows = nil
-					none := "Nothing matches."
+					none := i18n.T("Nothing matches.")
 					if sectionCount(v.page, e.Snap.Resources) == 0 {
-						none = "No " + strings.ToLower(sectionTitle(v.page)) + " yet."
+						none = sectionWords(v.page, i18n.T("No machines yet."), i18n.T("No servers yet."), i18n.T("No containers yet."))
 					}
 					return layout.Inset{Top: th.Sp.S4, Left: th.Sp.S2}.Layout(gtx, kit.Text(th, th.T.Body, th.R.Fg2, none))
 				}
@@ -202,13 +205,13 @@ func (v *View) layoutUp(gtx layout.Context, e *env.Env) layout.Dimensions {
 		e.Nav.Clear()
 	}
 	gtx = full(gtx, 36)
-	return v.up.Layout(gtx, th, "All "+strings.ToLower(sectionTitle(v.page)), th.Spec().Corner.Nav, false, false, func(gtx layout.Context) layout.Dimensions {
+	return v.up.Layout(gtx, th, sectionWords(v.page, i18n.T("All machines"), i18n.T("All servers"), i18n.T("All containers")), th.Spec().Corner.Nav, false, false, func(gtx layout.Context) layout.Dimensions {
 		return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.Y = 0
 			return layout.Inset{Left: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
 					layout.Rigid(appkit.Icon(th, icons.ArrowBack, 18, th.R.Fg2)),
-					layout.Rigid(kit.Text(th, th.T.Title, th.R.Fg, "All "+strings.ToLower(sectionTitle(v.page)))),
+					layout.Rigid(kit.Text(th, th.T.Title, th.R.Fg, sectionWords(v.page, i18n.T("All machines"), i18n.T("All servers"), i18n.T("All containers")))),
 				)
 			})
 		})
@@ -238,11 +241,11 @@ func (v *View) layoutHead(gtx layout.Context, e *env.Env, shelves bool, tab stri
 		if v.page == store.PageContainers && !e.Snap.Host.Containers.Reachable {
 			return layout.Dimensions{}
 		}
-		v.create.Small, v.create.Kind, v.create.Icon, v.create.Label = true, kit.PlaqueGold, icons.Add, "New machine"
+		v.create.Small, v.create.Kind, v.create.Icon, v.create.Label = true, kit.PlaqueGold, icons.Add, i18n.T("New machine")
 		if v.page == store.PageServers {
-			v.create.Label = "Add server"
+			v.create.Label = i18n.T("Add server")
 		} else if v.page == store.PageContainers {
-			v.create.Label = "Run container"
+			v.create.Label = i18n.T("Run container")
 		}
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S1)}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -256,7 +259,7 @@ func (v *View) layoutHead(gtx layout.Context, e *env.Env, shelves bool, tab stri
 				if v.ways.Clicked(gtx) {
 					e.Nav.OpenMenu(acts.New(e, v.page))
 				}
-				v.ways.Small, v.ways.Kind, v.ways.Icon, v.ways.Description = true, kit.PlaqueTonal, icons.ExpandMore, "More ways to add"
+				v.ways.Small, v.ways.Kind, v.ways.Icon, v.ways.Description = true, kit.PlaqueTonal, icons.ExpandMore, i18n.T("More ways to add")
 				return v.ways.Layout(gtx, th)
 			}),
 		)
@@ -273,7 +276,7 @@ func (v *View) layoutHead(gtx layout.Context, e *env.Env, shelves bool, tab stri
 
 // layoutLook chooses between tiles and a list.
 func (v *View) layoutLook(gtx layout.Context, e *env.Env) layout.Dimensions {
-	v.look.Labels, v.look.Selected = []string{"Tiles", "List"}, 0
+	v.look.Labels, v.look.Selected = []string{i18n.T("Tiles"), i18n.T("List")}, 0
 	if v.listed(e) {
 		v.look.Selected = 1
 	}
@@ -320,7 +323,7 @@ func (v *View) layoutChips(gtx layout.Context, e *env.Env) layout.Dimensions {
 		if len(named) < 2 || v.group != "" {
 			return layout.Dimensions{}
 		}
-		v.pick.Small, v.pick.Kind, v.pick.Icon, v.pick.Description = true, kit.PlaqueQuiet, icons.ExpandMore, "Show one "+groupWord(v.page)
+		v.pick.Small, v.pick.Kind, v.pick.Icon, v.pick.Description = true, kit.PlaqueQuiet, icons.ExpandMore, showOne(v.page)
 		return v.pick.Layout(gtx, e.Th)
 	}
 	filters := func(gtx layout.Context) layout.Dimensions {
@@ -376,11 +379,12 @@ func (v *View) narrowed() string {
 	if v.group != "" {
 		switch {
 		case v.group == here:
-			words = append(words, "on this computer")
-		case strings.HasPrefix(v.group, "On "):
-			words = append(words, "on "+strings.TrimPrefix(v.group, "On "))
+			words = append(words, i18n.T("on this computer"))
+		case isHost(v.group):
+			host, _ := hostOf(v.group)
+			words = append(words, i18n.Tf("on %s", host))
 		default:
-			words = append(words, "in "+v.group)
+			words = append(words, i18n.Tf("in %s", v.group))
 		}
 	}
 	return strings.Join(words, " ")
@@ -397,7 +401,7 @@ func (v *View) groupActs(names []string) []env.Act {
 		if !isHost(name) {
 			act.Group = 2
 			if v.page == store.PageContainers {
-				act.Label = "Project " + name
+				act.Label = i18n.Tf("Project %s", name)
 			}
 		}
 		out = append(out, act)
@@ -431,12 +435,12 @@ func (v *View) layoutTable(gtx layout.Context, e *env.Env, rows []model.Resource
 			v.chip, v.group = 0, ""
 			e.Nav.Query = ""
 		}
-		v.everything.Small, v.everything.Kind, v.everything.Icon, v.everything.Label = true, kit.PlaqueTonal, icons.Close, "Show everything"
-		title, body := "Nothing matches", "Try another word or another filter."
+		v.everything.Small, v.everything.Kind, v.everything.Icon, v.everything.Label = true, kit.PlaqueTonal, icons.Close, i18n.T("Show everything")
+		title, body := i18n.T("Nothing matches"), i18n.T("Try another word or another filter.")
 		if e.Nav.Query == "" {
-			title, body = "Nothing here", "No "+strings.ToLower(sectionTitle(v.page))+" are "+v.narrowed()+"."
-			if chipsOf(v.page)[v.chip].label == "Problems" {
-				title, body = "No problems", "Everything here is as it should be."
+			title, body = i18n.T("Nothing here"), fmt.Sprintf(sectionWords(v.page, i18n.T("No machines are %s."), i18n.T("No servers are %s."), i18n.T("No containers are %s.")), v.narrowed())
+			if chipsOf(v.page)[v.chip].label == i18n.T("Problems") {
+				title, body = i18n.T("No problems"), i18n.T("Everything here is as it should be.")
 			}
 		}
 		return kit.Empty{Icon: icons.Search, Title: title, Body: body, Actions: []*kit.Plaque{&v.everything}}.Layout(gtx, e.Th)
@@ -473,8 +477,8 @@ func (v *View) layoutEmpty(gtx layout.Context, e *env.Env) layout.Dimensions {
 	v.second.Small, v.second.Kind = false, kit.PlaqueGold
 	switch v.page {
 	case store.PageServers:
-		v.second.Icon, v.second.Label = icons.Add, "Add a server"
-		return kit.Empty{Icon: icons.Dns, Title: "No servers yet", Body: "Add a computer you reach over SSH. The arrow beside Add server is for serial, Telnet, RDP and VNC.", Actions: []*kit.Plaque{&v.second}}.Layout(gtx, e.Th)
+		v.second.Icon, v.second.Label = icons.Add, i18n.T("Add a server")
+		return kit.Empty{Icon: icons.Dns, Title: i18n.T("No servers yet"), Body: i18n.T("Add a computer you reach over SSH. The arrow beside Add server is for serial, Telnet, RDP and VNC."), Actions: []*kit.Plaque{&v.second}}.Layout(gtx, e.Th)
 	case store.PageContainers:
 		if !e.Snap.Host.Containers.Reachable {
 			title, body, alert := engineProblem(e.Snap)
@@ -485,9 +489,9 @@ func (v *View) layoutEmpty(gtx layout.Context, e *env.Env) layout.Dimensions {
 			}
 			return empty.Layout(gtx, e.Th)
 		}
-		v.second.Icon, v.second.Label = icons.Add, "Run a container"
-		return kit.Empty{Icon: icons.DeployedCode, Title: "No containers yet", Body: "Run one from an image, or start a compose file with the arrow beside Run container. Those you run elsewhere show here too.", Actions: []*kit.Plaque{&v.second}}.Layout(gtx, e.Th)
+		v.second.Icon, v.second.Label = icons.Add, i18n.T("Run a container")
+		return kit.Empty{Icon: icons.DeployedCode, Title: i18n.T("No containers yet"), Body: i18n.T("Run one from an image, or start a compose file with the arrow beside Run container. Those you run elsewhere show here too."), Actions: []*kit.Plaque{&v.second}}.Layout(gtx, e.Th)
 	}
-	v.second.Icon, v.second.Label = icons.Add, "Make a machine"
-	return kit.Empty{Icon: icons.Computer, Title: "No machines yet", Body: "Pick a system and Ryoport downloads it and sets it up. The arrow beside New machine takes an ISO you have.", Actions: []*kit.Plaque{&v.second}}.Layout(gtx, e.Th)
+	v.second.Icon, v.second.Label = icons.Add, i18n.T("Make a machine")
+	return kit.Empty{Icon: icons.Computer, Title: i18n.T("No machines yet"), Body: i18n.T("Pick a system and Ryoport downloads it and sets it up. The arrow beside New machine takes an ISO you have."), Actions: []*kit.Plaque{&v.second}}.Layout(gtx, e.Th)
 }

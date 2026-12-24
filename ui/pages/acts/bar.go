@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/op"
 
@@ -45,7 +47,7 @@ func (b *Bar) Layout(gtx layout.Context, e *env.Env, acts []env.Act) layout.Dime
 		b.pressed = e.Frame + 1
 	}
 	moreDims, more := measure(func(gtx layout.Context) layout.Dimensions {
-		b.more.Small, b.more.Kind, b.more.Icon, b.more.Description = true, kit.PlaqueTonal, icons.MoreHoriz, "More actions"
+		b.more.Small, b.more.Kind, b.more.Icon, b.more.Description = true, kit.PlaqueTonal, icons.MoreHoriz, i18n.T("More actions")
 		return b.more.Layout(gtx, e.Th)
 	})
 	left := 0

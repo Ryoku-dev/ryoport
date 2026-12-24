@@ -5,11 +5,12 @@ package acts
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ryoku-dev/ryoport/internal/i18n"
 
 	"github.com/ryoku-dev/ryoport/internal/console"
 	"github.com/ryoku-dev/ryoport/internal/control"
@@ -183,11 +184,11 @@ func all(e *env.Env, targets []model.ID) []env.Act {
 		}
 		switch act.ID {
 		case "run":
-			act.Label = "Run a command"
+			act.Label = i18n.T("Run a command")
 			act.Run = func() { e.Nav.Open(env.Draft{Kind: env.DraftRun, Targets: strings.Join(on, "\n")}) }
 		case "remove":
 			// Each kind asks for itself, so several would ask over each other.
-			act.Label, act.Ask, act.Run = "Remove", "", func() { removeAll(e, targets) }
+			act.Label, act.Ask, act.Run = i18n.T("Remove"), "", func() { removeAll(e, targets) }
 		case "stop", "restart":
 			act.Ask = act.Label + " " + listed(on) + "?"
 		}
@@ -198,7 +199,7 @@ func all(e *env.Env, targets []model.ID) []env.Act {
 func listed(names []string) string {
 	// where they all run is said once
 	if _, where, ok := strings.Cut(names[0], " on "); ok && len(names) > 1 {
-		where = " on " + where
+		where = i18n.Tf(" on %s", where)
 		if !slices.ContainsFunc(names, func(name string) bool { return !strings.HasSuffix(name, where) }) {
 			short := make([]string, len(names))
 			for i, name := range names {
@@ -208,12 +209,12 @@ func listed(names []string) string {
 		}
 	}
 	if len(names) > 6 {
-		return strings.Join(names[:5], ", ") + " and " + strconv.Itoa(len(names)-5) + " more"
+		return i18n.Tf("%s and %s more", strings.Join(names[:5], ", "), strconv.Itoa(len(names)-5))
 	}
 	if len(names) < 2 {
 		return strings.Join(names, "")
 	}
-	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+	return i18n.Tf("%s and %s", strings.Join(names[:len(names)-1], ", "), names[len(names)-1])
 }
 
 func removeAll(e *env.Env, targets []model.ID) {
@@ -227,9 +228,9 @@ func removeAll(e *env.Env, targets []model.ID) {
 		return
 	}
 	e.Nav.Ask(env.Confirm{
-		Title:  "Remove " + strconv.Itoa(len(names)) + "?",
-		Body:   "This removes " + listed(names) + ". Containers are stopped first and keep their volumes. Servers and consoles are only forgotten by this computer.",
-		Action: "Remove " + strconv.Itoa(len(names)),
+		Title:  i18n.Tf("Remove %s?", strconv.Itoa(len(names))),
+		Body:   i18n.Tf("This removes %s. Containers are stopped first and keep their volumes. Servers and consoles are only forgotten by this computer.", listed(names)),
+		Action: i18n.Tf("Remove %s", strconv.Itoa(len(names))),
 		Run: func() {
 			for _, id := range targets {
 				switch id.Kind() {
@@ -246,9 +247,9 @@ func removeAll(e *env.Env, targets []model.ID) {
 }
 
 func pin(e *env.Env, r model.Resource) env.Act {
-	label := "Pin to the top"
+	label := i18n.T("Pin to the top")
 	if r.Pinned {
-		label = "Unpin"
+		label = i18n.T("Unpin")
 	}
 	return env.Act{ID: "pin", Label: label, Icon: icons.PushPin, Group: groupPlace, Run: func() { e.Ops.SetPinned(r.ID, !r.Pinned) }}
 }
@@ -260,7 +261,7 @@ func machine(e *env.Env, r model.Resource) []env.Act {
 		if !job.Cancelable {
 			return nil
 		}
-		return []env.Act{{ID: "cancel", Label: "Cancel", Icon: icons.Close, Place: env.AsButton, Run: func() { e.Ops.Cancel(job.ID) }}}
+		return []env.Act{{ID: "cancel", Label: i18n.T("Cancel"), Icon: icons.Close, Place: env.AsButton, Run: func() { e.Ops.Cancel(job.ID) }}}
 	}
 	engine := e.Snap.Host.Engine
 	on := r.State == model.StateRunning || r.State == model.StatePaused
@@ -274,38 +275,38 @@ func machine(e *env.Env, r model.Resource) []env.Act {
 		}
 		return why
 	}
-	const stopFirst = "shut it down first"
-	noEngine := needs(engine.Ready, "the VM engine isn't ready")
-	installed := needs(m != nil && m.Installed, "it has no disk yet")
-	settled := needs(!busy, "wait until it has settled")
+	stopFirst := i18n.T("shut it down first")
+	noEngine := needs(engine.Ready, i18n.T("the VM engine isn't ready"))
+	installed := needs(m != nil && m.Installed, i18n.T("it has no disk yet"))
+	settled := needs(!busy, i18n.T("wait until it has settled"))
 
 	switch {
 	case off:
-		add(env.Act{ID: "start", Label: "Start", Icon: icons.PlayArrow, Key: "S", Place: env.AsMain, Group: groupUse, Why: noEngine, Run: func() { e.Ops.Start(name, store.StartDisplay(e.Snap), false) }})
+		add(env.Act{ID: "start", Label: i18n.T("Start"), Icon: icons.PlayArrow, Key: "S", Place: env.AsMain, Group: groupUse, Why: noEngine, Run: func() { e.Ops.Start(name, store.StartDisplay(e.Snap), false) }})
 		spice := noEngine
 		if spice == "" {
-			spice = needs(engine.Spice, "no SPICE viewer is installed")
+			spice = needs(engine.Spice, i18n.T("no SPICE viewer is installed"))
 		}
 		if store.StartDisplay(e.Snap) != vm.DisplayWindow {
-			add(env.Act{ID: "start-window", Label: "Start in a window", Icon: icons.DesktopWindows, Group: groupUse, Why: noEngine, Run: func() { e.Ops.Start(name, vm.DisplayWindow, false) }})
+			add(env.Act{ID: "start-window", Label: i18n.T("Start in a window"), Icon: icons.DesktopWindows, Group: groupUse, Why: noEngine, Run: func() { e.Ops.Start(name, vm.DisplayWindow, false) }})
 		}
 		if store.StartDisplay(e.Snap) != vm.DisplaySpice {
-			add(env.Act{ID: "start-spice", Label: "Start with SPICE (shared clipboard)", Icon: icons.ScreenShare, Group: groupUse, Why: spice, Run: func() { e.Ops.Start(name, vm.DisplaySpice, false) }})
+			add(env.Act{ID: "start-spice", Label: i18n.T("Start with SPICE (shared clipboard)"), Icon: icons.ScreenShare, Group: groupUse, Why: spice, Run: func() { e.Ops.Start(name, vm.DisplaySpice, false) }})
 		}
 		if store.StartDisplay(e.Snap) != vm.DisplayHeadless {
-			add(env.Act{ID: "start-headless", Label: "Start in the background, no window", Icon: icons.Terminal, Group: groupUse, Why: noEngine, Run: func() { e.Ops.Start(name, vm.DisplayHeadless, false) }})
+			add(env.Act{ID: "start-headless", Label: i18n.T("Start in the background, no window"), Icon: icons.Terminal, Group: groupUse, Why: noEngine, Run: func() { e.Ops.Start(name, vm.DisplayHeadless, false) }})
 		}
-		add(env.Act{ID: "start-disposable", Label: "Start and throw away what it writes", Icon: icons.ContentCut, Group: groupUse, Why: cmp.Or(noEngine, installed), Run: func() { e.Ops.Start(name, vm.DisplayWindow, true) }})
+		add(env.Act{ID: "start-disposable", Label: i18n.T("Start and throw away what it writes"), Icon: icons.ContentCut, Group: groupUse, Why: cmp.Or(noEngine, installed), Run: func() { e.Ops.Start(name, vm.DisplayWindow, true) }})
 	case on:
-		open := env.Act{ID: "open", Label: "Open", Icon: icons.DesktopWindows, Key: "O", Place: env.AsMain, Group: groupUse, Run: func() { e.Ops.Primary(r.ID) }}
-		take := env.Act{ID: "take", Label: "Take control", Icon: icons.Person, Key: "O", Place: env.AsMain, Group: groupUse, Run: func() { e.Ops.TakeControl(name) }}
+		open := env.Act{ID: "open", Label: i18n.T("Open"), Icon: icons.DesktopWindows, Key: "O", Place: env.AsMain, Group: groupUse, Run: func() { e.Ops.Primary(r.ID) }}
+		take := env.Act{ID: "take", Label: i18n.T("Take control"), Icon: icons.Person, Key: "O", Place: env.AsMain, Group: groupUse, Run: func() { e.Ops.TakeControl(name) }}
 		switch {
 		case m == nil || m.Control.Holder == control.Nobody:
 			add(open)
 		case m.Control.Holder == control.Person:
-			label := "Give back control"
+			label := i18n.T("Give back control")
 			if m.Control.Agent != "" {
-				label = "Give back to " + m.Control.Agent
+				label = i18n.Tf("Give back to %s", m.Control.Agent)
 			}
 			add(env.Act{ID: "give", Label: label, Icon: icons.SmartToy, Key: "G", Place: env.AsMain, Group: groupUse, Run: func() { e.Ops.GiveControlBack(name) }})
 			open.Place = env.AsButton
@@ -314,13 +315,13 @@ func machine(e *env.Env, r model.Resource) []env.Act {
 			add(take)
 		default:
 			// an agent drives it: opening it is to look, on its page
-			open.Label, open.Icon = "Watch", icons.Visibility
+			open.Label, open.Icon = i18n.T("Watch"), icons.Visibility
 			open.Run = func() { e.Nav.Select(r.ID); e.Nav.SetTab(model.KindMachine, "Overview") }
 			take.Place, take.Key = env.InMenu, ""
 			add(open)
 			add(take)
 		}
-		terminal := env.Act{ID: "terminal", Label: "Terminal", Icon: icons.Terminal, Key: "T", Place: env.AsButton, Group: groupUse, Why: needs(m != nil && m.SSHReady, "SSH isn't answering in it yet"), Run: func() { e.Ops.OpenSSH(name) }}
+		terminal := env.Act{ID: "terminal", Label: i18n.T("Terminal"), Icon: icons.Terminal, Key: "T", Place: env.AsButton, Group: groupUse, Why: needs(m != nil && m.SSHReady, i18n.T("SSH isn't answering in it yet")), Run: func() { e.Ops.OpenSSH(name) }}
 		if terminal.Off() && m != nil && m.Serial {
 			// the serial console answers from the first line of the boot
 			terminal.Why, terminal.Run = "", func() { e.Ops.OpenSerial(name) }
@@ -328,99 +329,99 @@ func machine(e *env.Env, r model.Resource) []env.Act {
 		add(terminal)
 		if m != nil && m.SSHReady && m.SSH != "" {
 			command := SSHCommand(m)
-			add(env.Act{ID: "copy-ssh", Label: "Copy the SSH command", Icon: icons.ContentCopy, Group: groupUse, Run: func() { e.Nav.Copy(command, command) }})
+			add(env.Act{ID: "copy-ssh", Label: i18n.T("Copy the SSH command"), Icon: icons.ContentCopy, Group: groupUse, Run: func() { e.Nav.Copy(command, command) }})
 		}
 		if m != nil && m.Serial {
-			add(env.Act{ID: "serial", Label: "Serial console", Icon: icons.SettingsEthernet, Group: groupUse, Run: func() { e.Ops.OpenSerial(name) }})
+			add(env.Act{ID: "serial", Label: i18n.T("Serial console"), Icon: icons.SettingsEthernet, Group: groupUse, Run: func() { e.Ops.OpenSerial(name) }})
 		}
-		add(env.Act{ID: "restart", Label: "Restart", Icon: icons.RestartAlt, Key: "R", Place: env.AsButton, Group: groupPower, Ask: "Restart " + name + "?", Run: func() { e.Ops.Restart(name) }})
+		add(env.Act{ID: "restart", Label: i18n.T("Restart"), Icon: icons.RestartAlt, Key: "R", Place: env.AsButton, Group: groupPower, Ask: i18n.Tf("Restart %s?", name), Run: func() { e.Ops.Restart(name) }})
 		if r.State == model.StatePaused {
-			add(env.Act{ID: "pause", Label: "Resume", Icon: icons.PlayArrow, Key: "P", Place: env.AsButton, Group: groupPower, Run: func() { e.Ops.Power(name, qmp.PowerResume) }})
+			add(env.Act{ID: "pause", Label: i18n.T("Resume"), Icon: icons.PlayArrow, Key: "P", Place: env.AsButton, Group: groupPower, Run: func() { e.Ops.Power(name, qmp.PowerResume) }})
 		} else {
-			add(env.Act{ID: "pause", Label: "Pause", Icon: icons.Pause, Key: "P", Group: groupPower, Run: func() { e.Ops.Power(name, qmp.PowerPause) }})
+			add(env.Act{ID: "pause", Label: i18n.T("Pause"), Icon: icons.Pause, Key: "P", Group: groupPower, Run: func() { e.Ops.Power(name, qmp.PowerPause) }})
 		}
-		add(env.Act{ID: "stop", Label: "Shut down", Icon: icons.Stop, Key: "S", Place: env.AsButton, Group: groupPower, Ask: "Shut down " + name + "?", Run: func() { e.Ops.Stop(name, false) }})
+		add(env.Act{ID: "stop", Label: i18n.T("Shut down"), Icon: icons.Stop, Key: "S", Place: env.AsButton, Group: groupPower, Ask: i18n.Tf("Shut down %s?", name), Run: func() { e.Ops.Stop(name, false) }})
 	}
 	if on || busy {
 		place := env.InMenu
 		if busy {
 			place = env.AsButton
 		}
-		add(env.Act{ID: "force", Label: "Force off…", Icon: icons.StopCircle, Place: place, Danger: true, Group: groupPower, Run: func() {
-			e.Nav.Ask(env.Confirm{Title: "Force " + name + " off?", Body: "This cuts its power. Anything not saved inside it is lost.", Action: "Force off", Run: func() { e.Ops.Stop(name, true) }})
+		add(env.Act{ID: "force", Label: i18n.T("Force off…"), Icon: icons.StopCircle, Place: place, Danger: true, Group: groupPower, Run: func() {
+			e.Nav.Ask(env.Confirm{Title: i18n.Tf("Force %s off?", name), Body: i18n.T("This cuts its power. Anything not saved inside it is lost."), Action: i18n.T("Force off"), Run: func() { e.Ops.Stop(name, true) }})
 		}})
 	}
 
 	cycle := ""
 	if on {
-		cycle = " It is shut down for that and started again, which takes about a minute."
+		cycle = i18n.T(" It is shut down for that and started again, which takes about a minute.")
 	}
-	add(env.Act{ID: "snapshot", Label: "Take a snapshot…", Icon: icons.Backup, Key: "B", Group: groupChange, Place: placeIf(off), Why: cmp.Or(settled, installed), Run: func() {
+	add(env.Act{ID: "snapshot", Label: i18n.T("Take a snapshot…"), Icon: icons.Backup, Key: "B", Group: groupChange, Place: placeIf(off), Why: cmp.Or(settled, installed), Run: func() {
 		e.Nav.AskText(env.Prompt{
-			Title: "Take a snapshot of " + name, Body: "A snapshot keeps the disk as it is now, so you can go back to it." + cycle,
-			Label: "Name", Value: e.Now.Format("2006-01-02-1504"), Action: "Take snapshot", Check: checkTag(m),
+			Title: i18n.Tf("Take a snapshot of %s", name), Body: i18n.Tf("A snapshot keeps the disk as it is now, so you can go back to it.%s", cycle),
+			Label: i18n.T("Name"), Value: e.Now.Format("2006-01-02-1504"), Action: i18n.T("Take snapshot"), Check: checkTag(m),
 			Run: func(tag string) { e.Ops.CreateSnapshot(name, tag) },
 		})
 	}})
 	if m != nil {
 		if kept := Snapshots(m); len(kept) > 0 {
-			add(env.Act{ID: "rollback", Label: "Go back to the last snapshot…", Icon: icons.Restore, Group: groupChange, Why: settled, Run: func() { GoBack(e, r, kept[0].Name) }})
+			add(env.Act{ID: "rollback", Label: i18n.T("Go back to the last snapshot…"), Icon: icons.Restore, Group: groupChange, Why: settled, Run: func() { GoBack(e, r, kept[0].Name) }})
 		}
 	}
-	add(env.Act{ID: "clone", Label: "Clone…", Icon: icons.FilterNone, Key: "C", Group: groupChange, Why: cmp.Or(settled, installed), Run: func() {
-		body := "The copy gets its own disk. Its forwarded ports are left out, so both can run at once."
+	add(env.Act{ID: "clone", Label: i18n.T("Clone…"), Icon: icons.FilterNone, Key: "C", Group: groupChange, Why: cmp.Or(settled, installed), Run: func() {
+		body := i18n.T("The copy gets its own disk. Its forwarded ports are left out, so both can run at once.")
 		if on {
-			body += " " + name + " is shut down while its disk is copied and started again after."
+			body += i18n.Tf(" %s is shut down while its disk is copied and started again after.", name)
 		}
 		e.Nav.AskText(env.Prompt{
-			Title: "Clone " + name, Body: body, Label: "Name of the copy", Value: free(e, name+"-copy"), Action: "Clone", Check: checkName(e, ""),
+			Title: i18n.Tf("Clone %s", name), Body: body, Label: i18n.T("Name of the copy"), Value: free(e, name+"-copy"), Action: i18n.T("Clone"), Check: checkName(e, ""),
 			Run: func(as string) {
 				e.Ops.Clone(name, as)
 				e.Nav.Select(model.NewID(model.KindMachine, as))
 			},
 		})
 	}})
-	add(env.Act{ID: "settings", Label: "Change its hardware", Icon: icons.Tune, Key: "E", Group: groupChange, Run: func() {
+	add(env.Act{ID: "settings", Label: i18n.T("Change its hardware"), Icon: icons.Tune, Key: "E", Group: groupChange, Run: func() {
 		e.Nav.Select(r.ID)
 		e.Nav.SetTab(model.KindMachine, "Hardware")
 	}})
-	add(env.Act{ID: "rename", Label: "Rename…", Icon: icons.Edit, Group: groupChange, Why: needs(off && m != nil, stopFirst), Run: func() {
-		e.Nav.AskText(env.Prompt{Title: "Rename " + name, Label: "New name", Value: name, Action: "Rename", Check: checkName(e, name), Run: func(as string) {
+	add(env.Act{ID: "rename", Label: i18n.T("Rename…"), Icon: icons.Edit, Group: groupChange, Why: needs(off && m != nil, stopFirst), Run: func() {
+		e.Nav.AskText(env.Prompt{Title: i18n.Tf("Rename %s", name), Label: i18n.T("New name"), Value: name, Action: i18n.T("Rename"), Check: checkName(e, name), Run: func(as string) {
 			if as != name {
 				e.Ops.Rename(name, as)
 			}
 		}})
 	}})
-	add(env.Act{ID: "template", Label: "Make a template…", Icon: icons.Album, Group: groupChange, Why: cmp.Or(needs(off, stopFirst), installed), Run: func() {
+	add(env.Act{ID: "template", Label: i18n.T("Make a template…"), Icon: icons.Album, Group: groupChange, Why: cmp.Or(needs(off, stopFirst), installed), Run: func() {
 		e.Nav.AskText(env.Prompt{
-			Title: "Make a template from " + name, Body: "A template is a starting point for new machines. " + name + " itself does not change.",
-			Label: "Name of the template", Value: name + "-template", Action: "Make template", Check: validName,
+			Title: i18n.Tf("Make a template from %s", name), Body: i18n.Tf("A template is a starting point for new machines. %s itself does not change.", name),
+			Label: i18n.T("Name of the template"), Value: name + "-template", Action: i18n.T("Make template"), Check: validName,
 			Run: func(as string) { e.Ops.MakeTemplate(name, as) },
 		})
 	}})
-	seal := env.Act{ID: "seal", Label: "Keep a clean copy to go back to", Icon: icons.Lock, Group: groupChange, Why: cmp.Or(needs(off, stopFirst), installed), Run: func() { e.Ops.Seal(name) }}
+	seal := env.Act{ID: "seal", Label: i18n.T("Keep a clean copy to go back to"), Icon: icons.Lock, Group: groupChange, Why: cmp.Or(needs(off, stopFirst), installed), Run: func() { e.Ops.Seal(name) }}
 	if r.Sealed {
-		seal.Label, seal.Icon = "Go back to the clean copy…", icons.LockOpen
+		seal.Label, seal.Icon = i18n.T("Go back to the clean copy…"), icons.LockOpen
 		seal.Run = func() {
-			e.Nav.Ask(env.Confirm{Title: "Go back to the clean copy of " + name + "?", Body: "Everything it wrote since the clean copy was made is lost.", Action: "Go back", Run: func() { e.Ops.RestoreSeal(name) }})
+			e.Nav.Ask(env.Confirm{Title: i18n.Tf("Go back to the clean copy of %s?", name), Body: i18n.T("Everything it wrote since the clean copy was made is lost."), Action: i18n.T("Go back"), Run: func() { e.Ops.RestoreSeal(name) }})
 		}
 	}
 	add(seal)
-	add(env.Act{ID: "folder", Label: "Open its folder", Icon: icons.FolderOpen, Key: "F", Group: groupPlace, Why: needs(m != nil, "it has no folder yet"), Run: func() { e.Ops.OpenFolder(name) }})
+	add(env.Act{ID: "folder", Label: i18n.T("Open its folder"), Icon: icons.FolderOpen, Key: "F", Group: groupPlace, Why: needs(m != nil, i18n.T("it has no folder yet")), Run: func() { e.Ops.OpenFolder(name) }})
 	add(pin(e, r))
-	add(env.Act{ID: "delete", Label: "Delete…", Icon: icons.Delete, Key: "Del", Danger: true, Group: groupRemove, Why: needs(off, stopFirst), Run: func() {
-		e.Nav.Ask(env.Confirm{Title: "Delete " + name + "?", Body: deleteWords(m), Action: "Delete " + name, TypeToConfirm: name, Run: func() { e.Ops.Delete(name, false) }})
+	add(env.Act{ID: "delete", Label: i18n.T("Delete…"), Icon: icons.Delete, Key: "Del", Danger: true, Group: groupRemove, Why: needs(off, stopFirst), Run: func() {
+		e.Nav.Ask(env.Confirm{Title: i18n.Tf("Delete %s?", name), Body: deleteWords(m), Action: i18n.Tf("Delete %s", name), TypeToConfirm: name, Run: func() { e.Ops.Delete(name, false) }})
 	}})
 	return acts
 }
 
 // GoBack asks before a machine's disk becomes what it was in a snapshot.
 func GoBack(e *env.Env, r model.Resource, tag string) {
-	body := "Everything " + r.Name + " wrote since is lost."
+	body := i18n.Tf("Everything %s wrote since is lost.", r.Name)
 	if r.State == model.StateRunning || r.State == model.StatePaused {
-		body += " It is switched off for that and started again."
+		body += i18n.T(" It is switched off for that and started again.")
 	}
-	e.Nav.Ask(env.Confirm{Title: "Go back to " + tag + "?", Body: body, Action: "Go back", Run: func() { e.Ops.RestoreSnapshot(r.Name, tag) }})
+	e.Nav.Ask(env.Confirm{Title: i18n.Tf("Go back to %s?", tag), Body: body, Action: i18n.T("Go back"), Run: func() { e.Ops.RestoreSnapshot(r.Name, tag) }})
 }
 
 // Snapshots are the ones the reader took, newest first: the one the clean copy
@@ -455,19 +456,26 @@ func placeIf(button bool) env.Place {
 }
 
 func deleteWords(m *store.Machine) string {
-	body, verb := "Its disk", " is"
+	disk, snapshots := "", 0
 	if m != nil {
+		snapshots = len(m.Snapshots)
 		if m.DiskUsed > 0 {
-			body = "Its " + format.Bytes(m.DiskUsed) + " disk"
-		}
-		switch n := len(m.Snapshots); {
-		case n == 1:
-			body, verb = body+" and its snapshot", " are"
-		case n > 1:
-			body, verb = body+" and its "+strconv.Itoa(n)+" snapshots", " are"
+			disk = format.Bytes(m.DiskUsed)
 		}
 	}
-	return body + verb + " deleted with it. It cannot be brought back."
+	switch {
+	case disk == "" && snapshots == 0:
+		return i18n.T("Its disk is deleted with it. It cannot be brought back.")
+	case disk == "" && snapshots == 1:
+		return i18n.T("Its disk and its snapshot are deleted with it. It cannot be brought back.")
+	case disk == "":
+		return i18n.Tf("Its disk and its %d snapshots are deleted with it. It cannot be brought back.", snapshots)
+	case snapshots == 0:
+		return i18n.Tf("Its %s disk is deleted with it. It cannot be brought back.", disk)
+	case snapshots == 1:
+		return i18n.Tf("Its %s disk and its snapshot are deleted with it. It cannot be brought back.", disk)
+	}
+	return i18n.Tf("Its %s disk and its %d snapshots are deleted with it. It cannot be brought back.", disk, snapshots)
 }
 
 // SSHCommand logs in to a running machine from a terminal of one's own.
@@ -481,7 +489,7 @@ func SSHCommand(m *store.Machine) string {
 
 func validName(name string) string {
 	if !vm.ValidName(name) {
-		return "Use letters, numbers, dots, dashes or underscores."
+		return i18n.T("Use letters, numbers, dots, dashes or underscores.")
 	}
 	return ""
 }
@@ -492,7 +500,7 @@ func checkName(e *env.Env, but string) func(string) string {
 			return problem
 		}
 		if name != but && e.Snap.Machines[name] != nil {
-			return "There is a machine with that name already."
+			return i18n.T("There is a machine with that name already.")
 		}
 		return ""
 	}
@@ -501,10 +509,10 @@ func checkName(e *env.Env, but string) func(string) string {
 func checkTag(m *store.Machine) func(string) string {
 	return func(tag string) string {
 		if tag == "" {
-			return "Give it a name."
+			return i18n.T("Give it a name.")
 		}
 		if m != nil && slices.ContainsFunc(m.Snapshots, func(s vm.Snapshot) bool { return s.Name == tag }) {
-			return "There is a snapshot with that name already."
+			return i18n.T("There is a snapshot with that name already.")
 		}
 		return ""
 	}
@@ -522,28 +530,28 @@ func passthrough(e *env.Env, r model.Resource) []env.Act {
 	var acts []env.Act
 	noGPU := ""
 	if !e.Snap.GPU.Ready {
-		noGPU = "the graphics card isn't ready to hand over"
+		noGPU = i18n.T("the graphics card isn't ready to hand over")
 	}
 	if r.State == model.StateRunning {
 		acts = append(acts,
-			env.Act{ID: "open", Label: "Open", Icon: icons.ScreenShare, Key: "O", Place: env.AsMain, Group: groupUse, Why: noGPU, Run: func() { e.Ops.StartPassthrough(name) }},
-			env.Act{ID: "stop", Label: "Shut down", Icon: icons.Stop, Key: "S", Place: env.AsButton, Group: groupPower, Ask: "Shut down " + name + "?", Run: func() { e.Ops.StopPassthrough(name) }},
+			env.Act{ID: "open", Label: i18n.T("Open"), Icon: icons.ScreenShare, Key: "O", Place: env.AsMain, Group: groupUse, Why: noGPU, Run: func() { e.Ops.StartPassthrough(name) }},
+			env.Act{ID: "stop", Label: i18n.T("Shut down"), Icon: icons.Stop, Key: "S", Place: env.AsButton, Group: groupPower, Ask: i18n.Tf("Shut down %s?", name), Run: func() { e.Ops.StopPassthrough(name) }},
 		)
 	} else {
-		acts = append(acts, env.Act{ID: "start", Label: "Start", Icon: icons.PlayArrow, Key: "S", Place: env.AsMain, Group: groupUse, Why: noGPU, Run: func() { e.Ops.StartPassthrough(name) }})
+		acts = append(acts, env.Act{ID: "start", Label: i18n.T("Start"), Icon: icons.PlayArrow, Key: "S", Place: env.AsMain, Group: groupUse, Why: noGPU, Run: func() { e.Ops.StartPassthrough(name) }})
 	}
 	disk := 0
 	if p := e.Snap.Passthrough[name]; p != nil {
 		disk = p.DiskGB
 	}
 	return append(acts,
-		env.Act{ID: "gpu", Label: "Graphics card settings", Icon: icons.DeveloperBoard, Place: env.AsButton, Group: groupChange, Run: func() { e.Ops.OpenHubGPU() }},
+		env.Act{ID: "gpu", Label: i18n.T("Graphics card settings"), Icon: icons.DeveloperBoard, Place: env.AsButton, Group: groupChange, Run: func() { e.Ops.OpenHubGPU() }},
 		pin(e, r),
-		env.Act{ID: "forget", Label: "Remove, keep the disk…", Icon: icons.Delete, Danger: true, Group: groupRemove, Run: func() {
-			e.Nav.Ask(env.Confirm{Title: "Remove " + name + "?", Body: "Ryoport forgets this machine but keeps its disk, so it can be brought back.", Action: "Remove and keep the disk", Run: func() { e.Ops.RemovePassthrough(name, false) }})
+		env.Act{ID: "forget", Label: i18n.T("Remove, keep the disk…"), Icon: icons.Delete, Danger: true, Group: groupRemove, Run: func() {
+			e.Nav.Ask(env.Confirm{Title: i18n.Tf("Remove %s?", name), Body: i18n.T("Ryoport forgets this machine but keeps its disk, so it can be brought back."), Action: i18n.T("Remove and keep the disk"), Run: func() { e.Ops.RemovePassthrough(name, false) }})
 		}},
-		env.Act{ID: "delete", Label: "Delete with its disk…", Icon: icons.Delete, Key: "Del", Danger: true, Group: groupRemove, Run: func() {
-			e.Nav.Ask(env.Confirm{Title: "Delete " + name + " and its disk?", Body: fmt.Sprintf("This deletes the machine and its %d GB disk. It cannot be brought back.", disk), Action: "Delete " + name + " and its disk", TypeToConfirm: name, Run: func() { e.Ops.RemovePassthrough(name, true) }})
+		env.Act{ID: "delete", Label: i18n.T("Delete with its disk…"), Icon: icons.Delete, Key: "Del", Danger: true, Group: groupRemove, Run: func() {
+			e.Nav.Ask(env.Confirm{Title: i18n.Tf("Delete %s and its disk?", name), Body: i18n.Tf("This deletes the machine and its %d GB disk. It cannot be brought back.", disk), Action: i18n.Tf("Delete %s and its disk", name), TypeToConfirm: name, Run: func() { e.Ops.RemovePassthrough(name, true) }})
 		}},
 	)
 }
@@ -552,8 +560,8 @@ func server(e *env.Env, r model.Resource) []env.Act {
 	alias := r.ID.Key()
 	s := e.Snap.Servers[alias]
 	needsPassword := r.State == model.StateNeedsAuth
-	connect := env.Act{ID: "connect", Label: "Connect", Icon: icons.Terminal, Key: "T", Place: env.AsMain, Group: groupUse, Run: func() { e.Ops.Connect(alias) }}
-	password := env.Act{ID: "password", Label: "Enter password", Icon: icons.Key, Group: groupChange, Run: func() { e.Nav.AskPassword(r.ID) }}
+	connect := env.Act{ID: "connect", Label: i18n.T("Connect"), Icon: icons.Terminal, Key: "T", Place: env.AsMain, Group: groupUse, Run: func() { e.Ops.Connect(alias) }}
+	password := env.Act{ID: "password", Label: i18n.T("Enter password"), Icon: icons.Key, Group: groupChange, Run: func() { e.Nav.AskPassword(r.ID) }}
 	if needsPassword {
 		connect.Place, password.Place, password.Group = env.AsButton, env.AsMain, groupUse
 	}
@@ -563,21 +571,21 @@ func server(e *env.Env, r model.Resource) []env.Act {
 	}
 	address := "ssh " + alias
 	acts = append(acts,
-		env.Act{ID: "files", Label: "Files", Icon: icons.FolderOpen, Key: "F", Place: env.AsButton, Group: groupUse, Run: func() { e.Ops.OpenFiles(alias) }},
-		env.Act{ID: "run", Label: "Run a command…", Icon: icons.KeyboardReturn, Key: "R", Place: env.AsButton, Group: groupUse, Run: func() { e.Nav.Open(env.Draft{Kind: env.DraftRun, Targets: alias}) }},
-		env.Act{ID: "copy-ssh", Label: "Copy the SSH command", Icon: icons.ContentCopy, Group: groupUse, Run: func() { e.Nav.Copy(address, address) }},
-		env.Act{ID: "edit", Label: "Edit", Icon: icons.Edit, Key: "E", Group: groupChange, Run: func() { e.Nav.Open(env.Draft{Kind: env.DraftServer, Target: r.ID}) }},
-		env.Act{ID: "tunnel", Label: "Open a tunnel", Icon: icons.SwapHoriz, Group: groupChange, Run: func() { e.Nav.Select(r.ID); e.Nav.SetTab(model.KindServer, "Tunnels"); e.Nav.FocusTunnel() }},
-		env.Act{ID: "hostkey", Label: "Forget its host key", Icon: icons.VpnKey, Group: groupChange, Run: func() {
-			e.Nav.Ask(env.Confirm{Title: "Forget the host key of " + alias + "?", Body: "Do this only when you know the server was reinstalled. The next connection shows its new key and asks you to trust it.", Action: "Forget host key", Run: func() { e.Ops.ForgetHostKey(alias) }})
+		env.Act{ID: "files", Label: i18n.T("Files"), Icon: icons.FolderOpen, Key: "F", Place: env.AsButton, Group: groupUse, Run: func() { e.Ops.OpenFiles(alias) }},
+		env.Act{ID: "run", Label: i18n.T("Run a command…"), Icon: icons.KeyboardReturn, Key: "R", Place: env.AsButton, Group: groupUse, Run: func() { e.Nav.Open(env.Draft{Kind: env.DraftRun, Targets: alias}) }},
+		env.Act{ID: "copy-ssh", Label: i18n.T("Copy the SSH command"), Icon: icons.ContentCopy, Group: groupUse, Run: func() { e.Nav.Copy(address, address) }},
+		env.Act{ID: "edit", Label: i18n.T("Edit"), Icon: icons.Edit, Key: "E", Group: groupChange, Run: func() { e.Nav.Open(env.Draft{Kind: env.DraftServer, Target: r.ID}) }},
+		env.Act{ID: "tunnel", Label: i18n.T("Open a tunnel"), Icon: icons.SwapHoriz, Group: groupChange, Run: func() { e.Nav.Select(r.ID); e.Nav.SetTab(model.KindServer, "Tunnels"); e.Nav.FocusTunnel() }},
+		env.Act{ID: "hostkey", Label: i18n.T("Forget its host key"), Icon: icons.VpnKey, Group: groupChange, Run: func() {
+			e.Nav.Ask(env.Confirm{Title: i18n.Tf("Forget the host key of %s?", alias), Body: i18n.T("Do this only when you know the server was reinstalled. The next connection shows its new key and asks you to trust it."), Action: i18n.T("Forget host key"), Run: func() { e.Ops.ForgetHostKey(alias) }})
 		}},
 	)
 	if s != nil && s.Auth == "password" && !needsPassword {
-		acts = append(acts, env.Act{ID: "clear-password", Label: "Forget its password", Icon: icons.LockOpen, Group: groupChange, Run: func() { e.Ops.ClearPassword(alias) }})
+		acts = append(acts, env.Act{ID: "clear-password", Label: i18n.T("Forget its password"), Icon: icons.LockOpen, Group: groupChange, Run: func() { e.Ops.ClearPassword(alias) }})
 	}
 	return append(acts, pin(e, r),
-		env.Act{ID: "remove", Label: "Remove…", Icon: icons.Delete, Key: "Del", Danger: true, Group: groupRemove, Run: func() {
-			e.Nav.Ask(env.Confirm{Title: "Remove " + alias + "?", Body: "Its entry leaves your SSH configuration. The server itself is not touched, and you can undo this.", Action: "Remove " + alias, Run: func() { e.Ops.RemoveServer(alias) }})
+		env.Act{ID: "remove", Label: i18n.T("Remove…"), Icon: icons.Delete, Key: "Del", Danger: true, Group: groupRemove, Run: func() {
+			e.Nav.Ask(env.Confirm{Title: i18n.Tf("Remove %s?", alias), Body: i18n.T("Its entry leaves your SSH configuration. The server itself is not touched, and you can undo this."), Action: i18n.Tf("Remove %s", alias), Run: func() { e.Ops.RemoveServer(alias) }})
 		}},
 	)
 }
@@ -590,18 +598,18 @@ func consoleActs(e *env.Env, r model.Resource) []env.Act {
 		profile, reach = c.Profile, c.Reach
 	}
 	acts := []env.Act{
-		{ID: "connect", Label: "Connect", Icon: icons.OpenInNew, Key: "T", Place: env.AsMain, Group: groupUse, Why: ConsoleBlocker(e.Snap.Host.Consoles, profile, reach), Run: func() { e.Ops.OpenConsole(id) }},
-		{ID: "edit", Label: "Edit", Icon: icons.Edit, Key: "E", Place: env.AsButton, Group: groupChange, Run: func() { e.Nav.Open(env.Draft{Kind: env.DraftConsole, Target: r.ID}) }},
+		{ID: "connect", Label: i18n.T("Connect"), Icon: icons.OpenInNew, Key: "T", Place: env.AsMain, Group: groupUse, Why: ConsoleBlocker(e.Snap.Host.Consoles, profile, reach), Run: func() { e.Ops.OpenConsole(id) }},
+		{ID: "edit", Label: i18n.T("Edit"), Icon: icons.Edit, Key: "E", Place: env.AsButton, Group: groupChange, Run: func() { e.Nav.Open(env.Draft{Kind: env.DraftConsole, Target: r.ID}) }},
 	}
 	if profile.Kind == "rdp" || profile.Kind == "vnc" {
-		acts = append(acts, env.Act{ID: "password", Label: "Set its password", Icon: icons.Key, Group: groupChange, Run: func() { e.Nav.AskPassword(r.ID) }})
+		acts = append(acts, env.Act{ID: "password", Label: i18n.T("Set its password"), Icon: icons.Key, Group: groupChange, Run: func() { e.Nav.AskPassword(r.ID) }})
 		if profile.Auth != "" {
-			acts = append(acts, env.Act{ID: "clear-password", Label: "Forget its password", Icon: icons.LockOpen, Group: groupChange, Run: func() { e.Ops.ClearConsolePassword(id) }})
+			acts = append(acts, env.Act{ID: "clear-password", Label: i18n.T("Forget its password"), Icon: icons.LockOpen, Group: groupChange, Run: func() { e.Ops.ClearConsolePassword(id) }})
 		}
 	}
 	return append(acts, pin(e, r),
-		env.Act{ID: "remove", Label: "Remove…", Icon: icons.Delete, Key: "Del", Danger: true, Group: groupRemove, Run: func() {
-			e.Nav.Ask(env.Confirm{Title: "Remove " + r.Name + "?", Body: "Ryoport forgets how to reach it. The device itself is not touched, and you can undo this.", Action: "Remove " + r.Name, Run: func() { e.Ops.RemoveConsole(id) }})
+		env.Act{ID: "remove", Label: i18n.T("Remove…"), Icon: icons.Delete, Key: "Del", Danger: true, Group: groupRemove, Run: func() {
+			e.Nav.Ask(env.Confirm{Title: i18n.Tf("Remove %s?", r.Name), Body: i18n.T("Ryoport forgets how to reach it. The device itself is not touched, and you can undo this."), Action: i18n.Tf("Remove %s", r.Name), Run: func() { e.Ops.RemoveConsole(id) }})
 		}},
 	)
 }
@@ -609,7 +617,7 @@ func consoleActs(e *env.Env, r model.Resource) []env.Act {
 // ConsoleBlocker is why a console cannot be opened now, or nothing.
 func ConsoleBlocker(caps console.Caps, profile console.Profile, reach *console.Reach) string {
 	if profile.Kind == "serial" && reach != nil && !reach.Up && strings.HasPrefix(reach.Error, "device not present:") {
-		return "it isn't plugged in"
+		return i18n.T("it isn't plugged in")
 	}
 	if ConsoleClient(caps, profile.Kind) {
 		return ""
@@ -617,7 +625,7 @@ func ConsoleBlocker(caps console.Caps, profile console.Profile, reach *console.R
 	if advice := strings.TrimSpace(caps.Advice[profile.Kind]); advice != "" {
 		return advice
 	}
-	return "no client for it is installed"
+	return i18n.T("no client for it is installed")
 }
 
 // ConsoleClient reports whether this computer has a client for that kind.
@@ -643,7 +651,7 @@ func container(e *env.Env, r model.Resource) []env.Act {
 	}
 	settling := ""
 	if r.State == model.StateStopping || r.State == model.StateStarting && c.State != "running" {
-		settling = "wait until it has settled"
+		settling = i18n.T("wait until it has settled")
 	}
 	up := c.State == "running" || c.State == "restarting"
 	paused := c.State == "paused"
@@ -651,13 +659,13 @@ func container(e *env.Env, r model.Resource) []env.Act {
 	add := func(act env.Act) { acts = append(acts, act) }
 	switch {
 	case up:
-		add(env.Act{ID: "terminal", Label: "Terminal", Icon: icons.Terminal, Key: "T", Place: env.AsMain, Group: groupUse, Why: settling, Run: func() { e.Ops.OpenContainerShell(name) }})
+		add(env.Act{ID: "terminal", Label: i18n.T("Terminal"), Icon: icons.Terminal, Key: "T", Place: env.AsMain, Group: groupUse, Why: settling, Run: func() { e.Ops.OpenContainerShell(name) }})
 	case paused:
-		add(env.Act{ID: "pause", Label: "Resume", Icon: icons.PlayArrow, Key: "P", Place: env.AsMain, Group: groupPower, Why: settling, Run: func() { e.Ops.ResumeContainer(name) }})
+		add(env.Act{ID: "pause", Label: i18n.T("Resume"), Icon: icons.PlayArrow, Key: "P", Place: env.AsMain, Group: groupPower, Why: settling, Run: func() { e.Ops.ResumeContainer(name) }})
 	default:
-		add(env.Act{ID: "start", Label: "Start", Icon: icons.PlayArrow, Key: "S", Place: env.AsMain, Group: groupPower, Why: settling, Run: func() { e.Ops.StartContainer(name) }})
+		add(env.Act{ID: "start", Label: i18n.T("Start"), Icon: icons.PlayArrow, Key: "S", Place: env.AsMain, Group: groupPower, Why: settling, Run: func() { e.Ops.StartContainer(name) }})
 	}
-	add(env.Act{ID: "logs", Label: "Logs", Icon: icons.Description, Key: "L", Group: groupUse, Run: func() {
+	add(env.Act{ID: "logs", Label: i18n.T("Logs"), Icon: icons.Description, Key: "L", Group: groupUse, Run: func() {
 		e.Nav.Select(r.ID)
 		e.Nav.SetTab(model.KindContainer, "Logs")
 	}})
@@ -667,36 +675,36 @@ func container(e *env.Env, r model.Resource) []env.Act {
 			if i == 0 {
 				key, place = "O", env.AsButton
 			}
-			add(env.Act{ID: "browser-" + strconv.Itoa(port.HostPort), Label: "Open :" + strconv.Itoa(port.HostPort), Icon: icons.OpenInNew, Key: key, Place: place, Group: groupUse, Run: func() { e.Ops.OpenContainerPort(name, port) }})
+			add(env.Act{ID: "browser-" + strconv.Itoa(port.HostPort), Label: i18n.Tf("Open :%s", strconv.Itoa(port.HostPort)), Icon: icons.OpenInNew, Key: key, Place: place, Group: groupUse, Run: func() { e.Ops.OpenContainerPort(name, port) }})
 		}
 	}
 	if up || paused {
-		add(env.Act{ID: "restart", Label: "Restart", Icon: icons.RestartAlt, Key: "R", Place: env.AsButton, Group: groupPower, Why: settling, Ask: "Restart " + name + "?", Run: func() { e.Ops.RestartContainer(name) }})
-		add(env.Act{ID: "stop", Label: "Stop", Icon: icons.Stop, Key: "S", Place: env.AsButton, Group: groupPower, Why: settling, Ask: "Stop " + name + "?", Run: func() { e.Ops.StopContainer(name, 0) }})
+		add(env.Act{ID: "restart", Label: i18n.T("Restart"), Icon: icons.RestartAlt, Key: "R", Place: env.AsButton, Group: groupPower, Why: settling, Ask: i18n.Tf("Restart %s?", name), Run: func() { e.Ops.RestartContainer(name) }})
+		add(env.Act{ID: "stop", Label: i18n.T("Stop"), Icon: icons.Stop, Key: "S", Place: env.AsButton, Group: groupPower, Why: settling, Ask: i18n.Tf("Stop %s?", name), Run: func() { e.Ops.StopContainer(name, 0) }})
 	}
 	if up {
-		add(env.Act{ID: "pause", Label: "Pause", Icon: icons.Pause, Key: "P", Group: groupPower, Why: settling, Run: func() { e.Ops.PauseContainer(name) }})
-		add(env.Act{ID: "terminal-logs", Label: "Follow the logs in a terminal", Icon: icons.Terminal, Group: groupUse, Run: func() { e.Ops.OpenContainerLogs(name) }})
+		add(env.Act{ID: "pause", Label: i18n.T("Pause"), Icon: icons.Pause, Key: "P", Group: groupPower, Why: settling, Run: func() { e.Ops.PauseContainer(name) }})
+		add(env.Act{ID: "terminal-logs", Label: i18n.T("Follow the logs in a terminal"), Icon: icons.Terminal, Group: groupUse, Run: func() { e.Ops.OpenContainerLogs(name) }})
 	}
 	if up || paused {
-		add(env.Act{ID: "force", Label: "Kill…", Icon: icons.StopCircle, Danger: true, Group: groupPower, Run: func() {
-			e.Nav.Ask(env.Confirm{Title: "Kill " + name + "?", Body: "It ends at once, without a chance to save what it is doing.", Action: "Kill " + name, Run: func() { e.Ops.KillContainer(name) }})
+		add(env.Act{ID: "force", Label: i18n.T("Kill…"), Icon: icons.StopCircle, Danger: true, Group: groupPower, Run: func() {
+			e.Nav.Ask(env.Confirm{Title: i18n.Tf("Kill %s?", name), Body: i18n.T("It ends at once, without a chance to save what it is doing."), Action: i18n.Tf("Kill %s", name), Run: func() { e.Ops.KillContainer(name) }})
 		}})
 	}
 	if project := c.Compose.Project; project != "" {
-		add(env.Act{ID: "project", Label: "Show the project " + project, Icon: icons.Hub, Group: groupPlace, Run: func() { e.Nav.Select(model.NewID(model.KindProject, project)) }})
+		add(env.Act{ID: "project", Label: i18n.Tf("Show the project %s", project), Icon: icons.Hub, Group: groupPlace, Run: func() { e.Nav.Select(model.NewID(model.KindProject, project)) }})
 	}
-	add(env.Act{ID: "copy-id", Label: "Copy its ID", Icon: icons.ContentCopy, Group: groupPlace, Run: func() { e.Nav.Copy("the ID", c.ID) }})
+	add(env.Act{ID: "copy-id", Label: i18n.T("Copy its ID"), Icon: icons.ContentCopy, Group: groupPlace, Run: func() { e.Nav.Copy(i18n.T("the ID"), c.ID) }})
 	add(pin(e, r))
-	verb := "It is removed. "
+	verb := i18n.T("It is removed. ")
 	if up || paused {
-		verb = "It is stopped and removed. "
+		verb = i18n.T("It is stopped and removed. ")
 	}
-	add(env.Act{ID: "remove", Label: "Remove…", Icon: icons.Delete, Key: "Del", Danger: true, Group: groupRemove, Run: func() {
-		e.Nav.Ask(env.Confirm{Title: "Remove " + name + "?", Body: verb + "Its volumes stay.", Action: "Remove " + name, Run: func() { e.Ops.RemoveContainer(name, up || paused, false) }})
+	add(env.Act{ID: "remove", Label: i18n.T("Remove…"), Icon: icons.Delete, Key: "Del", Danger: true, Group: groupRemove, Run: func() {
+		e.Nav.Ask(env.Confirm{Title: i18n.Tf("Remove %s?", name), Body: verb + i18n.T("Its volumes stay."), Action: i18n.Tf("Remove %s", name), Run: func() { e.Ops.RemoveContainer(name, up || paused, false) }})
 	}})
-	add(env.Act{ID: "remove-volumes", Label: "Remove with its unnamed volumes…", Icon: icons.Delete, Danger: true, Group: groupRemove, Run: func() {
-		e.Nav.Ask(env.Confirm{Title: "Remove " + name + "?", Body: verb + "The unnamed volumes it made are deleted too. Named volumes stay.", Action: "Remove with volumes", Run: func() { e.Ops.RemoveContainer(name, up || paused, true) }})
+	add(env.Act{ID: "remove-volumes", Label: i18n.T("Remove with its unnamed volumes…"), Icon: icons.Delete, Danger: true, Group: groupRemove, Run: func() {
+		e.Nav.Ask(env.Confirm{Title: i18n.Tf("Remove %s?", name), Body: verb + i18n.T("The unnamed volumes it made are deleted too. Named volumes stay."), Action: i18n.T("Remove with volumes"), Run: func() { e.Ops.RemoveContainer(name, up || paused, true) }})
 	}})
 	return acts
 }
@@ -745,7 +753,7 @@ func project(e *env.Env, name string) []env.Act {
 			up++
 		}
 		if r.State == model.StateStopping {
-			settling = "wait until it has settled"
+			settling = i18n.T("wait until it has settled")
 		}
 		if c.Compose.WorkingDir != "" {
 			folder = c.Compose.WorkingDir
@@ -756,16 +764,16 @@ func project(e *env.Env, name string) []env.Act {
 	}
 	unknown := func(path string) string {
 		if path == "" {
-			return "Docker doesn't say where it is"
+			return i18n.T("Docker doesn't say where it is")
 		}
 		return ""
 	}
 	do := func(action store.ProjectAction) func() { return func() { e.Ops.Project(name, action) } }
 	var acts []env.Act
 	if up < len(services) {
-		label := "Start all"
+		label := i18n.T("Start all")
 		if up > 0 {
-			label = "Start the rest"
+			label = i18n.T("Start the rest")
 		}
 		acts = append(acts, env.Act{ID: "start", Label: label, Icon: icons.PlayArrow, Key: "S", Place: env.AsMain, Group: groupPower, Why: settling, Run: do(store.ProjectStart)})
 	}
@@ -775,23 +783,23 @@ func project(e *env.Env, name string) []env.Act {
 			key = ""
 		}
 		acts = append(acts,
-			env.Act{ID: "restart", Label: "Restart all", Icon: icons.RestartAlt, Key: "R", Place: env.AsButton, Group: groupPower, Why: settling, Ask: "Restart all of " + name + "?", Run: do(store.ProjectRestart)},
-			env.Act{ID: "stop", Label: "Stop all", Icon: icons.Stop, Key: key, Place: env.AsButton, Group: groupPower, Why: settling, Ask: "Stop all of " + name + "?", Run: do(store.ProjectStop)},
+			env.Act{ID: "restart", Label: i18n.T("Restart all"), Icon: icons.RestartAlt, Key: "R", Place: env.AsButton, Group: groupPower, Why: settling, Ask: i18n.Tf("Restart all of %s?", name), Run: do(store.ProjectRestart)},
+			env.Act{ID: "stop", Label: i18n.T("Stop all"), Icon: icons.Stop, Key: key, Place: env.AsButton, Group: groupPower, Why: settling, Ask: i18n.Tf("Stop all of %s?", name), Run: do(store.ProjectStop)},
 		)
 	}
 	id := model.NewID(model.KindProject, name)
 	return append(acts,
-		env.Act{ID: "logs", Label: "Logs", Icon: icons.Description, Key: "L", Group: groupUse, Run: func() {
+		env.Act{ID: "logs", Label: i18n.T("Logs"), Icon: icons.Description, Key: "L", Group: groupUse, Run: func() {
 			e.Nav.Select(id)
 			e.Nav.SetTab(model.KindProject, "Logs")
 		}},
-		env.Act{ID: "update", Label: "Pull newer images and update", Icon: icons.Update, Group: groupChange, Why: unknown(folder), Run: do(store.ProjectUpdate)},
-		env.Act{ID: "file", Label: "Open the compose file", Icon: icons.Edit, Key: "E", Group: groupChange, Why: unknown(file), Run: func() { e.Ops.OpenComposeFile(name) }},
-		env.Act{ID: "folder", Label: "Open its folder", Icon: icons.FolderOpen, Key: "F", Group: groupPlace, Why: unknown(folder), Run: func() { e.Ops.OpenProjectFolder(name) }},
-		env.Act{ID: "remove", Label: "Remove all…", Icon: icons.Delete, Key: "Del", Danger: true, Group: groupRemove, Run: func() {
+		env.Act{ID: "update", Label: i18n.T("Pull newer images and update"), Icon: icons.Update, Group: groupChange, Why: unknown(folder), Run: do(store.ProjectUpdate)},
+		env.Act{ID: "file", Label: i18n.T("Open the compose file"), Icon: icons.Edit, Key: "E", Group: groupChange, Why: unknown(file), Run: func() { e.Ops.OpenComposeFile(name) }},
+		env.Act{ID: "folder", Label: i18n.T("Open its folder"), Icon: icons.FolderOpen, Key: "F", Group: groupPlace, Why: unknown(folder), Run: func() { e.Ops.OpenProjectFolder(name) }},
+		env.Act{ID: "remove", Label: i18n.T("Remove all…"), Icon: icons.Delete, Key: "Del", Danger: true, Group: groupRemove, Run: func() {
 			e.Nav.Ask(env.Confirm{
-				Title: "Remove the containers of " + name + "?", Body: fmt.Sprintf("Its %d containers are stopped and removed. Volumes, images and the compose file stay, so docker compose up brings it back.", len(services)),
-				Action: "Remove " + strconv.Itoa(len(services)) + " containers", TypeToConfirm: name, Run: do(store.ProjectRemove),
+				Title: i18n.Tf("Remove the containers of %s?", name), Body: i18n.Tf("Its %d containers are stopped and removed. Volumes, images and the compose file stay, so docker compose up brings it back.", len(services)),
+				Action: i18n.Tf("Remove %s containers", strconv.Itoa(len(services))), TypeToConfirm: name, Run: do(store.ProjectRemove),
 			})
 		}},
 	)

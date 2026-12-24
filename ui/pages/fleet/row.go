@@ -4,6 +4,8 @@ import (
 	"image"
 	"image/color"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/io/pointer"
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
@@ -221,7 +223,7 @@ func (r *row) layoutProject(gtx layout.Context, e *env.Env, t *Table, look shape
 	top := gtx.Dp(th.Sp.S2)
 	offset := op.Offset(image.Pt(0, top)).Push(gtx.Ops)
 	gtx = full(gtx, rowHeight(th))
-	dims := r.Press.Row(gtx, th, "Project "+g.Project, true, true, shown, func(gtx layout.Context) layout.Dimensions {
+	dims := r.Press.Row(gtx, th, i18n.Tf("Project %s", g.Project), true, true, shown, func(gtx layout.Context) layout.Dimensions {
 		return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)
 			return layout.Inset{Left: th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -269,7 +271,7 @@ func (r *row) slots(e *env.Env, list []env.Act, places [][]string, menu bool) la
 				e.Nav.OpenMenu(list)
 			}
 			put(func(gtx layout.Context) layout.Dimensions {
-				r.more.Small, r.more.Kind, r.more.Icon, r.more.Description = true, kit.PlaqueQuiet, icons.MoreHoriz, "Everything it can do"
+				r.more.Small, r.more.Kind, r.more.Icon, r.more.Description = true, kit.PlaqueQuiet, icons.MoreHoriz, i18n.T("Everything it can do")
 				return r.more.Layout(gtx, e.Th)
 			})
 		} else if menu {
@@ -327,7 +329,7 @@ func (r *row) checkbox(e *env.Env, id model.ID, marked bool, quiet color.NRGBA) 
 		return r.box.Layout(exact(gtx, size), func(gtx layout.Context) layout.Dimensions {
 			semantic.CheckBox.Add(gtx.Ops)
 			semantic.SelectedOp(marked).Add(gtx.Ops)
-			semantic.LabelOp("Choose " + id.Key()).Add(gtx.Ops)
+			semantic.LabelOp(i18n.Tf("Choose %s", id.Key())).Add(gtx.Ops)
 			pointer.CursorPointer.Add(gtx.Ops)
 			return drawBox(gtx, e, size, marked, r.box.Hovered(), quiet)
 		})

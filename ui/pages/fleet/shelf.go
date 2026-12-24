@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/unit"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/format"
 	"github.com/ryoku-dev/ryoport/ui/icons"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 const (
@@ -61,7 +64,7 @@ func (s *shelf) tab(e *env.Env) string {
 }
 
 func (s *shelf) layoutTabs(gtx layout.Context, e *env.Env) layout.Dimensions {
-	s.tabs.Labels, s.tabs.Selected = shelfTabs, slices.Index(shelfTabs, s.tab(e))
+	s.tabs.Labels, s.tabs.Selected = common.Words(shelfTabs), slices.Index(shelfTabs, s.tab(e))
 	dims := s.tabs.Layout(gtx, e.Th)
 	if i, ok := s.tabs.Changed(); ok {
 		// words that narrowed one shelf say nothing about the next
@@ -78,8 +81,8 @@ func (s *shelf) Layout(gtx layout.Context, e *env.Env, tab string) layout.Dimens
 	}
 	if kept.At.IsZero() {
 		if kept.Error != "" {
-			s.refresh.Small, s.refresh.Kind, s.refresh.Icon, s.refresh.Label = true, kit.PlaqueTonal, icons.Refresh, "Try again"
-			return kit.Empty{Icon: icons.HardDrive, Title: "The engine didn't say", Body: kept.Error, Actions: []*kit.Plaque{&s.refresh}}.Layout(gtx, th)
+			s.refresh.Small, s.refresh.Kind, s.refresh.Icon, s.refresh.Label = true, kit.PlaqueTonal, icons.Refresh, i18n.T("Try again")
+			return kit.Empty{Icon: icons.HardDrive, Title: i18n.T("The engine didn't say"), Body: kept.Error, Actions: []*kit.Plaque{&s.refresh}}.Layout(gtx, th)
 		}
 		return kit.Skeleton{Active: true, Rows: 6}.Layout(gtx, th)
 	}
@@ -90,7 +93,7 @@ func (s *shelf) Layout(gtx layout.Context, e *env.Env, tab string) layout.Dimens
 		return slices.DeleteFunc(slices.Clone(every), func(it item) bool { return !strings.Contains(strings.ToLower(it.name), needle) })
 	})
 	if len(items) == 0 {
-		return kit.Empty{Icon: icons.HardDrive, Title: "No " + strings.ToLower(tab), Body: "Nothing to show here."}.Layout(gtx, th)
+		return kit.Empty{Icon: icons.HardDrive, Title: i18n.Tf("No %s", strings.ToLower(tab)), Body: i18n.T("Nothing to show here.")}.Layout(gtx, th)
 	}
 	if gtx.Constraints.Max.X < gtx.Dp(640) {
 		titles, widths = titles[:2], widths[:2]
@@ -134,8 +137,8 @@ func (s *shelf) Layout(gtx layout.Context, e *env.Env, tab string) layout.Dimens
 						s.rows[tab+it.id] = r
 					}
 					r.Trail = func(gtx layout.Context) layout.Dimensions {
-						copied := env.Act{ID: "copy", Label: "Copy its name", Icon: icons.ContentCopy, Run: func() { e.Nav.Copy(it.name, it.copied) }}
-						remove := env.Act{ID: "remove", Label: "Remove", Icon: icons.Delete, Why: it.keep, Run: func() { e.Nav.Ask(it.remove) }}
+						copied := env.Act{ID: "copy", Label: i18n.T("Copy its name"), Icon: icons.ContentCopy, Run: func() { e.Nav.Copy(it.name, it.copied) }}
+						remove := env.Act{ID: "remove", Label: i18n.T("Remove"), Icon: icons.Delete, Why: it.keep, Run: func() { e.Nav.Ask(it.remove) }}
 						return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions { return r.copy.layout(gtx, e, copied) }),
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions { return r.remove.layout(gtx, e, remove) }),
@@ -181,18 +184,18 @@ func (s *shelf) layoutUnused(gtx layout.Context, e *env.Env, tab string) layout.
 			}
 		}
 		if len(names) > unusedNamed {
-			names = append(names[:unusedNamed], strconv.Itoa(len(names)-unusedNamed)+" more")
+			names = append(names[:unusedNamed], i18n.Tf("%s more", strconv.Itoa(len(names)-unusedNamed)))
 		}
 		e.Nav.Ask(env.Confirm{
-			Title: "Free up " + format.Bytes(bytes) + "?", Action: "Remove unused images", Run: e.Ops.PruneImages,
-			Body: "This removes " + counted(images, "image") + " no container uses (" + strings.Join(names, ", ") + ") and the build cache. Containers and volumes stay. An image is downloaded or built again when something needs it.",
+			Title: i18n.Tf("Free up %s?", format.Bytes(bytes)), Action: i18n.T("Remove unused images"), Run: e.Ops.PruneImages,
+			Body: pruneWords(images, strings.Join(names, ", ")),
 		})
 	}
 	return layout.Inset{Bottom: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
-			layout.Flexed(1, kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, format.Bytes(bytes)+" is held by images and build cache nothing uses.")),
+			layout.Flexed(1, kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, i18n.Tf("%s is held by images and build cache nothing uses.", format.Bytes(bytes)))),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				s.prune.Small, s.prune.Kind, s.prune.Icon, s.prune.Label = true, kit.PlaqueTonal, icons.Delete, "Free up space…"
+				s.prune.Small, s.prune.Kind, s.prune.Icon, s.prune.Label = true, kit.PlaqueTonal, icons.Delete, i18n.T("Free up space…")
 				return s.prune.Layout(gtx, e.Th)
 			}),
 		)
@@ -203,64 +206,64 @@ func shelfItems(e *env.Env, tab string) (titles []string, widths []unit.Dp, item
 	kept := e.Snap.Storage
 	used := func(n int) string {
 		if n == 0 {
-			return "Nothing"
+			return i18n.T("Nothing")
 		}
-		return counted(n, "container")
+		return countContainers(n)
 	}
 	switch tab {
 	case shelfImages:
 		for _, image := range kept.Images {
 			it := item{id: image.ID, name: image.Label(), mono: true, cells: []string{format.Bytes(image.Size), used(image.Users), format.Ago(image.Created, e.Now)}, copied: image.Label()}
 			if image.Users > 0 {
-				it.keep = counted(image.Users, "container") + " made from it"
+				it.keep = i18n.Tf("%s made from it", countContainers(image.Users))
 			}
-			body := "It is downloaded or built again when something needs it."
+			body := i18n.T("It is downloaded or built again when something needs it.")
 			if len(image.Tags) > 1 {
-				body = "All its " + strconv.Itoa(len(image.Tags)) + " tags go: " + strings.Join(image.Tags, ", ") + ". " + body
+				body = i18n.Tf("All its %s tags go: %s. %s", strconv.Itoa(len(image.Tags)), strings.Join(image.Tags, ", "), body)
 			}
-			it.remove = env.Confirm{Title: "Remove " + image.Label() + "?", Body: body, Action: "Remove image", Run: func() { e.Ops.RemoveImage(image) }}
+			it.remove = env.Confirm{Title: i18n.Tf("Remove %s?", image.Label()), Body: body, Action: i18n.T("Remove image"), Run: func() { e.Ops.RemoveImage(image) }}
 			items = append(items, it)
 		}
 		slices.SortStableFunc(items, func(a, b item) int { return strings.Compare(a.name, b.name) })
-		return []string{"Image", "Size", "Used by", "Made"}, []unit.Dp{100, 130, 110}, items
+		return []string{i18n.T("Image"), i18n.T("Size"), i18n.T("Used by"), i18n.T("Made")}, []unit.Dp{100, 130, 110}, items
 	case shelfVolumes:
 		for _, volume := range kept.Volumes {
-			size := "Not measured"
+			size := i18n.T("Not measured")
 			if volume.Size >= 0 {
 				size = format.Bytes(volume.Size)
 			}
 			it := item{id: volume.Name, name: volume.Name, mono: true, cells: []string{size, volumeUsers(e.Snap, volume), orDash(volume.Project)}, copied: volume.Name}
 			if volume.Users > 0 {
-				it.keep = "in use by " + volumeUsers(e.Snap, volume)
+				it.keep = i18n.Tf("in use by %s", volumeUsers(e.Snap, volume))
 			}
-			it.remove = env.Confirm{Title: "Delete the volume " + volume.Name + "?", Body: "What is stored in it is lost. It cannot be brought back.", Action: "Delete volume", TypeToConfirm: volume.Name, Run: func() { e.Ops.RemoveVolume(volume.Name) }}
+			it.remove = env.Confirm{Title: i18n.Tf("Delete the volume %s?", volume.Name), Body: i18n.T("What is stored in it is lost. It cannot be brought back."), Action: i18n.T("Delete volume"), TypeToConfirm: volume.Name, Run: func() { e.Ops.RemoveVolume(volume.Name) }}
 			items = append(items, it)
 		}
-		return []string{"Volume", "Size", "Used by", "Project"}, []unit.Dp{110, 200, 130}, items
+		return []string{i18n.T("Volume"), i18n.T("Size"), i18n.T("Used by"), i18n.T("Project")}, []unit.Dp{110, 200, 130}, items
 	}
 	for _, network := range kept.Networks {
-		reach := "Reaches the internet"
+		reach := i18n.T("Reaches the internet")
 		switch {
 		case network.Driver == "null":
-			reach = "No network"
+			reach = i18n.T("No network")
 		case network.Driver == "host":
-			reach = "This computer's own"
+			reach = i18n.T("This computer's own")
 		case network.Internal:
-			reach = "Closed in"
+			reach = i18n.T("Closed in")
 		}
 		it := item{id: network.ID, name: network.Name, mono: true, cells: []string{network.Driver, network.Subnet, orDash(network.Project), reach}, copied: network.Name}
 		if network.BuiltIn() {
-			it.keep = "the engine needs it"
+			it.keep = i18n.T("the engine needs it")
 		}
-		it.remove = env.Confirm{Title: "Remove the network " + network.Name + "?", Body: "The engine refuses while a container is on it.", Action: "Remove network", Run: func() { e.Ops.RemoveNetwork(network) }}
+		it.remove = env.Confirm{Title: i18n.Tf("Remove the network %s?", network.Name), Body: i18n.T("The engine refuses while a container is on it."), Action: i18n.T("Remove network"), Run: func() { e.Ops.RemoveNetwork(network) }}
 		items = append(items, it)
 	}
-	return []string{"Network", "Type", "Addresses", "Project", "Access"}, []unit.Dp{90, 160, 130, 160}, items
+	return []string{i18n.T("Network"), i18n.T("Type"), i18n.T("Addresses"), i18n.T("Project"), i18n.T("Access")}, []unit.Dp{90, 160, 130, 160}, items
 }
 
 func orDash(value string) string {
 	if value == "" {
-		return "None"
+		return i18n.T("None")
 	}
 	return value
 }
@@ -279,9 +282,9 @@ func volumeUsers(s *store.Snapshot, volume docker.Volume) string {
 	case len(names) > 0:
 		return strings.Join(names, ", ")
 	case volume.Users > 0:
-		return counted(volume.Users, "container")
+		return countContainers(volume.Users)
 	}
-	return "Nothing"
+	return i18n.T("Nothing")
 }
 
 // Shelf is one of the lists of what the engine keeps: its tab, what one of it
@@ -293,7 +296,7 @@ type Shelf struct {
 
 // Kept are the engine's images, volumes and networks by name.
 func Kept(s *store.Snapshot) []Shelf {
-	out := []Shelf{{Tab: shelfImages, What: "Image"}, {Tab: shelfVolumes, What: "Volume"}, {Tab: shelfNetworks, What: "Network"}}
+	out := []Shelf{{Tab: shelfImages, What: i18n.T("Image")}, {Tab: shelfVolumes, What: i18n.T("Volume")}, {Tab: shelfNetworks, What: i18n.T("Network")}}
 	for _, image := range s.Storage.Images {
 		out[0].Names = append(out[0].Names, image.Label())
 	}
@@ -304,4 +307,11 @@ func Kept(s *store.Snapshot) []Shelf {
 		out[2].Names = append(out[2].Names, network.Name)
 	}
 	return out
+}
+
+func pruneWords(images int, names string) string {
+	if images == 1 {
+		return i18n.Tf("This removes 1 image no container uses (%s) and the build cache. Containers and volumes stay. An image is downloaded or built again when something needs it.", names)
+	}
+	return i18n.Tf("This removes %d images no container uses (%s) and the build cache. Containers and volumes stay. An image is downloaded or built again when something needs it.", images, names)
 }

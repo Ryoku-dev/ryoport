@@ -6,6 +6,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -127,7 +129,7 @@ func (l *Load) layoutSpan(gtx layout.Context, e *env.Env, series *model.Series) 
 					}
 					return layout.Inset{Left: gtx.Metric.PxToDp(from)}.Layout(gtx, kit.Text(th, th.T.Caption, th.R.Fg2, format.Ago(at, e.Now)))
 				}),
-				layout.Rigid(kit.Text(th, th.T.Caption, th.R.Fg2, "now")),
+				layout.Rigid(kit.Text(th, th.T.Caption, th.R.Fg2, i18n.T("now"))),
 			)
 		})
 	})
@@ -153,7 +155,7 @@ func (l *Load) figure(gtx layout.Context, e *env.Env, part *loadPart, r Reading,
 				what += ", " + format.Ago(at, e.Now)
 			}
 		}
-		value = "Measuring"
+		value = i18n.T("Measuring")
 		if ok {
 			value = r.Words(part.count.To(gtx, th, now))
 			share = now

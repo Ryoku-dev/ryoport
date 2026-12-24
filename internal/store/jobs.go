@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ryoku-dev/ryoport/internal/i18n"
 
 	"github.com/ryoku-dev/ryoport/internal/build"
 	"github.com/ryoku-dev/ryoport/internal/config"
@@ -123,7 +126,7 @@ func cleanLogLine(line string) string {
 	}
 	if rest, ok := strings.CutPrefix(line, "URL: "); ok {
 		if parsed, err := url.Parse(strings.TrimSpace(rest)); err == nil && parsed.Host != "" {
-			return "From " + parsed.Host
+			return i18n.Tf("From %s", parsed.Host)
 		}
 	}
 	const most = 120
@@ -143,27 +146,27 @@ func (s *Store) finishJob(id, result, successVerb string, err error) {
 	running.job.Finished = s.o.Now()
 	running.job.Cancelable = false
 	level := model.EventOK
-	text := running.job.Title + " finished"
+	text := i18n.Tf("%s finished", running.job.Title)
 	if successVerb != "" {
 		name := result
 		if name == "" {
 			name = running.job.Target.Key()
 		}
 		if name != "" {
-			text = successVerb + " " + name
+			text = fmt.Sprintf(successVerb, name)
 		}
 	}
 	if errors.Is(err, context.Canceled) {
 		running.job.State = model.JobCancelled
 		running.job.Phase = "Cancelled"
 		level = model.EventWarn
-		text = "Cancelled " + strings.ToLower(running.job.Title)
+		text = i18n.Tf("Cancelled %s", strings.ToLower(running.job.Title))
 	} else if err != nil {
 		running.job.State = model.JobFailed
 		running.job.Err = firstLine(err)
 		running.job.Phase = running.job.Err
 		level = model.EventError
-		text = "Couldn't " + strings.ToLower(running.job.Title) + ": " + running.job.Err
+		text = i18n.Tf("Couldn't %s: %s", strings.ToLower(running.job.Title), running.job.Err)
 	} else {
 		running.job.State = model.JobDone
 		running.job.Phase = "Done"
@@ -243,7 +246,7 @@ func (s *Store) refreshTemplates() {
 	s.mu.Lock()
 	templates, err := build.Templates()
 	if err != nil {
-		s.pushNoticeLocked(model.EventWarn, "Couldn't load machine templates: "+firstLine(err), "", "")
+		s.pushNoticeLocked(model.EventWarn, i18n.Tf("Couldn't load machine templates: %s", firstLine(err)), "", "")
 	} else {
 		s.catalog.Templates = templates
 	}
@@ -377,7 +380,7 @@ func (s *Store) ApplyUpdate() {
 	s.mu.Lock()
 	info := s.update
 	s.mu.Unlock()
-	s.startJob("Apply update", "", "Updated", func(ctx context.Context, _ func(build.Event)) (string, error) {
+	s.startJob(i18n.T("Apply update"), "", i18n.T("Updated %s"), func(ctx context.Context, _ func(build.Event)) (string, error) {
 		err := s.o.Update.Apply(ctx, info, func(done, total int64) {
 			s.applyUpdateProgress(done, total)
 		})
@@ -396,7 +399,7 @@ func (s *Store) ApplyUpdate() {
 func (s *Store) applyUpdateProgress(done, total int64) {
 	s.mu.Lock()
 	for _, running := range s.jobs {
-		if running.job.State == model.JobRunning && running.job.Title == "Apply update" {
+		if running.job.State == model.JobRunning && running.job.Title == i18n.T("Apply update") {
 			running.job.Phase = "Downloading"
 			running.job.Done = done
 			running.job.Total = total
@@ -415,7 +418,7 @@ func (s *Store) applyUpdateProgress(done, total int64) {
 func (s *Store) Relaunch() {
 	go func() {
 		if err := update.Relaunch(); err != nil {
-			s.finishAction(model.EventError, "Couldn't relaunch Ryoport", "", err)
+			s.finishAction(model.EventError, i18n.T("Couldn't relaunch Ryoport"), "", err)
 			return
 		}
 		s.o.Quit()
@@ -429,4 +432,40 @@ func firstNonempty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// Making is the name a job is creating, read back from its title.
+func Making(title string) (string, bool) {
+	before, after, _ := strings.Cut(i18n.T("Create %s"), "%s")
+	name, ok := strings.CutPrefix(title, before)
+	if !ok {
+		return "", false
+	}
+	return strings.CutSuffix(name, after)
+}
+
+// PhaseWords is a job's phase as it is drawn. The phase itself stays English:
+// the window reads it to tell which step a job is on.
+func PhaseWords(phase string) string {
+	switch phase {
+	case "Starting":
+		return i18n.T("Starting")
+	case "Resolving":
+		return i18n.T("Resolving")
+	case "Downloading":
+		return i18n.T("Downloading")
+	case "Writing config":
+		return i18n.T("Writing config")
+	case "Finishing":
+		return i18n.T("Finishing")
+	case "Cancelling":
+		return i18n.T("Cancelling")
+	case "Cancelled":
+		return i18n.T("Cancelled")
+	case "Done":
+		return i18n.T("Done")
+	case "Failed":
+		return i18n.T("Failed")
+	}
+	return phase
 }

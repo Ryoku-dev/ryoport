@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -24,15 +26,15 @@ import (
 type choice struct{ value, name, says string }
 
 var screens = []choice{
-	{"gtk", "Window", "Opens in a window when it starts."},
-	{"spice", "SPICE", "Opens in a SPICE viewer, which shares the clipboard."},
-	{"none", "No screen", "Runs in the background. Reach it by SSH."},
+	{"gtk", i18n.T("Window"), i18n.T("Opens in a window when it starts.")},
+	{"spice", "SPICE", i18n.T("Opens in a SPICE viewer, which shares the clipboard.")},
+	{"none", i18n.T("No screen"), i18n.T("Runs in the background. Reach it by SSH.")},
 }
 
 var networks = []choice{
-	{"", "Shared", "Uses this computer's connection. Others can't reach it."},
-	{"restrict", "Isolated", "It reaches neither the internet, your network nor this computer. Only ports you forward lead in."},
-	{"none", "No network card", "Nothing gets in or out, forwarded ports included."},
+	{"", i18n.T("Shared"), i18n.T("Uses this computer's connection. Others can't reach it.")},
+	{"restrict", i18n.T("Isolated"), i18n.T("It reaches neither the internet, your network nor this computer. Only ports you forward lead in.")},
+	{"none", i18n.T("No network card"), i18n.T("Nothing gets in or out, forwarded ports included.")},
 }
 
 func hostCores(e *env.Env) int { return max(e.Snap.HostStats.Cores, runtime.NumCPU()) }
@@ -61,7 +63,7 @@ func networkChoices(now string) ([]choice, int) {
 	if i := slices.IndexFunc(networks, func(c choice) bool { return c.value == now || c.value == "" && (now == "nat" || now == "user") }); i >= 0 {
 		return networks, i
 	}
-	return append(slices.Clone(networks), choice{now, now, "Joins your network through the bridge " + now + "."}), len(networks)
+	return append(slices.Clone(networks), choice{now, now, i18n.Tf("Joins your network through the bridge %s.", now)}), len(networks)
 }
 
 // settle is how long a stepper rests before its value is written, so a few
@@ -83,7 +85,7 @@ func (h *hardwareState) reset() { h.seen = [4]string{} }
 
 // sync takes over what the machine's file says, where that changed.
 func (h *hardwareState) sync(e *env.Env, machine *store.Machine) {
-	h.cores.Min, h.cores.Max, h.cores.Unit, h.cores.Editable = 1, max(hostCores(e), leadingInt(machine.Cores)), "cores", true
+	h.cores.Min, h.cores.Max, h.cores.Unit, h.cores.Editable = 1, max(hostCores(e), leadingInt(machine.Cores)), i18n.T("cores"), true
 	h.ram.Min, h.ram.Max, h.ram.Unit, h.ram.Editable = 1, max(int(e.Snap.HostStats.MemoryTotal>>30), sizeGB(machine.RAM), 1), "GB", true
 	if e.Snap.HostStats.MemoryTotal == 0 {
 		h.ram.Max = 1024
@@ -118,7 +120,7 @@ func later(timer **time.Timer, e *env.Env, name, key, value string) {
 func (v *View) layoutHardware(gtx layout.Context, e *env.Env, resource model.Resource, machine *store.Machine) layout.Dimensions {
 	th, h, name := e.Th, &v.hardware, resource.Name
 	if machine == nil {
-		return kit.Text(th, th.T.Body, th.R.Fg2, "Hardware details are not available.")(gtx)
+		return kit.Text(th, th.T.Body, th.R.Fg2, i18n.T("Hardware details are not available."))(gtx)
 	}
 	h.sync(e, machine)
 	off := resource.State == model.StateStopped || resource.State == model.StateAbsent
@@ -130,24 +132,24 @@ func (v *View) layoutHardware(gtx layout.Context, e *env.Env, resource model.Res
 
 	automatic := func(value, plain string) string {
 		if value == "" || value == "auto" {
-			return plain + " Chosen for you until you set it."
+			return i18n.Tf("%s Chosen for you until you set it.", plain)
 		}
 		return plain
 	}
 	compute := []common.Row{
-		{Title: "Processor", Detail: automatic(machine.Cores, "This computer has "+strconv.Itoa(hostCores(e))+" cores."), Control: func(gtx layout.Context) layout.Dimensions {
+		{Title: i18n.T("Processor"), Detail: automatic(machine.Cores, i18n.Tf("This computer has %s cores.", strconv.Itoa(hostCores(e)))), Control: func(gtx layout.Context) layout.Dimensions {
 			return h.cores.Layout(gtx, th)
 		}},
-		{Title: "Memory", Detail: automatic(machine.RAM, ramWords(e)), Control: func(gtx layout.Context) layout.Dimensions {
+		{Title: i18n.T("Memory"), Detail: automatic(machine.RAM, ramWords(e)), Control: func(gtx layout.Context) layout.Dimensions {
 			return h.ram.Layout(gtx, th)
 		}},
-		{Title: "Disk", Detail: diskWords(machine, off), Control: func(gtx layout.Context) layout.Dimensions {
+		{Title: i18n.T("Disk"), Detail: diskWords(machine, off), Control: func(gtx layout.Context) layout.Dimensions {
 			if !off {
 				gtx = gtx.Disabled()
 			}
-			h.grow.Small, h.grow.Kind, h.grow.Icon, h.grow.Label = true, kit.PlaqueTonal, icons.Add, "Grow…"
+			h.grow.Small, h.grow.Kind, h.grow.Icon, h.grow.Label = true, kit.PlaqueTonal, icons.Add, i18n.T("Grow…")
 			if !machine.Installed {
-				h.grow.Label = "Change…"
+				h.grow.Label = i18n.T("Change…")
 			}
 			return h.grow.Layout(gtx, th)
 		}},
@@ -159,20 +161,20 @@ func (v *View) layoutHardware(gtx layout.Context, e *env.Env, resource model.Res
 		}
 	}
 	screenRows := []common.Row{
-		{Title: "Screen", Detail: screens[screenOf(machine.Display)].says, Control: pick(&h.screen, screens, screenOf(machine.Display))},
-		{Title: "Network", Detail: choices[network].says, Control: pick(&h.network, choices, network)},
+		{Title: i18n.T("Screen"), Detail: screens[screenOf(machine.Display)].says, Control: pick(&h.screen, screens, screenOf(machine.Display))},
+		{Title: i18n.T("Network"), Detail: choices[network].says, Control: pick(&h.network, choices, network)},
 	}
 	security := []common.Row{
-		{Title: "Secure Boot", Detail: "It starts only systems signed by a known maker.", Control: func(gtx layout.Context) layout.Dimensions { return h.secureBoot.Layout(gtx, th) }},
-		{Title: "TPM", Detail: "A security chip, which Windows 11 asks for.", Control: func(gtx layout.Context) layout.Dimensions { return h.tpm.Layout(gtx, th) }},
+		{Title: i18n.T("Secure Boot"), Detail: i18n.T("It starts only systems signed by a known maker."), Control: func(gtx layout.Context) layout.Dimensions { return h.secureBoot.Layout(gtx, th) }},
+		{Title: "TPM", Detail: i18n.T("A security chip, which Windows 11 asks for."), Control: func(gtx layout.Context) layout.Dimensions { return h.tpm.Layout(gtx, th) }},
 	}
 	group := func(g *common.Group, rows []common.Row) layout.Widget {
 		return func(gtx layout.Context) layout.Dimensions { return g.Layout(gtx, th, rows...) }
 	}
 	dims := common.Stack(gtx, th.Sp.S5,
-		common.Section(th, "Resources", group(&h.compute, compute)),
-		common.Section(th, "Screen and network", group(&h.screenRows, screenRows)),
-		common.Section(th, "Security", group(&h.security, security)),
+		common.Section(th, i18n.T("Resources"), group(&h.compute, compute)),
+		common.Section(th, i18n.T("Screen and network"), group(&h.screenRows, screenRows)),
+		common.Section(th, i18n.T("Security"), group(&h.security, security)),
 	)
 
 	if h.cores.Changed() {
@@ -198,17 +200,17 @@ func (v *View) layoutHardware(gtx layout.Context, e *env.Env, resource model.Res
 
 func ramWords(e *env.Env) string {
 	if total := e.Snap.HostStats.MemoryTotal; total > 0 {
-		return "This computer has " + format.Bytes(int64(total)) + "."
+		return i18n.Tf("This computer has %s.", format.Bytes(int64(total)))
 	}
-	return "Taken from this computer while it runs."
+	return i18n.T("Taken from this computer while it runs.")
 }
 
 func diskWords(machine *store.Machine, off bool) string {
 	words := stoppedDisk(machine)
 	if machine.Installed {
-		words += " used. A disk can grow, not shrink."
+		words += i18n.T(" used. A disk can grow, not shrink.")
 		if !off {
-			words = stoppedDisk(machine) + " used. Shut it down to grow the disk."
+			words = i18n.Tf("%s used. Shut it down to grow the disk.", stoppedDisk(machine))
 		}
 	}
 	return words
@@ -221,25 +223,25 @@ func askSize(e *env.Env, name string, machine *store.Machine) {
 	step, room := max(have, 8), ""
 	if free := int(e.Snap.HostStats.VMDiskFree >> 30); free > 0 {
 		step = min(step, max(8, free/2))
-		room = " This computer has " + strconv.Itoa(free) + " GB free."
+		room = i18n.Tf(" This computer has %s GB free.", strconv.Itoa(free))
 	}
 	prompt := env.Prompt{
-		Title: "Grow the disk of " + name, Body: "The system inside sees the extra room as free space. Grow its partition into it from there." + room,
-		Label: "New size in GB", Value: strconv.Itoa(have + step), Action: "Grow",
+		Title: i18n.Tf("Grow the disk of %s", name), Body: i18n.Tf("The system inside sees the extra room as free space. Grow its partition into it from there.%s", room),
+		Label: i18n.T("New size in GB"), Value: strconv.Itoa(have + step), Action: i18n.T("Grow"),
 		Check: func(text string) string {
 			size, err := strconv.Atoi(strings.TrimSpace(text))
 			switch {
 			case err != nil || size < 1 || size > 16384:
-				return "Use a whole number of GB, such as 64."
+				return i18n.T("Use a whole number of GB, such as 64.")
 			case machine.Installed && size <= have:
-				return "It is " + strconv.Itoa(have) + " GB now. A disk can only grow."
+				return i18n.Tf("It is %s GB now. A disk can only grow.", strconv.Itoa(have))
 			}
 			return ""
 		},
 		Run: func(text string) { e.Ops.Resize(name, strings.TrimSpace(text)+"G") },
 	}
 	if !machine.Installed {
-		prompt.Title, prompt.Body, prompt.Action = "Disk size of "+name, "The disk is made on the first start.", "Save"
+		prompt.Title, prompt.Body, prompt.Action = i18n.Tf("Disk size of %s", name), i18n.T("The disk is made on the first start."), i18n.T("Save")
 		prompt.Value = strconv.Itoa(cmp.Or(have, e.Snap.Settings.Defaults.DiskGB, 64))
 		prompt.Run = func(text string) { e.Ops.SetConfig(name, "disk_size", strings.TrimSpace(text)+"G") }
 	}

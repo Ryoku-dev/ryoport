@@ -3,6 +3,8 @@ package settings
 import (
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -26,11 +28,11 @@ func (v *View) layoutAbout(gtx layout.Context, e *env.Env) layout.Dimensions {
 						layout.Rigid(kit.Text(e.Th, e.Th.T.Section, e.Th.R.Fg, "Ryoport "+version.Version)),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							return layout.Inset{Top: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								return wrapText(gtx, e.Th, e.Th.T.Body, e.Th.R.Fg2, "Reach your machines from one quiet place.")
+								return wrapText(gtx, e.Th, e.Th.T.Body, e.Th.R.Fg2, i18n.T("Reach your machines from one quiet place."))
 							})
 						}),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return layout.Inset{Top: 4}.Layout(gtx, kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, "GPL-3.0-or-later"))
+							return layout.Inset{Top: 4}.Layout(gtx, kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, i18n.T("GPL-3.0-or-later")))
 						}),
 					)
 				}),
@@ -42,7 +44,7 @@ func (v *View) layoutAbout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			}
 			return layout.Inset{Top: 21}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(kit.Text(e.Th, e.Th.T.Title, e.Th.R.Fg, "Release notes")),
+					layout.Rigid(kit.Text(e.Th, e.Th.T.Title, e.Th.R.Fg, i18n.T("Release notes"))),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return layout.Inset{Top: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							return column(gtx, len(notes), 6, func(gtx layout.Context, index int) layout.Dimensions {
@@ -56,9 +58,9 @@ func (v *View) layoutAbout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 21}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return sectionAction(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
-					v.showKeys.Small, v.showKeys.Kind, v.showKeys.Label = true, kit.PlaqueTonal, "Keyboard shortcuts"
+					v.showKeys.Small, v.showKeys.Kind, v.showKeys.Label = true, kit.PlaqueTonal, i18n.T("Keyboard shortcuts")
 					v.openRepo.Small = true
-					v.openRepo.Kind, v.openRepo.Icon, v.openRepo.Label = kit.PlaqueTonal, icons.OpenInNew, "Open the repository"
+					v.openRepo.Kind, v.openRepo.Icon, v.openRepo.Label = kit.PlaqueTonal, icons.OpenInNew, i18n.T("Open the repository")
 					return common.Acts(gtx, e.Th.Sp.S2,
 						func(gtx layout.Context) layout.Dimensions { return v.showKeys.Layout(gtx, e.Th) },
 						func(gtx layout.Context) layout.Dimensions { return v.openRepo.Layout(gtx, e.Th) })

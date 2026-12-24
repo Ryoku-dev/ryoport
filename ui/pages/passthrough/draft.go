@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -101,10 +103,10 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	header := func(gtx layout.Context) layout.Dimensions {
 		return d.header.Layout(gtx, e, common.HeaderContent{
 			Tone:    model.ToneIdle,
-			Mark:    common.Mark(e, model.Resource{Kind: model.KindPassthrough, Name: "Passthrough machine"}, 44, e.Th.R.Fg),
-			Name:    "New passthrough machine",
+			Mark:    common.Mark(e, model.Resource{Kind: model.KindPassthrough, Name: i18n.T("Passthrough machine")}, 44, e.Th.R.Fg),
+			Name:    i18n.T("New passthrough machine"),
 			Outline: -1,
-			Proof:   []common.Span{{Text: "Install a guest that owns the GPU and opens through Looking Glass."}},
+			Proof:   []common.Span{{Text: i18n.T("Install a guest that owns the GPU and opens through Looking Glass.")}},
 			Acts: func(gtx layout.Context) layout.Dimensions {
 				return d.actions(gtx, e, options, errs, submitted)
 			},
@@ -117,9 +119,9 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return d.form(gtx, e, visibleErrs)
 	}
 	aside := func(gtx layout.Context) layout.Dimensions {
-		return kit.Aside(gtx, e.Th, "Before it starts",
-			kit.AsideFact(e.Th, "GPU passthrough", passthroughGPUFact(e.Snap.GPU)),
-			kit.AsideNote(e.Th, "Ryoku Hub creates and owns this passthrough machine."),
+		return kit.Aside(gtx, e.Th, i18n.T("Before it starts"),
+			kit.AsideFact(e.Th, i18n.T("GPU passthrough"), passthroughGPUFact(e.Snap.GPU)),
+			kit.AsideNote(e.Th, i18n.T("Ryoku Hub creates and owns this passthrough machine.")),
 		)
 	}
 	body := func(gtx layout.Context) layout.Dimensions {
@@ -147,12 +149,12 @@ func (d *Draft) actions(gtx layout.Context, e *env.Env, options backend.CreateOp
 				buttonGTX = gtx.Disabled()
 			}
 			d.create.Small = true
-			d.create.Kind, d.create.Icon, d.create.Label = kit.PlaqueGold, icons.Add, "Create"
+			d.create.Kind, d.create.Icon, d.create.Label = kit.PlaqueGold, icons.Add, i18n.T("Create")
 			return d.create.Layout(buttonGTX, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			d.cancel.Small = true
-			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueTonal, icons.Close, "Cancel"
+			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueTonal, icons.Close, i18n.T("Cancel")
 			return d.cancel.Layout(gtx, e.Th)
 		}),
 	)
@@ -164,10 +166,10 @@ func (d *Draft) blocker(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	message := strings.TrimSpace(e.Snap.GPU.Blocker)
 	if message == "" {
-		message = "Finish GPU passthrough setup in Ryoku Hub before creating this machine."
+		message = i18n.T("Finish GPU passthrough setup in Ryoku Hub before creating this machine.")
 	}
-	d.gpu.Kind, d.gpu.Icon, d.gpu.Label = kit.PlaqueGold, icons.Tune, "Open GPU settings"
-	return kit.Empty{Icon: icons.Tune, Title: "GPU passthrough needs setup", Body: message, Actions: []*kit.Plaque{&d.gpu}}.Layout(gtx, e.Th)
+	d.gpu.Kind, d.gpu.Icon, d.gpu.Label = kit.PlaqueGold, icons.Tune, i18n.T("Open GPU settings")
+	return kit.Empty{Icon: icons.Tune, Title: i18n.T("GPU passthrough needs setup"), Body: message, Actions: []*kit.Plaque{&d.gpu}}.Layout(gtx, e.Th)
 }
 
 func (d *Draft) form(gtx layout.Context, e *env.Env, errs passthroughDraftErrors) layout.Dimensions {
@@ -182,7 +184,7 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs passthroughDraftErrors
 		d.fileError = ""
 		e.Files.ChooseFile([]string{".iso"}, func(path string, err error) {
 			if err != nil {
-				d.fileError = "The ISO could not be opened. Choose it again."
+				d.fileError = i18n.T("The ISO could not be opened. Choose it again.")
 				return
 			}
 			if path != "" {
@@ -197,10 +199,10 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs passthroughDraftErrors
 	}
 	return func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(common.SectionTitle(e.Th, "Install media", nil)),
+			layout.Rigid(common.SectionTitle(e.Th, i18n.T("Install media"), nil)),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				dims := layoutPassthroughField(gtx, &d.validation.name, &d.name, errs.Name, func(errText string) layout.Dimensions {
-					d.name.Label, d.name.Placeholder, d.name.Help, d.name.Error = "Name", "win11-gpu", "Letters, digits, hyphens, and underscores.", errText
+					d.name.Label, d.name.Placeholder, d.name.Help, d.name.Error = i18n.T("Name"), "win11-gpu", i18n.T("Letters, digits, hyphens, and underscores."), errText
 					return d.name.Layout(gtx, e.Th)
 				})
 				if d.focusFirst {
@@ -212,13 +214,13 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs passthroughDraftErrors
 			layout.Rigid(layout.Spacer{Height: e.Th.Sp.S3}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layoutPassthroughField(gtx, &d.validation.iso, &d.iso, errs.ISO, func(errText string) layout.Dimensions {
-					d.iso.Label, d.iso.Placeholder, d.iso.Help, d.iso.Error = "ISO", "/path/to/windows.iso", "Choose an install ISO on this computer.", errText
+					d.iso.Label, d.iso.Placeholder, d.iso.Help, d.iso.Error = "ISO", "/path/to/windows.iso", i18n.T("Choose an install ISO on this computer."), errText
 					return d.iso.Layout(gtx, e.Th)
 				})
 			}),
 			layout.Rigid(layout.Spacer{Height: e.Th.Sp.S2}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				d.browse.Kind, d.browse.Icon, d.browse.Label = kit.PlaqueTonal, icons.FolderOpen, "Choose ISO"
+				d.browse.Kind, d.browse.Icon, d.browse.Label = kit.PlaqueTonal, icons.FolderOpen, i18n.T("Choose ISO")
 				return d.browse.Layout(gtx, e.Th)
 			}),
 			layout.Rigid(layout.Spacer{Height: e.Th.Sp.S4}.Layout),
@@ -235,14 +237,14 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs passthroughDraftErrors
 				})
 			}),
 			layout.Rigid(layout.Spacer{Height: e.Th.Sp.S5}.Layout),
-			layout.Rigid(common.SectionTitle(e.Th, "Hardware", nil)),
+			layout.Rigid(common.SectionTitle(e.Th, i18n.T("Hardware"), nil)),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return passthroughFieldPair(gtx, e,
 					func(gtx layout.Context) layout.Dimensions {
-						return stepperRow(gtx, e, "Disk", &d.disk, "GB", errs.Disk)
+						return stepperRow(gtx, e, i18n.T("Disk"), &d.disk, "GB", errs.Disk)
 					},
 					func(gtx layout.Context) layout.Dimensions {
-						return stepperRow(gtx, e, "Memory", &d.ram, "GB", errs.RAM)
+						return stepperRow(gtx, e, i18n.T("Memory"), &d.ram, "GB", errs.RAM)
 					},
 				)
 			}),
@@ -265,12 +267,12 @@ func passthroughFieldPair(gtx layout.Context, e *env.Env, first, second layout.W
 
 func passthroughGPUFact(readiness backend.Readiness) string {
 	if readiness.Ready {
-		return "Ready"
+		return i18n.T("Ready")
 	}
 	if blocker := strings.TrimSpace(readiness.Blocker); blocker != "" {
 		return blocker
 	}
-	return "Finish GPU passthrough setup in Ryoku Hub."
+	return i18n.T("Finish GPU passthrough setup in Ryoku Hub.")
 }
 
 func layoutPassthroughField(gtx layout.Context, state *passthroughFieldValidation, field *kit.TextField, errText string, widget func(string) layout.Dimensions) layout.Dimensions {
@@ -376,27 +378,27 @@ func (e passthroughDraftErrors) Any() bool {
 func validatePassthroughDraft(options backend.CreateOptions) passthroughDraftErrors {
 	var errs passthroughDraftErrors
 	if options.Name == "" {
-		errs.Name = "Enter a machine name."
+		errs.Name = i18n.T("Enter a machine name.")
 	} else {
 		for _, r := range options.Name {
 			if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
 				continue
 			}
-			errs.Name = "Use only letters, digits, hyphens, or underscores."
+			errs.Name = i18n.T("Use only letters, digits, hyphens, or underscores.")
 			break
 		}
 	}
 	if !filepath.IsAbs(options.ISO) {
-		errs.ISO = "Choose an ISO using its absolute path."
+		errs.ISO = i18n.T("Choose an ISO using its absolute path.")
 	}
 	if options.OS != "windows" && options.OS != "linux" {
-		errs.OS = "Choose Windows or Linux."
+		errs.OS = i18n.T("Choose Windows or Linux.")
 	}
 	if options.DiskGB < 16 || options.DiskGB > 1024 {
-		errs.Disk = "Disk size must be from 16 to 1024 GB."
+		errs.Disk = i18n.T("Disk size must be from 16 to 1024 GB.")
 	}
 	if options.RAMMB < 2*1024 || options.RAMMB > 128*1024 || options.RAMMB%1024 != 0 {
-		errs.RAM = "Memory must be a whole number of GB from 2 to 128 GB."
+		errs.RAM = i18n.T("Memory must be a whole number of GB from 2 to 128 GB.")
 	}
 	return errs
 }

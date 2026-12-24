@@ -4,6 +4,8 @@ import (
 	"image"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
@@ -64,5 +66,5 @@ func Recent(e *env.Env, id model.ID) layout.Widget {
 	if len(lines) == 0 {
 		return nil
 	}
-	return Section(e.Th, "Recent", TimeLines(e, lines))
+	return Section(e.Th, i18n.T("Recent"), TimeLines(e, lines))
 }

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/remote"
 )
@@ -42,7 +44,7 @@ func HostedOn(server *Server) []Hosted {
 		out = append(out, Hosted{ID: model.NewID(kind, server.Alias+"/"+guest.Engine+"/"+guest.Name), Alias: server.Alias, Hosted: guest})
 	}
 	for _, guest := range server.Guests {
-		kind, what := model.KindHostedMachine, "Machine"
+		kind, what := model.KindHostedMachine, i18n.T("Machine")
 		if guest.Type == "lxc" {
 			kind, what = model.KindHostedContainer, "LXC"
 		}
@@ -79,7 +81,7 @@ func (s *Snapshot) NameOf(id model.ID) string {
 		name = r.Name
 	}
 	if host := id.Host(); host != "" {
-		name += " on " + host
+		name += i18n.Tf(" on %s", host)
 	}
 	return name
 }
@@ -114,7 +116,7 @@ func (h Hosted) Command(action string) (string, error) {
 	tool := map[string]string{"qemu": "qm", "lxc": "pct"}[h.Guest.Type]
 	verb := map[string]string{"info": "config", "shell": map[string]string{"qm": "terminal", "pct": "enter"}[tool]}[action]
 	if tool == "" || verb == "" {
-		return "", errors.New("unknown act")
+		return "", errors.New(i18n.T("unknown act"))
 	}
 	return tool + " " + verb + " " + strconv.Itoa(h.Guest.VMID), nil
 }
@@ -171,7 +173,8 @@ func (s *Store) HostedAction(id model.ID, action string) {
 		return
 	}
 	s.setHosted(h.Alias, h.Hosted, hostedDoes[action])
-	s.runAction(id, hostedDid[action]+h.Name+" on "+h.Alias, action+" "+h.Name+" on "+h.Alias, func(ctx context.Context) error {
+	did, failed := hostedWords(action, h.Name, h.Alias)
+	s.runAction(id, did, failed, func(ctx context.Context) error {
 		return s.o.Remote.HostedAction(ctx, h.Alias, h.Engine, h.Name, action)
 	}, func(bool) { go s.refreshProbe(h.Alias) })
 }
@@ -183,8 +186,14 @@ func (s *Store) OpenHosted(id model.ID, what string) {
 	if !ok {
 		return
 	}
-	words := map[string]string{"screen": "", "shell": "a terminal in ", "follow": "the log of "}[what] + h.Name + " on " + h.Alias
-	s.runAction(id, "Opened "+words, "open "+words, func(context.Context) error {
+	did, failed := i18n.Tf("Opened %s on %s", h.Name, h.Alias), i18n.Tf("Couldn't open %s on %s", h.Name, h.Alias)
+	switch what {
+	case "shell":
+		did, failed = i18n.Tf("Opened a terminal in %s on %s", h.Name, h.Alias), i18n.Tf("Couldn't open a terminal in %s on %s", h.Name, h.Alias)
+	case "follow":
+		did, failed = i18n.Tf("Opened the log of %s on %s", h.Name, h.Alias), i18n.Tf("Couldn't open the log of %s on %s", h.Name, h.Alias)
+	}
+	s.runAction(id, did, failed, func(context.Context) error {
 		if what == "screen" {
 			return s.o.Remote.OpenScreen(h.Alias, h.Name)
 		}

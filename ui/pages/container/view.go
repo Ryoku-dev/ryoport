@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -112,7 +114,7 @@ func (v *View) layoutProject(gtx layout.Context, e *env.Env, id model.ID) layout
 	services := acts.Services(e.Snap, name)
 	if len(services) == 0 {
 		v.show("")
-		return kit.Empty{Icon: icons.Hub, Title: "No containers left", Body: "Nothing of " + name + " exists now. Start it again from its compose file."}.Layout(gtx, e.Th)
+		return kit.Empty{Icon: icons.Hub, Title: i18n.T("No containers left"), Body: i18n.Tf("Nothing of %s exists now. Start it again from its compose file.", name)}.Layout(gtx, e.Th)
 	}
 	v.show(string(id))
 	var sources []source
@@ -137,7 +139,7 @@ func (v *View) layoutProject(gtx layout.Context, e *env.Env, id model.ID) layout
 		Mark:    appkit.Icon(e.Th, icons.Hub, 32, e.Th.R.Fg),
 		Name:    name,
 		Outline: -1,
-		Proof:   []common.Span{{Text: "Compose project. " + count + "."}},
+		Proof:   []common.Span{{Text: i18n.Tf("Compose project. %s.", count)}},
 		Note:    folder,
 	}
 	return v.page(gtx, e, id, header, projectTabs, func(gtx layout.Context, tab string) layout.Dimensions {
@@ -202,7 +204,7 @@ func (v *View) rise(e *env.Env, tabs []string, selected int) {
 		e.Sheet = new(env.Sheet)
 	}
 	e.Sheet.Rise = func(gtx layout.Context) layout.Dimensions {
-		v.tabs.Labels, v.tabs.Selected = tabs, selected
+		v.tabs.Labels, v.tabs.Selected = common.Words(tabs), selected
 		return v.tabs.Layout(gtx, e.Th)
 	}
 }

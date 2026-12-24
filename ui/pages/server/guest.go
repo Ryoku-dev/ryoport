@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -50,7 +52,7 @@ func (g *Guest) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	command, err := h.Command("logs")
 	if err != nil {
 		command, _ = h.Command("info")
-		g.text.Find = "Find in its settings"
+		g.text.Find = i18n.T("Find in its settings")
 	}
 	if again := g.reread.Clicked(gtx); again || g.read != r.ID || g.was != r.State && r.State.Tone() != model.ToneBusy {
 		g.read, g.was = r.ID, r.State
@@ -58,12 +60,12 @@ func (g *Guest) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	list := slices.DeleteFunc(acts.For(e, r.ID), func(act env.Act) bool { return act.ID == "logs" })
 	claim, _ := common.StateWords(e, r)
-	proof := claim + " on " + h.Alias + "."
+	proof := i18n.Tf("%s on %s.", claim, h.Alias)
 	if since := h.Since(); since != "" {
-		proof = since + " on " + h.Alias + "."
+		proof = i18n.Tf("%s on %s.", since, h.Alias)
 	}
 	if h.State == "failed" {
-		proof = "On " + h.Alias + ". " + h.Why() + "."
+		proof = i18n.Tf("On %s. %s.", h.Alias, h.Why())
 	}
 	header := func(gtx layout.Context) layout.Dimensions {
 		return g.header.Layout(gtx, e, common.HeaderContent{
@@ -95,12 +97,12 @@ func (g *Guest) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		facts := guestFacts(h, claim)
 		if run, ok := latestRun(e.Snap.Runs, h.Alias, command); ok && r.Kind == model.KindHostedMachine {
 			for _, set := range remote.SettingsOf(h.Engine, run.Results[0].Output) {
-				facts = append(facts, kit.Fact{Label: set[0], Value: set[1], Mono: set[0] == "Disk" || set[0] == "Network" || set[0] == "Address"})
+				facts = append(facts, kit.Fact{Label: common.Word(set[0]), Value: set[1], Mono: set[0] == "Disk" || set[0] == "Network" || set[0] == "Address"})
 			}
 		}
 		scene.Side = []layout.Widget{func(gtx layout.Context) layout.Dimensions {
 			return common.Stack(gtx, th.Sp.S5,
-				common.Section(th, "About", common.Facts(th, facts)),
+				common.Section(th, i18n.T("About"), common.Facts(th, facts)),
 				func(gtx layout.Context) layout.Dimensions { return g.layoutRead(gtx, e, h.Alias, command) },
 				common.Recent(e, r.ID),
 			)
@@ -132,11 +134,11 @@ func (g *Guest) layoutText(gtx layout.Context, e *env.Env, alias, command string
 
 // layoutRead says how old the text is and reads it again.
 func (g *Guest) layoutRead(gtx layout.Context, e *env.Env, alias, command string) layout.Dimensions {
-	says := "Reading it now."
+	says := i18n.T("Reading it now.")
 	if run, ok := latestRun(e.Snap.Runs, alias, command); ok && run.Results[0].Done {
-		says = "Read " + format.Ago(run.Started, e.Now) + "."
+		says = i18n.Tf("Read %s.", format.Ago(run.Started, e.Now))
 	}
-	g.reread.Small, g.reread.Kind, g.reread.Icon, g.reread.Label = true, kit.PlaqueTonal, icons.Refresh, "Read again"
+	g.reread.Small, g.reread.Kind, g.reread.Icon, g.reread.Label = true, kit.PlaqueTonal, icons.Refresh, i18n.T("Read again")
 	return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
@@ -152,32 +154,32 @@ func guestReadings(e *env.Env, h store.Hosted) []common.Reading {
 	if cpu == nil || !h.Up() {
 		return nil
 	}
-	out := []common.Reading{{What: "processor", Series: cpu, Words: format.Percent}}
+	out := []common.Reading{{What: i18n.T("processor"), Series: cpu, Words: format.Percent}}
 	if _, total := e.Snap.MemoryOf(h); mem != nil && total > 0 {
-		out = append(out, common.Reading{What: "of " + format.Bytes(total) + " memory", Series: mem, Words: func(share float64) string { return format.Bytes(int64(share * float64(total))) }})
+		out = append(out, common.Reading{What: i18n.Tf("of %s memory", format.Bytes(total)), Series: mem, Words: func(share float64) string { return format.Bytes(int64(share * float64(total))) }})
 	}
 	return out
 }
 
 func guestFacts(h store.Hosted, claim string) []kit.Fact {
-	facts := []kit.Fact{{Label: "State", Value: claim}, {Label: "Server", Value: h.Alias}}
+	facts := []kit.Fact{{Label: i18n.T("State"), Value: claim}, {Label: i18n.T("Server"), Value: h.Alias}}
 	add := func(label, value string) { facts = append(facts, kit.Fact{Label: label, Value: value}) }
 	switch h.Engine {
 	case remote.Docker, remote.Podman:
-		facts = append(facts, kit.Fact{Label: "Image", Value: h.About(), Mono: true})
+		facts = append(facts, kit.Fact{Label: i18n.T("Image"), Value: h.About(), Mono: true})
 	}
 	if since, up := strings.CutPrefix(h.Since(), "Up "); up {
-		add("Up for", since)
+		add(i18n.T("Up for"), since)
 	}
 	if h.State == "failed" {
-		add("Exit code", strconv.Itoa(h.Exit))
+		add(i18n.T("Exit code"), strconv.Itoa(h.Exit))
 		if !h.Ended.IsZero() {
-			add("Ended", h.Ended.Local().Format("Monday 2 January, 15:04"))
+			add(i18n.T("Ended"), h.Ended.Local().Format("Monday 2 January, 15:04"))
 		}
 	}
 	if p := h.Guest; p != nil {
-		add("Node", p.Node)
-		add("Number", strconv.Itoa(p.VMID))
+		add(i18n.T("Node"), p.Node)
+		add(i18n.T("Number"), strconv.Itoa(p.VMID))
 	}
-	return append(facts, kit.Fact{Label: "Runs in", Value: map[string]string{remote.Docker: "Docker", remote.Podman: "Podman", remote.Libvirt: "libvirt", store.Proxmox: "Proxmox"}[h.Engine]})
+	return append(facts, kit.Fact{Label: i18n.T("Runs in"), Value: map[string]string{remote.Docker: "Docker", remote.Podman: "Podman", remote.Libvirt: "libvirt", store.Proxmox: "Proxmox"}[h.Engine]})
 }

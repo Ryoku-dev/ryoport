@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -89,11 +91,11 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		Domain:  d.validation.domain.visible(errs.Domain),
 	}
 
-	title := "New console"
+	title := i18n.T("New console")
 	if e.Nav.Draft.Target != "" {
 		title = profile.Name
 		if title == "" {
-			title = "Edit console"
+			title = i18n.T("Edit console")
 		}
 	}
 	header := func(gtx layout.Context) layout.Dimensions {
@@ -102,7 +104,7 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			Mark:    common.Mark(e, model.Resource{Kind: model.KindConsole, Name: title}, 44, e.Th.R.Fg),
 			Name:    title,
 			Outline: -1,
-			Proof:   []common.Span{{Text: "Keep a way into a device or a screen that isn't reached over SSH."}},
+			Proof:   []common.Span{{Text: i18n.T("Keep a way into a device or a screen that isn't reached over SSH.")}},
 			Acts: func(gtx layout.Context) layout.Dimensions {
 				return d.actions(gtx, e, profile, errs, submitted)
 			},
@@ -118,9 +120,9 @@ func (d *Draft) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			kit.AsideNote(e.Th, consoleReachabilityNote(previewProfile.Kind)),
 		}
 		if previewProfile.Auth == "password" && (previewProfile.Kind == "rdp" || previewProfile.Kind == "vnc") {
-			rows = append(rows, kit.AsideNote(e.Th, "The password stays in the system keyring and is never added to this command line."))
+			rows = append(rows, kit.AsideNote(e.Th, i18n.T("The password stays in the system keyring and is never added to this command line.")))
 		}
-		return kit.Aside(gtx, e.Th, "How Ryoport connects", rows...)
+		return kit.Aside(gtx, e.Th, i18n.T("How Ryoport connects"), rows...)
 	}
 	body := func(gtx layout.Context) layout.Dimensions {
 		return kit.DraftColumns(gtx, e.Th, form, aside)
@@ -207,9 +209,9 @@ func (d *Draft) actions(gtx layout.Context, e *env.Env, profile backend.Profile,
 		e.Nav.CloseDraft()
 		d.loaded = false
 	}
-	label := "Save"
+	label := i18n.T("Save")
 	if e.Nav.Draft.Target == "" {
-		label = "Add console"
+		label = i18n.T("Add console")
 	}
 	return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -223,14 +225,14 @@ func (d *Draft) actions(gtx layout.Context, e *env.Env, profile backend.Profile,
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			d.cancel.Small = true
-			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueTonal, icons.Close, "Cancel"
+			d.cancel.Kind, d.cancel.Icon, d.cancel.Label = kit.PlaqueTonal, icons.Close, i18n.T("Cancel")
 			return d.cancel.Layout(gtx, e.Th)
 		}),
 	)
 }
 
 func (d *Draft) form(gtx layout.Context, e *env.Env, errs consoleDraftErrors) layout.Dimensions {
-	labels := []string{"Serial", "Telnet", "RDP", "VNC"}
+	labels := []string{i18n.T("Serial"), "Telnet", "RDP", "VNC"}
 	if changed, ok := d.kinds.Changed(); ok {
 		d.kind = []string{"serial", "telnet", "rdp", "vnc"}[changed]
 		d.advanced = false
@@ -246,7 +248,7 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs consoleDraftErrors) la
 	selected := kindIndex(d.kind)
 	return func(gtx layout.Context) layout.Dimensions {
 		children := []layout.FlexChild{
-			layout.Rigid(common.SectionTitle(e.Th, "Connection", nil)),
+			layout.Rigid(common.SectionTitle(e.Th, i18n.T("Connection"), nil)),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				d.kinds.Labels, d.kinds.Counts, d.kinds.Selected = labels, nil, selected
 				return d.kinds.Layout(gtx, e.Th)
@@ -254,7 +256,7 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs consoleDraftErrors) la
 			layout.Rigid(layout.Spacer{Height: e.Th.Sp.S4}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				dims := layoutConsoleField(gtx, &d.validation.name, &d.name, errs.Name, func(errText string) layout.Dimensions {
-					d.name.Label, d.name.Placeholder, d.name.Help, d.name.Error = "Name", "Router console", "What it is called in the list.", errText
+					d.name.Label, d.name.Placeholder, d.name.Help, d.name.Error = i18n.T("Name"), i18n.T("Router console"), i18n.T("What it is called in the list."), errText
 					return d.name.Layout(gtx, e.Th)
 				})
 				if d.focusFirst {
@@ -279,13 +281,13 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs consoleDraftErrors) la
 				return consoleFieldPair(gtx, e,
 					func(gtx layout.Context) layout.Dimensions {
 						return layoutConsoleField(gtx, &d.validation.device, &d.device, errs.Device, func(errText string) layout.Dimensions {
-							d.device.Label, d.device.Placeholder, d.device.Help, d.device.Error = "Device", "/dev/ttyUSB0", "Use the device path reported by the system.", errText
+							d.device.Label, d.device.Placeholder, d.device.Help, d.device.Error = i18n.T("Device"), "/dev/ttyUSB0", i18n.T("Use the device path reported by the system."), errText
 							return d.device.Layout(gtx, e.Th)
 						})
 					},
 					func(gtx layout.Context) layout.Dimensions {
 						return layoutConsoleField(gtx, &d.validation.baud, &d.baud, errs.Baud, func(errText string) layout.Dimensions {
-							d.baud.Label, d.baud.Placeholder, d.baud.Help, d.baud.Error = "Baud", "115200", "30 to 4000000.", errText
+							d.baud.Label, d.baud.Placeholder, d.baud.Help, d.baud.Error = i18n.T("Baud"), "115200", i18n.T("30 to 4000000."), errText
 							return d.baud.Layout(gtx, e.Th)
 						})
 					},
@@ -296,13 +298,13 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs consoleDraftErrors) la
 				return consoleFieldPair(gtx, e,
 					func(gtx layout.Context) layout.Dimensions {
 						return layoutConsoleField(gtx, &d.validation.address, &d.address, errs.Address, func(errText string) layout.Dimensions {
-							d.address.Label, d.address.Placeholder, d.address.Help, d.address.Error = "Address", "10.0.0.5", "A host name or IP address without a scheme.", errText
+							d.address.Label, d.address.Placeholder, d.address.Help, d.address.Error = i18n.T("Address"), "10.0.0.5", i18n.T("A host name or IP address without a scheme."), errText
 							return d.address.Layout(gtx, e.Th)
 						})
 					},
 					func(gtx layout.Context) layout.Dimensions {
 						return layoutConsoleField(gtx, &d.validation.port, &d.port, errs.Port, func(errText string) layout.Dimensions {
-							d.port.Label, d.port.Placeholder, d.port.Help, d.port.Error = "Port", defaultPort(d.kind), "1 to 65535.", errText
+							d.port.Label, d.port.Placeholder, d.port.Help, d.port.Error = i18n.T("Port"), defaultPort(d.kind), i18n.T("1 to 65535."), errText
 							return d.port.Layout(gtx, e.Th)
 						})
 					},
@@ -312,18 +314,18 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs consoleDraftErrors) la
 		if d.kind == "rdp" {
 			children = append(children,
 				layout.Rigid(layout.Spacer{Height: e.Th.Sp.S5}.Layout),
-				layout.Rigid(common.SectionTitle(e.Th, "Authentication", nil)),
+				layout.Rigid(common.SectionTitle(e.Th, i18n.T("Authentication"), nil)),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return consoleFieldPair(gtx, e,
 						func(gtx layout.Context) layout.Dimensions {
 							return layoutConsoleField(gtx, &d.validation.user, &d.user, errs.User, func(errText string) layout.Dimensions {
-								d.user.Label, d.user.Placeholder, d.user.Help, d.user.Error = "User", "alice", "Optional account name.", errText
+								d.user.Label, d.user.Placeholder, d.user.Help, d.user.Error = i18n.T("User"), "alice", i18n.T("Optional account name."), errText
 								return d.user.Layout(gtx, e.Th)
 							})
 						},
 						func(gtx layout.Context) layout.Dimensions {
 							return layoutConsoleField(gtx, &d.validation.domain, &d.domain, errs.Domain, func(errText string) layout.Dimensions {
-								d.domain.Label, d.domain.Placeholder, d.domain.Help, d.domain.Error = "Domain", "WORKGROUP", "Optional Windows domain.", errText
+								d.domain.Label, d.domain.Placeholder, d.domain.Help, d.domain.Error = i18n.T("Domain"), "WORKGROUP", i18n.T("Optional Windows domain."), errText
 								return d.domain.Layout(gtx, e.Th)
 							})
 						},
@@ -336,10 +338,10 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs consoleDraftErrors) la
 				if d.advancedOpen.Clicked(gtx) {
 					d.advanced = !d.advanced
 				}
-				label := "Show"
+				label := i18n.T("Show")
 				icon := icons.ExpandMore
 				if d.advanced {
-					label = "Hide"
+					label = i18n.T("Hide")
 					icon = icons.ExpandLess
 				}
 				d.advancedOpen.Small = true
@@ -348,11 +350,11 @@ func (d *Draft) form(gtx layout.Context, e *env.Env, errs consoleDraftErrors) la
 			}
 			children = append(children,
 				layout.Rigid(layout.Spacer{Height: e.Th.Sp.S5}.Layout),
-				layout.Rigid(common.SectionTitle(e.Th, "Advanced", advancedAction)),
+				layout.Rigid(common.SectionTitle(e.Th, i18n.T("Advanced"), advancedAction)),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					d.advancedDisclosure.Open = d.advanced
 					return d.advancedDisclosure.Layout(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
-						d.full.Label = "Open fullscreen"
+						d.full.Label = i18n.T("Open fullscreen")
 						return d.full.Layout(gtx, e.Th)
 					})
 				}),
@@ -404,9 +406,9 @@ func consoleDraftPreview(profile backend.Profile) string {
 
 func consoleReachabilityNote(kind string) string {
 	if kind == "serial" {
-		return "Ryoport checks that the device is plugged in and that you may use it."
+		return i18n.T("Ryoport checks that the device is plugged in and that you may use it.")
 	}
-	return "Ryoport checks whether the address answers on this port."
+	return i18n.T("Ryoport checks whether the address answers on this port.")
 }
 
 func layoutConsoleField(gtx layout.Context, state *consoleFieldValidation, field *kit.TextField, errText string, widget func(string) layout.Dimensions) layout.Dimensions {
@@ -501,29 +503,29 @@ func parseConsoleDraft(id, kind, name, device, baud, address, port, user, domain
 	}
 	var errs consoleDraftErrors
 	if kind != "serial" && kind != "telnet" && kind != "rdp" && kind != "vnc" {
-		errs.Kind = "Choose serial, Telnet, RDP, or VNC."
+		errs.Kind = i18n.T("Choose serial, Telnet, RDP, or VNC.")
 	}
 	if profile.Name == "" {
-		errs.Name = "Enter a name."
+		errs.Name = i18n.T("Enter a name.")
 	} else if hasControl(profile.Name) {
-		errs.Name = "The name cannot contain control characters."
+		errs.Name = i18n.T("The name cannot contain control characters.")
 	}
 	checkField := func(value string, target *string) {
 		if hasControl(value) {
-			*target = "Remove control characters."
+			*target = i18n.T("Remove control characters.")
 		} else if strings.HasPrefix(value, "-") {
-			*target = "The value cannot start with a hyphen."
+			*target = i18n.T("The value cannot start with a hyphen.")
 		}
 	}
 	if kind == "serial" {
 		profile.Device = strings.TrimSpace(device)
 		checkField(profile.Device, &errs.Device)
 		if !strings.HasPrefix(profile.Device, "/dev/") || strings.ContainsAny(profile.Device, " \t") {
-			errs.Device = "Use a /dev/ path without spaces."
+			errs.Device = i18n.T("Use a /dev/ path without spaces.")
 		}
 		value, err := strconv.Atoi(strings.TrimSpace(baud))
 		if err != nil || value < 30 || value > 4000000 {
-			errs.Baud = "Enter a baud rate from 30 to 4000000."
+			errs.Baud = i18n.T("Enter a baud rate from 30 to 4000000.")
 		} else {
 			profile.Baud = value
 		}
@@ -538,11 +540,11 @@ func parseConsoleDraft(id, kind, name, device, baud, address, port, user, domain
 			checkField(profile.Domain, &errs.Domain)
 		}
 		if !validConsoleHost(profile.Address) {
-			errs.Address = "Use only letters, digits, dots, hyphens, or underscores."
+			errs.Address = i18n.T("Use only letters, digits, dots, hyphens, or underscores.")
 		}
 		value, err := strconv.Atoi(strings.TrimSpace(port))
 		if err != nil || value < 1 || value > 65535 {
-			errs.Port = "Enter a port from 1 to 65535."
+			errs.Port = i18n.T("Enter a port from 1 to 65535.")
 		} else {
 			profile.Port = value
 		}

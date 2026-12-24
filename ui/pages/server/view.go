@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/unit"
 	"github.com/ryoku-dev/ryoport/internal/model"
@@ -118,9 +120,9 @@ func proofSentence(server *store.Server, peers map[string]*store.Server, state m
 	if state == model.StateNeedsAuth || (server.Probe != nil && server.Probe.NeedAuth) {
 		user := server.User
 		if user == "" {
-			user = "the configured user"
+			user = i18n.T("the configured user")
 		}
-		failed := "Sign-in as " + user + " failed"
+		failed := i18n.Tf("Sign-in as %s failed", user)
 		if !updated.IsZero() {
 			failed += " " + format.Ago(updated, now)
 		}
@@ -128,15 +130,15 @@ func proofSentence(server *store.Server, peers map[string]*store.Server, state m
 		return []common.Span{{Text: strings.Join(parts, " ")}}
 	}
 	if server.Reach != nil && server.Reach.Up {
-		line := "Online"
+		line := i18n.T("Online")
 		if server.Probe != nil && server.Probe.OK && server.Probe.UptimeS > 0 {
-			line += " for " + format.Duration(time.Duration(server.Probe.UptimeS)*time.Second)
+			line += i18n.Tf(" for %s", format.Duration(time.Duration(server.Probe.UptimeS)*time.Second))
 		}
 		parts = append(parts, line+".")
 	} else {
-		line := "No answer"
+		line := i18n.T("No answer")
 		if !server.DownSince.IsZero() {
-			line += " for " + format.Duration(now.Sub(server.DownSince))
+			line += i18n.Tf(" for %s", format.Duration(now.Sub(server.DownSince)))
 		}
 		parts = append(parts, line+".")
 	}
@@ -144,7 +146,7 @@ func proofSentence(server *store.Server, peers map[string]*store.Server, state m
 		parts = append(parts, strings.Join(claims, ", ")+".")
 	}
 	if peer := sameHostPeer(server, peers); peer != "" {
-		parts = append(parts, "On the same box as "+peer+".")
+		parts = append(parts, i18n.Tf("On the same box as %s.", peer))
 	}
 	return []common.Span{{Text: strings.Join(parts, " ")}}
 }

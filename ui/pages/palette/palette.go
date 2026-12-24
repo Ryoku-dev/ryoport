@@ -6,6 +6,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/ryoku-dev/ryoport/internal/i18n"
 
 	"gioui.org/io/key"
 	"gioui.org/io/semantic"
@@ -229,7 +233,7 @@ func (p *Palette) lines(gtx layout.Context, e *env.Env, entries []entry, results
 				return p.layoutFound(gtx, e, found)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				p.search.Placeholder, p.search.Hint = "Find anything, or say what to do", "Esc"
+				p.search.Placeholder, p.search.Hint = i18n.T("Find anything, or say what to do"), "Esc"
 				return appkit.Search(gtx, th, &p.search)
 			}),
 		)
@@ -245,12 +249,12 @@ const (
 // layoutFound says what the words do to the list on screen, and which keys
 // keep that or undo it.
 func (p *Palette) layoutFound(gtx layout.Context, e *env.Env, found env.Found) layout.Dimensions {
-	th, says, keys := e.Th, "Type to narrow "+found.What+", and to find anything else", "Esc closes"
+	th, says, keys := e.Th, i18n.Tf("Type to narrow %s, and to find anything else", found.What), i18n.T("Esc closes")
 	switch {
 	case p.query != "" && found.Shown == 0:
-		says, keys = "Not found in "+found.What+", so the list stays whole", "Esc closes"
+		says, keys = i18n.Tf("Not found in %s, so the list stays whole", found.What), i18n.T("Esc closes")
 	case p.query != "":
-		says, keys = "The list shows "+strconv.Itoa(found.Shown)+" of "+strconv.Itoa(found.All), "Tab keeps it, Esc clears"
+		says, keys = i18n.Tf("The list shows %s of %s", strconv.Itoa(found.Shown), strconv.Itoa(found.All)), i18n.T("Tab keeps it, Esc clears")
 	}
 	return layout.Inset{Left: th.Sp.S1, Right: th.Sp.S1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.Y = 0
@@ -316,9 +320,9 @@ func (p *Palette) resultRow(gtx layout.Context, e *env.Env, item entry, selected
 func (p *Palette) empty(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(kit.Text(e.Th, e.Th.T.Row, e.Th.R.Fg, "Nothing matches")),
+			layout.Rigid(kit.Text(e.Th, e.Th.T.Row, e.Th.R.Fg, i18n.T("Nothing matches"))),
 			layout.Rigid(layout.Spacer{Height: 4}.Layout),
-			layout.Rigid(kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, "Try a name, or a word like start, clone or logs.")),
+			layout.Rigid(kit.Text(e.Th, e.Th.T.Caption, e.Th.R.Fg3, i18n.T("Try a name, or a word like start, clone or logs."))),
 		)
 	})
 }
@@ -371,7 +375,7 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 		if query != "" {
 			whose := name
 			if kind := id.Kind(); elsewhere[name] && (kind == model.KindMachine || kind == model.KindContainer) {
-				whose += " on this computer"
+				whose = i18n.Tf("%s on this computer", whose)
 			}
 			if id.Kind().Hosted() {
 				whose = e.Snap.NameOf(id)
@@ -388,30 +392,30 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 		what := kindLabel(r.Kind)
 		switch {
 		case r.Host != "":
-			what += " on " + r.Host
+			what += i18n.Tf(" on %s", r.Host)
 		case r.Group != "" && r.Kind == model.KindContainer:
-			what += " in " + r.Group
+			what += i18n.Tf(" in %s", r.Group)
 		}
 		state, _ := common.StateWords(e, r)
-		detail := strings.ToUpper(what[:1]) + what[1:] + ", " + strings.ToLower(state[:1]) + state[1:]
+		detail := recase(what, unicode.ToUpper) + ", " + recase(state, unicode.ToLower)
 		add(r.ID, r.Name, detail, strings.Join(append([]string{what, r.Detail, r.Group, known(e, r)}, r.Tags...), " "), common.KindIcon(r.Kind))
 		if r.Kind == model.KindContainer && r.Group != "" {
 			projects[r.Group]++
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(projects)) {
-		add(model.NewID(model.KindProject, name), name, "Compose project, "+strconv.Itoa(projects[name])+" containers", "compose project stack", icons.Hub)
+		add(model.NewID(model.KindProject, name), name, i18n.Tf("Compose project, %d containers", projects[name]), i18n.T("compose project stack"), icons.Hub)
 	}
 	for _, alias := range slices.Sorted(maps.Keys(e.Snap.Servers)) {
 		server := e.Snap.Servers[alias]
 		for _, app := range server.Host.Apps {
-			out = append(out, entry{key: "app:" + app.URL, label: "Open " + app.Name, detail: app.URL + ", on " + server.Alias, terms: "web page site browser " + server.Alias, icon: icons.OpenInNew, run: func() { e.Ops.OpenURL(app.URL) }})
+			out = append(out, entry{key: "app:" + app.URL, label: i18n.Tf("Open %s", app.Name), detail: i18n.Tf("%s, on %s", app.URL, server.Alias), terms: "web page site browser " + server.Alias, icon: icons.OpenInNew, run: func() { e.Ops.OpenURL(app.URL) }})
 		}
 	}
 	if query != "" {
 		out = append(out, remoteEntries(e)...)
 		for _, set := range server.Sets(e.Snap) {
-			out = append(out, entry{key: "run:" + set.Name, label: "Run a command: " + set.Name, detail: strings.Join(set.Aliases, ", "), terms: "command execute group every " + set.Name, icon: icons.Terminal, run: func() {
+			out = append(out, entry{key: "run:" + set.Name, label: i18n.Tf("Run a command: %s", set.Name), detail: strings.Join(set.Aliases, ", "), terms: "command execute group every " + set.Name, icon: icons.Terminal, run: func() {
 				e.Nav.Open(env.Draft{Kind: env.DraftRun, Targets: strings.Join(set.Aliases, " ")})
 			}})
 		}
@@ -426,20 +430,20 @@ func (p *Palette) entries(e *env.Env, query string) []entry {
 	for _, kind := range []struct {
 		kind model.Kind
 		what string
-	}{{model.KindMachine, "machines"}, {model.KindContainer, "containers"}} {
+	}{{model.KindMachine, i18n.T("Stop all running machines")}, {model.KindContainer, i18n.T("Stop all running containers")}} {
 		if act, ok := acts.StopAll(e, kind.kind); ok && query != "" {
-			out = append(out, entry{key: "stop-all:" + string(kind.kind), label: act.Label + " all running " + kind.what, terms: "stop shut down everything", icon: act.Icon, run: act.Run, main: true})
+			out = append(out, entry{key: "stop-all:" + string(kind.kind), label: kind.what, terms: "stop shut down everything", icon: act.Icon, run: act.Run, main: true})
 		}
 	}
 	for _, d := range env.Destinations {
 		if env.Offers(d.Page, e.Snap) {
-			out = append(out, entry{key: "page:" + string(d.Page), label: "Go to " + d.Label, detail: d.Detail, shortcut: d.Shortcut, terms: d.Detail, icon: d.Icon, run: func() { e.Nav.Go(d.Page) }})
+			out = append(out, entry{key: "page:" + string(d.Page), label: i18n.Tf("Go to %s", d.Label), detail: d.Detail, shortcut: d.Shortcut, terms: d.Detail, icon: d.Icon, run: func() { e.Nav.Go(d.Page) }})
 		}
 	}
 	return append(out,
-		entry{key: "action:refresh", label: "Check everything again", detail: "Machines, servers, consoles and containers", shortcut: "Ctrl R", terms: "refresh reload", icon: icons.Refresh, run: e.Ops.Refresh},
-		entry{key: "action:keys", label: "Show the keys", detail: "Every key and what it does", shortcut: "?", terms: "help shortcuts keyboard", icon: icons.Description, run: func() { e.Nav.Help = true }},
-		entry{key: "action:check-update", label: "Check for updates", detail: "Look for a newer Ryoport", terms: "release version", icon: icons.Update, run: e.Ops.CheckUpdate},
+		entry{key: "action:refresh", label: i18n.T("Check everything again"), detail: i18n.T("Machines, servers, consoles and containers"), shortcut: "Ctrl R", terms: "refresh reload", icon: icons.Refresh, run: e.Ops.Refresh},
+		entry{key: "action:keys", label: i18n.T("Show the keys"), detail: i18n.T("Every key and what it does"), shortcut: "?", terms: "help shortcuts keyboard", icon: icons.Description, run: func() { e.Nav.Help = true }},
+		entry{key: "action:check-update", label: i18n.T("Check for updates"), detail: i18n.T("Look for a newer Ryoport"), terms: "release version", icon: icons.Update, run: e.Ops.CheckUpdate},
 	)
 }
 
@@ -474,7 +478,7 @@ func pastEntries(e *env.Env) []entry {
 			continue
 		}
 		seen[event.Text] = true
-		out = append(out, entry{key: "past:" + event.Text, label: event.Text, detail: "Happened " + format.Ago(event.At, e.Now), terms: "history activity event " + event.Detail, icon: icons.History, past: true, run: func() {
+		out = append(out, entry{key: "past:" + event.Text, label: event.Text, detail: i18n.Tf("Happened %s", format.Ago(event.At, e.Now)), terms: "history activity event " + event.Detail, icon: icons.History, past: true, run: func() {
 			e.Nav.Narrow(store.PageActivity, event.Text)
 		}})
 	}
@@ -491,7 +495,7 @@ func remoteEntries(e *env.Env) []entry {
 			continue
 		}
 		add := func(kind, name, detail string, act env.Act, main bool) {
-			out = append(out, entry{key: "on:" + alias + ":" + kind + ":" + name + ":" + act.ID, label: act.Label + ": " + name + " on " + alias, detail: detail, terms: kind + " " + synonyms[act.ID], icon: act.Icon, run: act.Run, main: main})
+			out = append(out, entry{key: "on:" + alias + ":" + kind + ":" + name + ":" + act.ID, label: i18n.Tf("%s: %s on %s", act.Label, name, alias), detail: detail, terms: kind + " " + synonyms[act.ID], icon: act.Icon, run: act.Run, main: main})
 		}
 		units := slices.Clone(s.Probe.FailedNames)
 		for _, unit := range slices.Sorted(maps.Keys(s.Probe.Services)) {
@@ -500,12 +504,12 @@ func remoteEntries(e *env.Env) []entry {
 			}
 		}
 		for i, unit := range units {
-			failed, detail := i < len(s.Probe.FailedNames), "Service"
+			failed, detail := i < len(s.Probe.FailedNames), i18n.T("Service")
 			if failed {
-				detail = "Failed service"
+				detail = i18n.T("Failed service")
 			}
-			add("service unit systemd", unit, detail, env.Act{ID: "restart", Label: "Restart", Icon: icons.RestartAlt, Run: func() { server.RestartUnit(e, s, unit) }}, failed)
-			add("service unit systemd", unit, detail, env.Act{ID: "logs", Label: "Logs", Icon: icons.Description, Run: func() { server.UnitLog(e, s, unit) }}, failed)
+			add(i18n.T("service unit systemd"), unit, detail, env.Act{ID: "restart", Label: i18n.T("Restart"), Icon: icons.RestartAlt, Run: func() { server.RestartUnit(e, s, unit) }}, failed)
+			add(i18n.T("service unit systemd"), unit, detail, env.Act{ID: "logs", Label: i18n.T("Logs"), Icon: icons.Description, Run: func() { server.UnitLog(e, s, unit) }}, failed)
 		}
 	}
 	return out
@@ -561,16 +565,25 @@ func actEntries(e *env.Env, id model.ID, name, terms string) []entry {
 func kindLabel(kind model.Kind) string {
 	switch kind {
 	case model.KindMachine, model.KindHostedMachine:
-		return "machine"
+		return i18n.T("machine")
 	case model.KindPassthrough:
-		return "passthrough machine"
+		return i18n.T("passthrough machine")
 	case model.KindServer:
-		return "server"
+		return i18n.T("server")
 	case model.KindConsole:
-		return "console"
+		return i18n.T("console")
 	case model.KindContainer, model.KindHostedContainer:
-		return "container"
+		return i18n.T("container")
 	default:
-		return "resource"
+		return i18n.T("resource")
 	}
+}
+
+// recase sets the first letter, in whatever alphabet it is.
+func recase(s string, to func(rune) rune) string {
+	first, size := utf8.DecodeRuneInString(s)
+	if size == 0 {
+		return s
+	}
+	return string(to(first)) + s[size:]
 }

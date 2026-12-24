@@ -5,6 +5,8 @@ package model
 import (
 	"strings"
 	"time"
+
+	"github.com/ryoku-dev/ryoport/internal/i18n"
 )
 
 type Kind string
@@ -107,33 +109,33 @@ func (s State) Tone() Tone {
 func (s State) Label() string {
 	switch s {
 	case StateStopped:
-		return "Stopped"
+		return i18n.T("Stopped")
 	case StateStarting:
-		return "Starting"
+		return i18n.T("Starting")
 	case StateRunning:
-		return "Running"
+		return i18n.T("Running")
 	case StatePaused:
-		return "Paused"
+		return i18n.T("Paused")
 	case StateStopping:
-		return "Stopping"
+		return i18n.T("Stopping")
 	case StateCreating:
-		return "Creating"
+		return i18n.T("Creating")
 	case StateAbsent:
-		return "Not installed"
+		return i18n.T("Not installed")
 	case StateOnline:
-		return "Online"
+		return i18n.T("Online")
 	case StateOffline:
-		return "No answer"
+		return i18n.T("No answer")
 	case StateConnecting:
-		return "Connecting"
+		return i18n.T("Connecting")
 	case StateNeedsAuth:
-		return "Needs password"
+		return i18n.T("Needs password")
 	case StateDegraded:
-		return "Needs attention"
+		return i18n.T("Needs attention")
 	case StateError:
-		return "Failed"
+		return i18n.T("Failed")
 	}
-	return "Unknown"
+	return i18n.T("Unknown")
 }
 
 // Verb is the one action a row offers.

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/x/explorer"
 )
 
@@ -47,7 +49,7 @@ func chosenPath(file io.ReadCloser) (string, error) {
 		return located.URI(), nil
 	}
 	if file == nil {
-		return "", errors.New("the file chooser returned no file")
+		return "", errors.New(i18n.T("the file chooser returned no file"))
 	}
-	return "", fmt.Errorf("the file chooser returned %T without a usable path", file)
+	return "", fmt.Errorf(i18n.T("the file chooser returned %T without a usable path"), file)
 }

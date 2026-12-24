@@ -3,11 +3,12 @@
 package format
 
 import (
-	"fmt"
 	"math"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ryoku-dev/ryoport/internal/i18n"
 )
 
 var units = [...]string{"B", "KB", "MB", "GB", "TB", "PB"}
@@ -46,9 +47,9 @@ func Progress(done, total int64) string {
 	}
 	d := float64(done) / math.Pow(1024, float64(i))
 	if done > 0 && d < .1 {
-		return Bytes(done) + " of " + Bytes(total) // not "0 of 80 GB"
+		return i18n.Tf("%s of %s", Bytes(done), Bytes(total)) // not "0 of 80 GB"
 	}
-	return number(d, i) + " of " + number(t, i) + " " + units[i]
+	return i18n.Tf("%s of %s", number(d, i), number(t, i)+" "+units[i])
 }
 
 // ParseSize reads a size as machines are configured with it: "8G", "512 MiB",
@@ -93,9 +94,9 @@ func Duration(d time.Duration) string {
 	}
 	switch {
 	case d < time.Minute:
-		return fmt.Sprintf("%d s", int(d.Round(time.Second)/time.Second))
+		return i18n.Tf("%d s", int(d.Round(time.Second)/time.Second))
 	case d < time.Hour:
-		return fmt.Sprintf("%d min", int(d.Round(time.Minute)/time.Minute))
+		return i18n.Tf("%d min", int(d.Round(time.Minute)/time.Minute))
 	case d < 24*time.Hour:
 		h := int(d / time.Hour)
 		m := int((d % time.Hour).Round(time.Minute) / time.Minute)
@@ -103,48 +104,48 @@ func Duration(d time.Duration) string {
 			h, m = h+1, 0
 		}
 		if m == 0 {
-			return fmt.Sprintf("%d h", h)
+			return i18n.Tf("%d h", h)
 		}
-		return fmt.Sprintf("%d h %d min", h, m)
+		return i18n.Tf("%d h %d min", h, m)
 	}
 	days := int(d / (24 * time.Hour))
 	if days == 1 {
-		return "1 day"
+		return i18n.T("1 day")
 	}
-	return fmt.Sprintf("%d days", days)
+	return i18n.Tf("%d days", days)
 }
 
 // Left is for what remains: "about 3 min left", "less than a minute left".
 func Left(d time.Duration) string {
 	if d < time.Minute {
-		return "less than a minute left"
+		return i18n.T("less than a minute left")
 	}
-	return "about " + Duration(d) + " left"
+	return i18n.Tf("about %s left", Duration(d))
 }
 
 // Ago reads "just now", "2 min ago", "yesterday", or a date past a week.
 func Ago(t, now time.Time) string {
 	if t.IsZero() {
-		return "never"
+		return i18n.T("never")
 	}
 	d := now.Sub(t)
 	switch {
 	case d < 10*time.Second:
-		return "just now"
+		return i18n.T("just now")
 	case d < time.Minute:
-		return fmt.Sprintf("%d s ago", int(d/time.Second))
+		return i18n.Tf("%d s ago", int(d/time.Second))
 	case d < time.Hour:
-		return fmt.Sprintf("%d min ago", int(d/time.Minute))
+		return i18n.Tf("%d min ago", int(d/time.Minute))
 	case d < 24*time.Hour:
-		return fmt.Sprintf("%d h ago", int(d/time.Hour))
+		return i18n.Tf("%d h ago", int(d/time.Hour))
 	}
 	y1, m1, d1 := t.Date()
 	y2, m2, d2 := now.AddDate(0, 0, -1).Date()
 	if y1 == y2 && m1 == m2 && d1 == d2 {
-		return "yesterday"
+		return i18n.T("yesterday")
 	}
 	if d < 7*24*time.Hour {
-		return t.Format("Monday")
+		return weekday(t.Weekday())
 	}
 	if t.Year() == now.Year() {
 		return t.Format("2 Jan")
@@ -157,4 +158,8 @@ func Latency(ms int) string {
 		return "<1 ms"
 	}
 	return strconv.Itoa(ms) + " ms"
+}
+
+func weekday(d time.Weekday) string {
+	return [...]string{i18n.T("Sunday"), i18n.T("Monday"), i18n.T("Tuesday"), i18n.T("Wednesday"), i18n.T("Thursday"), i18n.T("Friday"), i18n.T("Saturday")}[d]
 }

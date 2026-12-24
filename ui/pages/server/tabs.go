@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/unit"
 
@@ -31,13 +33,13 @@ type unitButtons struct{ log, restart kit.Plaque }
 func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, server *store.Server) layout.Dimensions {
 	th, probe := e.Th, server.Probe
 	recent := common.Recent(e, r.ID)
-	about := common.Section(th, "About", common.Facts(th, aboutFacts(server)))
+	about := common.Section(th, i18n.T("About"), common.Facts(th, aboutFacts(server)))
 	silent := server.Reach != nil && !server.Reach.Up
 	if o.isSilent(server) {
 		what := func(gtx layout.Context) layout.Dimensions { return o.layoutSilent(gtx, e, r, server) }
 		if probe != nil && probe.NeedAuth && !silent {
 			what = func(gtx layout.Context) layout.Dimensions {
-				return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, "Its load, services and failed units show here once Ryoport can sign in.")
+				return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, i18n.T("Its load, services and failed units show here once Ryoport can sign in."))
 			}
 		}
 		return common.Columns(gtx, th, unit.Dp(300),
@@ -61,7 +63,7 @@ func (o *overviewTab) Layout(gtx layout.Context, e *env.Env, r model.Resource, s
 // server is in front, and what runs on it at the side.
 func (o *overviewTab) scene(gtx layout.Context, e *env.Env, r model.Resource, server *store.Server) (common.Scene, bool) {
 	th, probe := e.Th, server.Probe
-	about := common.Section(th, "About", common.Facts(th, aboutFacts(server)))
+	about := common.Section(th, i18n.T("About"), common.Facts(th, aboutFacts(server)))
 	recent := common.Recent(e, r.ID)
 	side := func(parts ...layout.Widget) []layout.Widget {
 		return []layout.Widget{func(gtx layout.Context) layout.Dimensions { return common.Stack(gtx, th.Sp.S5, parts...) }}
@@ -98,28 +100,28 @@ func (o *overviewTab) isSilent(server *store.Server) bool {
 func (o *overviewTab) layoutLand(gtx layout.Context, e *env.Env, id model.ID, probe *remote.Probe) layout.Dimensions {
 	th := e.Th
 	cpu, mem := e.Snap.Series(id, model.MetricCPU), e.Snap.Series(id, model.MetricMem)
-	readings := []common.Reading{{What: "processor", Series: cpu, Words: format.Percent}}
+	readings := []common.Reading{{What: i18n.T("processor"), Series: cpu, Words: format.Percent}}
 	if cpu == nil {
 		readings[0].Value, readings[0].Share = format.Percent(probe.CPUPercent/100), probe.CPUPercent/100
 	}
 	total := probe.MemTotalKb * 1024
-	memory := common.Reading{What: "of " + format.Bytes(total) + " memory", Series: mem, Words: func(share float64) string { return format.Bytes(int64(share * float64(total))) }}
+	memory := common.Reading{What: i18n.Tf("of %s memory", format.Bytes(total)), Series: mem, Words: func(share float64) string { return format.Bytes(int64(share * float64(total))) }}
 	if mem == nil && total > 0 {
 		used := (probe.MemTotalKb - probe.MemAvailKb) * 1024
 		memory.Value, memory.Share = format.Bytes(used), float64(used)/float64(total)
 	}
-	average := "average load"
+	average := i18n.T("average load")
 	if probe.CPUs > 0 {
-		average = "load on " + strconv.Itoa(probe.CPUs) + " cores"
+		average = i18n.Tf("load on %s cores", strconv.Itoa(probe.CPUs))
 	}
 	readings = append(readings, memory,
-		common.Reading{What: "of " + format.Bytes(probe.DiskTotalKb*1024) + " disk", Value: format.Bytes(probe.DiskUsedKb * 1024), Share: float64(probe.DiskPct) / 100},
+		common.Reading{What: i18n.Tf("of %s disk", format.Bytes(probe.DiskTotalKb*1024)), Value: format.Bytes(probe.DiskUsedKb * 1024), Share: float64(probe.DiskPct) / 100},
 		common.Reading{What: average, Value: number(probe.Load1), Share: loadShare(probe)},
 	)
 	o.load.Sky = nil
 	if len(probe.TopProcs) > 0 {
 		o.load.Sky = func(gtx layout.Context) layout.Dimensions {
-			parts := []layout.Widget{kit.Text(th, th.T.Body, th.R.Fg2, "Busiest now")}
+			parts := []layout.Widget{kit.Text(th, th.T.Body, th.R.Fg2, i18n.T("Busiest now"))}
 			for _, line := range probe.TopProcs {
 				name, share := processShare(line)
 				parts = append(parts, func(gtx layout.Context) layout.Dimensions {
@@ -157,21 +159,21 @@ func (o *overviewTab) silent(gtx layout.Context, e *env.Env, r model.Resource, s
 	if o.edit.Clicked(gtx) {
 		e.Nav.Open(env.Draft{Kind: env.DraftServer, Target: r.ID})
 	}
-	title, why := "Looking for it", "Ryoport is asking "+server.HostName+" for the first time."
+	title, why := i18n.T("Looking for it"), i18n.Tf("Ryoport is asking %s for the first time.", server.HostName)
 	switch {
 	case server.Reach != nil && !server.Reach.Up, server.Reach == nil && server.Probe != nil && server.Probe.Error != "":
-		title = "It does not answer"
-		why = "Nothing answers at " + server.HostName + ", port " + strconv.Itoa(server.Port) + ". Is it on, and is the address right?"
+		title = i18n.T("It does not answer")
+		why = i18n.Tf("Nothing answers at %s, port %s. Is it on, and is the address right?", server.HostName, strconv.Itoa(server.Port))
 	case server.Probe != nil && server.Probe.Error != "":
-		title, why = "It answers, but signing in failed", server.Probe.Error
+		title, why = i18n.T("It answers, but signing in failed"), server.Probe.Error
 	}
 	return title, []layout.Widget{
 		func(gtx layout.Context) layout.Dimensions {
 			return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, why)
 		},
 		func(gtx layout.Context) layout.Dimensions {
-			o.retry.Small, o.retry.Kind, o.retry.Icon, o.retry.Label = true, kit.PlaqueTonal, icons.Refresh, "Try again"
-			o.edit.Small, o.edit.Kind, o.edit.Icon, o.edit.Label = true, kit.PlaqueTonal, icons.Edit, "Edit how it is reached"
+			o.retry.Small, o.retry.Kind, o.retry.Icon, o.retry.Label = true, kit.PlaqueTonal, icons.Refresh, i18n.T("Try again")
+			o.edit.Small, o.edit.Kind, o.edit.Icon, o.edit.Label = true, kit.PlaqueTonal, icons.Edit, i18n.T("Edit how it is reached")
 			return common.Acts(gtx, th.Sp.S2,
 				func(gtx layout.Context) layout.Dimensions { return o.retry.Layout(gtx, th) },
 				func(gtx layout.Context) layout.Dimensions { return o.edit.Layout(gtx, th) },
@@ -199,16 +201,16 @@ func (o *overviewTab) failedUnits(gtx layout.Context, e *env.Env, server *store.
 	}
 	rows := make([]common.Row, 0, len(probe.FailedNames)+1)
 	for _, name := range probe.FailedNames {
-		rows = append(rows, common.Row{Title: name, Detail: "Failed", Control: o.unitControl(gtx, e, server, name), Wide: true})
+		rows = append(rows, common.Row{Title: name, Detail: i18n.T("Failed"), Control: o.unitControl(gtx, e, server, name), Wide: true})
 	}
 	if more := probe.FailedUnits - len(probe.FailedNames); more > 0 {
-		title := strconv.Itoa(more) + " more failed"
+		title := i18n.Tf("%s more failed", strconv.Itoa(more))
 		if len(probe.FailedNames) == 0 {
-			title = strconv.Itoa(more) + " failed"
+			title = i18n.Tf("%s failed", strconv.Itoa(more))
 		}
-		rows = append(rows, common.Row{Title: title, Detail: "See them with systemctl --failed"})
+		rows = append(rows, common.Row{Title: title, Detail: i18n.T("See them with systemctl --failed")})
 	}
-	return common.Section(e.Th, "Failed units", func(gtx layout.Context) layout.Dimensions { return o.failed.Layout(gtx, e.Th, rows...) })
+	return common.Section(e.Th, i18n.T("Failed units"), func(gtx layout.Context) layout.Dimensions { return o.failed.Layout(gtx, e.Th, rows...) })
 }
 
 func (o *overviewTab) unitControl(gtx layout.Context, e *env.Env, server *store.Server, unit string) layout.Widget {
@@ -228,8 +230,8 @@ func (o *overviewTab) unitControl(gtx layout.Context, e *env.Env, server *store.
 		RestartUnit(e, server, unit)
 	}
 	return func(gtx layout.Context) layout.Dimensions {
-		b.log.Small, b.log.Kind, b.log.Icon, b.log.Label = true, kit.PlaqueTonal, icons.Description, "Logs"
-		b.restart.Small, b.restart.Kind, b.restart.Icon, b.restart.Label = true, kit.PlaqueTonal, icons.RestartAlt, "Restart"
+		b.log.Small, b.log.Kind, b.log.Icon, b.log.Label = true, kit.PlaqueTonal, icons.Description, i18n.T("Logs")
+		b.restart.Small, b.restart.Kind, b.restart.Icon, b.restart.Label = true, kit.PlaqueTonal, icons.RestartAlt, i18n.T("Restart")
 		return layout.Flex{Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return b.log.Layout(gtx, e.Th) }),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return b.restart.Layout(gtx, e.Th) }),
@@ -239,13 +241,13 @@ func (o *overviewTab) unitControl(gtx layout.Context, e *env.Env, server *store.
 
 // UnitLog shows the last a service said.
 func UnitLog(e *env.Env, server *store.Server, unit string) {
-	show(e, server.Alias, "Log of "+unit, "systemctl status "+quoted(unit)+" --no-pager --full -n 60", "journalctl --follow --lines 60 --unit "+quoted(unit))
+	show(e, server.Alias, i18n.Tf("Log of %s", unit), "systemctl status "+quoted(unit)+" --no-pager --full -n 60", "journalctl --follow --lines 60 --unit "+quoted(unit))
 }
 
 // RestartUnit asks, then restarts a service in a terminal.
 func RestartUnit(e *env.Env, server *store.Server, unit string) {
 	e.Nav.Ask(env.Confirm{
-		Title: "Restart " + unit + " on " + server.Alias + "?", Body: "It opens in a terminal, which may ask for your password there.", Action: "Restart " + unit, Safe: true,
+		Title: i18n.Tf("Restart %s on %s?", unit, server.Alias), Body: i18n.T("It opens in a terminal, which may ask for your password there."), Action: i18n.Tf("Restart %s", unit), Safe: true,
 		Run: func() { e.Ops.RunCommand(server.Alias, restartCommand(server.User, unit)) },
 	})
 }
@@ -253,7 +255,7 @@ func RestartUnit(e *env.Env, server *store.Server, unit string) {
 // restartCommand restarts a unit and leaves its state on screen until Enter,
 // since the terminal closes when the command ends.
 func restartCommand(user, unit string) string {
-	sudo := "sudo "
+	sudo := i18n.T("sudo ")
 	if user == "root" {
 		sudo = ""
 	}
@@ -276,29 +278,29 @@ func aboutFacts(server *store.Server) []kit.Fact {
 	if server.Port != 0 && server.Port != 22 {
 		address += ":" + strconv.Itoa(server.Port)
 	}
-	add("Address", address, true)
-	add("Signs in as", server.User, true)
+	add(i18n.T("Address"), address, true)
+	add(i18n.T("Signs in as"), server.User, true)
 	if server.Reach != nil && server.Reach.Up && server.Reach.RTTMs >= 0 {
-		add("Answers in", format.Latency(server.Reach.RTTMs), false)
+		add(i18n.T("Answers in"), format.Latency(server.Reach.RTTMs), false)
 	}
 	if p := server.Probe; p != nil && p.OK {
-		add("System", p.Distro, false)
-		add("Kernel", p.Kernel, true)
+		add(i18n.T("System"), p.Distro, false)
+		add(i18n.T("Kernel"), p.Kernel, true)
 		if p.Logins > 0 {
-			add("Signed in", sessions(p.Logins), false)
+			add(i18n.T("Signed in"), sessions(p.Logins), false)
 		}
 	}
-	add("Through", server.ProxyJump, true)
-	add("Group", server.Group, false)
-	add("Tags", strings.Join(server.Tags, ", "), false)
+	add(i18n.T("Through"), server.ProxyJump, true)
+	add(i18n.T("Group"), server.Group, false)
+	add(i18n.T("Tags"), strings.Join(server.Tags, ", "), false)
 	return facts
 }
 
 func sessions(n int) string {
 	if n == 1 {
-		return "1 session"
+		return i18n.T("1 session")
 	}
-	return strconv.Itoa(n) + " sessions"
+	return i18n.Tf("%s sessions", strconv.Itoa(n))
 }
 
 func serviceStatusTone(status string) model.Tone {

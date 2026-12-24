@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"github.com/ryoku-dev/ryoport/internal/docker"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
@@ -40,21 +42,21 @@ func proofSentence(c *store.Container, state model.State, now time.Time) string 
 	switch pendingOf(c, state) {
 	case model.StateStarting:
 		if c.State == "running" {
-			return "Restarting."
+			return i18n.T("Restarting.")
 		}
-		return "Starting."
+		return i18n.T("Starting.")
 	case model.StateStopping:
-		return "Stopping."
+		return i18n.T("Stopping.")
 	}
 	switch c.State {
 	case "running":
-		line := "Running"
+		line := i18n.T("Running")
 		if !c.StartedAt.IsZero() && now.After(c.StartedAt) {
-			line += " for " + format.Duration(now.Sub(c.StartedAt))
+			line += i18n.Tf(" for %s", format.Duration(now.Sub(c.StartedAt)))
 		}
 		switch c.Health {
 		case "healthy":
-			line += ", healthy."
+			line += i18n.T(", healthy.")
 		case "":
 			line += "."
 		default:
@@ -63,15 +65,15 @@ func proofSentence(c *store.Container, state model.State, now time.Time) string 
 		return line + restarted(c.RestartCount)
 	case "paused":
 		if !c.StartedAt.IsZero() && now.After(c.StartedAt) {
-			return "Paused, started " + format.Ago(c.StartedAt, now) + "."
+			return i18n.Tf("Paused, started %s.", format.Ago(c.StartedAt, now))
 		}
-		return "Paused."
+		return i18n.T("Paused.")
 	case "restarting":
-		return "Restarting." + restarted(c.RestartCount)
+		return i18n.Tf("Restarting.%s", restarted(c.RestartCount))
 	case "exited", "stopped":
 		line := store.ContainerProof(c)
 		if line == "" {
-			line = "Stopped"
+			line = i18n.T("Stopped")
 			if !c.FinishedAt.IsZero() {
 				line += " " + format.Ago(c.FinishedAt, now)
 			}
@@ -83,15 +85,15 @@ func proofSentence(c *store.Container, state model.State, now time.Time) string 
 		return line + "."
 	case "created", "configured":
 		if c.Created.IsZero() {
-			return "Created, never started."
+			return i18n.T("Created, never started.")
 		}
-		return "Created " + format.Ago(c.Created, now) + ", never started."
+		return i18n.Tf("Created %s, never started.", format.Ago(c.Created, now))
 	case "removing":
-		return "Being removed."
+		return i18n.T("Being removed.")
 	case "dead":
 		return store.ContainerProof(c) + "."
 	}
-	return "The engine reports it as " + c.State + "."
+	return i18n.Tf("The engine reports it as %s.", c.State)
 }
 
 func restarted(count int) string {
@@ -99,21 +101,21 @@ func restarted(count int) string {
 	case count <= 0:
 		return ""
 	case count == 1:
-		return " Restarted once."
+		return i18n.T(" Restarted once.")
 	}
-	return " Restarted " + strconv.Itoa(count) + " times."
+	return i18n.Tf(" Restarted %s times.", strconv.Itoa(count))
 }
 
 // portWords names a port by where to reach it, over what it leads to.
 func portWords(port docker.Port) (title, detail string) {
 	inside := strconv.Itoa(port.ContainerPort) + "/" + protocolOf(port)
 	if !port.Published() {
-		return inside, "Other containers on its networks reach it"
+		return inside, i18n.T("Other containers on its networks reach it")
 	}
-	detail = "Leads to " + inside + ", from this computer only"
+	detail = i18n.Tf("Leads to %s, from this computer only", inside)
 	switch port.HostIP {
 	case "", "0.0.0.0", "::":
-		detail = "Leads to " + inside + ", open to the network"
+		detail = i18n.Tf("Leads to %s, open to the network", inside)
 	}
 	return "localhost:" + strconv.Itoa(port.HostPort), detail
 }
@@ -128,27 +130,27 @@ func protocolOf(port docker.Port) string {
 func restartPolicy(c *store.Container) string {
 	switch c.RestartPolicy {
 	case "", "no":
-		return "Never restarts on its own"
+		return i18n.T("Never restarts on its own")
 	case "always":
-		return "Always restarts"
+		return i18n.T("Always restarts")
 	case "unless-stopped":
-		return "Restarts unless you stop it"
+		return i18n.T("Restarts unless you stop it")
 	case "on-failure":
 		if c.MaxRetries > 0 {
-			return "Restarts on failure, up to " + strconv.Itoa(c.MaxRetries) + " times"
+			return i18n.Tf("Restarts on failure, up to %s times", strconv.Itoa(c.MaxRetries))
 		}
-		return "Restarts on failure"
+		return i18n.T("Restarts on failure")
 	}
 	return c.RestartPolicy
 }
 
 func restartsFact(c *store.Container) string {
-	count := "None so far"
+	count := i18n.T("None so far")
 	switch {
 	case c.RestartCount == 1:
-		count = "Once"
+		count = i18n.T("Once")
 	case c.RestartCount > 1:
-		count = strconv.Itoa(c.RestartCount) + " times"
+		count = i18n.Tf("%s times", strconv.Itoa(c.RestartCount))
 	}
 	return count + ". " + restartPolicy(c) + "."
 }
@@ -177,11 +179,18 @@ func wholePercent(fraction float64) string {
 	return strconv.Itoa(int(math.Round(fraction*100))) + "%"
 }
 
-func countWord(n int, singular, plural string) string {
+func lineCount(n int) string {
 	if n == 1 {
-		return "1 " + singular
+		return i18n.T("1 line")
 	}
-	return strconv.Itoa(n) + " " + plural
+	return i18n.Tf("%d lines", n)
+}
+
+func ofCores(n int) string {
+	if n == 1 {
+		return i18n.T("of 1 core")
+	}
+	return i18n.Tf("of %d cores", n)
 }
 
 // level is how bad a log line reads.

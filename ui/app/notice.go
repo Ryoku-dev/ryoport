@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -70,7 +72,8 @@ func named(text string) (did, name, where string) {
 func alike(a, b string) bool {
 	did, _, where := named(a)
 	also, _, there := named(b)
-	return did != "" && did == also && where == there
+	// the merging below reads English sentences; other languages show the newest
+	return len(i18n.Table()) == 0 && did != "" && did == also && where == there
 }
 
 // words is one line for all that was said: the same thing done to several is
@@ -85,7 +88,7 @@ func (n *notice) words() string {
 	for i, text := range n.texts[1:] {
 		join := ", "
 		if i == len(n.texts)-2 {
-			join = " and "
+			join = i18n.T(" and ")
 		}
 		_, name, _ := named(text)
 		out += join + name
@@ -170,7 +173,7 @@ func (n *notice) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			if n.undo == "" {
 				return layout.Dimensions{}
 			}
-			n.back.Small, n.back.Kind, n.back.Label = true, kit.PlaqueTonal, "Undo"
+			n.back.Small, n.back.Kind, n.back.Label = true, kit.PlaqueTonal, i18n.T("Undo")
 			return n.back.Layout(gtx, th)
 		}),
 	)

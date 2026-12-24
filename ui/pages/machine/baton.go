@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/f32"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -63,32 +65,35 @@ func batonWords(state control.State, now time.Time) (title, line string) {
 	if state.Holder == control.Person {
 		switch {
 		case state.Agent == "":
-			line = "Agents can look, and do nothing"
+			line = i18n.T("Agents can look, and do nothing")
 		case state.Shell:
-			line = state.Agent + " waits, but still has a shell open in it"
+			line = i18n.Tf("%s waits, but still has a shell open in it", state.Agent)
 		case !state.Refused.IsZero():
-			line = state.Agent + " tried to go on " + format.Ago(state.Refused, now) + ", and waits for you"
+			line = i18n.Tf("%s tried to go on %s, and waits for you", state.Agent, format.Ago(state.Refused, now))
 		default:
-			line = state.Agent + " can look, and waits until you give it back"
+			line = i18n.Tf("%s can look, and waits until you give it back", state.Agent)
 		}
-		return "You have control", line
+		return i18n.T("You have control"), line
 	}
 	if state.Ask != "" {
-		return state.Agent + " needs you", state.Ask
+		return i18n.Tf("%s needs you", state.Agent), state.Ask
 	}
-	line = "It has done nothing yet"
+	line = i18n.T("It has done nothing yet")
 	if n := len(state.Steps); n > 0 {
 		line = stepWords(state.Steps[n-1]) + ", " + format.Ago(state.Steps[n-1].At, now)
 	}
-	return state.Agent + " has control", line
+	return i18n.Tf("%s has control", state.Agent), line
 }
 
 func stepWords(step control.Step) string {
 	switch {
 	case step.What == control.Typed:
-		return step.What + " " + strconv.Itoa(max(1, step.Count)) + " " + plural(max(1, step.Count), "character", "characters")
+		if step.Count <= 1 {
+			return i18n.Tf("%s 1 character", step.What)
+		}
+		return i18n.Tf("%s %d characters", step.What, step.Count)
 	case step.Count > 1:
-		return step.What + " " + strconv.Itoa(step.Count) + " times"
+		return i18n.Tf("%s %s times", step.What, strconv.Itoa(step.Count))
 	}
 	return step.What
 }
@@ -179,11 +184,11 @@ func (b *baton) strip(gtx layout.Context, e *env.Env, resource model.Resource, m
 	var buttons []layout.FlexChild
 	if state.Holder == control.Person {
 		if size.X > gtx.Dp(620) {
-			buttons = append(buttons, button(&b.window, kit.PlaqueTonal, icons.DesktopWindows, "Open its window"))
+			buttons = append(buttons, button(&b.window, kit.PlaqueTonal, icons.DesktopWindows, i18n.T("Open its window")))
 		}
-		buttons = append(buttons, button(&b.give, kit.PlaqueGold, icons.SmartToy, "Give back"))
+		buttons = append(buttons, button(&b.give, kit.PlaqueGold, icons.SmartToy, i18n.T("Give back")))
 	} else {
-		buttons = append(buttons, button(&b.take, kit.PlaqueGold, icons.Person, "Take control"))
+		buttons = append(buttons, button(&b.take, kit.PlaqueGold, icons.Person, i18n.T("Take control")))
 	}
 	inset := layout.Inset{Left: th.Sp.S4, Right: th.Sp.S4}
 	inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -235,7 +240,7 @@ func steps(e *env.Env, state control.State) layout.Widget {
 		return nil
 	}
 	th := e.Th
-	return common.Aside(th, "What "+state.Agent+" did", func(gtx layout.Context) layout.Dimensions {
+	return common.Aside(th, i18n.Tf("What %s did", state.Agent), func(gtx layout.Context) layout.Dimensions {
 		var rows []layout.Widget
 		for i := len(state.Steps) - 1; i >= 0 && len(rows) < stepsShown; i-- {
 			step := state.Steps[i]

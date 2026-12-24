@@ -3,6 +3,8 @@ package machine
 import (
 	"slices"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/unit"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -151,10 +153,10 @@ func (v *View) restartNote(gtx layout.Context, e *env.Env, resource model.Resour
 				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
 					layout.Rigid(appkit.Icon(th, icons.RestartAlt, 20, th.R.Fg2)),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						return kit.Label{Style: th.T.Body, Color: th.R.Fg}.Layout(gtx, th, "Your changes are saved. They take effect when it restarts.")
+						return kit.Label{Style: th.T.Body, Color: th.R.Fg}.Layout(gtx, th, i18n.T("Your changes are saved. They take effect when it restarts."))
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						v.restart.Small, v.restart.Kind, v.restart.Label = true, kit.PlaqueTonal, "Restart now"
+						v.restart.Small, v.restart.Kind, v.restart.Label = true, kit.PlaqueTonal, i18n.T("Restart now")
 						return v.restart.Layout(gtx, th)
 					}),
 				)
@@ -168,9 +170,9 @@ func (v *View) engineMissing(e *env.Env) layout.Widget {
 		if v.install.Clicked(gtx) {
 			e.Ops.InstallEngine()
 		}
-		v.install.Kind, v.install.Icon, v.install.Label = kit.PlaqueGold, icons.Settings, "Install the engine"
+		v.install.Kind, v.install.Icon, v.install.Label = kit.PlaqueGold, icons.Settings, i18n.T("Install the engine")
 		empty := func(gtx layout.Context) layout.Dimensions {
-			return kit.Empty{Icon: icons.Settings, Title: "The machine engine is not ready", Body: "Install Quickemu and its display tools before starting or changing local machines.", Actions: []*kit.Plaque{&v.install}}.Layout(gtx, e.Th)
+			return kit.Empty{Icon: icons.Settings, Title: i18n.T("The machine engine is not ready"), Body: i18n.T("Install Quickemu and its display tools before starting or changing local machines."), Actions: []*kit.Plaque{&v.install}}.Layout(gtx, e.Th)
 		}
 		return empty(gtx)
 	}

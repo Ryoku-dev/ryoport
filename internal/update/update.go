@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
 	"github.com/ryoku-dev/ryoport/internal/version"
 	"github.com/ryoku-dev/ryoport/internal/xdg"
 )
@@ -264,9 +265,9 @@ func (client *Client) releaseInfo(ctx context.Context, release release, install 
 	case InstallPacman, InstallTarball:
 		info.CanInstall = true
 	case InstallDistro:
-		info.Reason = "Updates for this install come from " + manager
+		info.Reason = i18n.Tf("Updates for this install come from %s", manager)
 	case InstallSource:
-		info.Reason = "Source builds cannot update themselves"
+		info.Reason = i18n.T("Source builds cannot update themselves")
 	}
 	if info.Available {
 		if installed, err := client.installedVersion(ctx, install, manager); err == nil && installed == info.Latest {

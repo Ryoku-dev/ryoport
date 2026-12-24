@@ -2,6 +2,7 @@ package create
 
 import (
 	"gioui.org/layout"
+	"github.com/ryoku-dev/ryoport/internal/i18n"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
 	"github.com/ryoku-dev/ryoport/internal/build"
@@ -40,9 +41,9 @@ func (p *Spawn) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return p.header.Layout(gtx, e, common.HeaderContent{
 			Tone:    model.ToneIdle,
 			Mark:    draftMark(e, template.OS, template.Name, icons.ContentCopy),
-			Name:    "From a template",
+			Name:    i18n.T("From a template"),
 			Outline: -1,
-			Proof:   []common.Span{{Text: "A new machine that starts out as a copy of a template."}},
+			Proof:   []common.Span{{Text: i18n.T("A new machine that starts out as a copy of a template.")}},
 			Acts: func(gtx layout.Context) layout.Dimensions {
 				return p.actions(gtx, e, submitted)
 			},
@@ -72,7 +73,7 @@ func (p *Spawn) body(e *env.Env) layout.Widget {
 		p.nameValidation.update(gtx, &p.name)
 		templates := e.Snap.Catalog.Templates
 		if len(templates) == 0 {
-			return kit.Empty{Icon: icons.ContentCopy, Title: "No templates yet", Body: "Make a template from a stopped machine first."}.Layout(gtx, e.Th)
+			return kit.Empty{Icon: icons.ContentCopy, Title: i18n.T("No templates yet"), Body: i18n.T("Make a template from a stopped machine first.")}.Layout(gtx, e.Th)
 		}
 		options := make([]string, len(templates))
 		selected := 0
@@ -83,7 +84,7 @@ func (p *Spawn) body(e *env.Env) layout.Widget {
 			}
 		}
 		templatePicker := func(gtx layout.Context) layout.Dimensions {
-			dims := p.template.Layout(gtx, e.Th, "Template", options, selected)
+			dims := p.template.Layout(gtx, e.Th, i18n.T("Template"), options, selected)
 			if p.focusFirst {
 				p.template.Focus(gtx)
 				p.focusFirst = false
@@ -102,21 +103,21 @@ func (p *Spawn) body(e *env.Env) layout.Widget {
 			nameErr = nameError(p.name.Text())
 		}
 		nameField := func(gtx layout.Context) layout.Dimensions {
-			p.name.Label, p.name.Placeholder, p.name.Help, p.name.Error = "Name", "template-copy", "The template itself does not change.", nameErr
+			p.name.Label, p.name.Placeholder, p.name.Help, p.name.Error = i18n.T("Name"), "template-copy", i18n.T("The template itself does not change."), nameErr
 			return p.name.Layout(gtx, e.Th)
 		}
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
 			layout.Rigid(fullWidth(templatePicker)),
 			layout.Rigid(nameField),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				p.start.Label = "Start it now"
+				p.start.Label = i18n.T("Start it now")
 				return p.start.Layout(gtx, e.Th)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if !p.start.Value {
 					gtx, p.disposable.Value = gtx.Disabled(), false
 				}
-				p.disposable.Label = "Throw away what this first run writes"
+				p.disposable.Label = i18n.T("Throw away what this first run writes")
 				return p.disposable.Layout(gtx, e.Th)
 			}),
 		)
@@ -146,12 +147,12 @@ func (p *Spawn) actions(gtx layout.Context, e *env.Env, submitted bool) layout.D
 	return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			p.make.Small = true
-			p.make.Kind, p.make.Icon, p.make.Label = kit.PlaqueGold, icons.ContentCopy, "Create machine"
+			p.make.Kind, p.make.Icon, p.make.Label = kit.PlaqueGold, icons.ContentCopy, i18n.T("Create machine")
 			return p.make.Layout(gtx, e.Th)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			p.cancel.Small = true
-			p.cancel.Kind, p.cancel.Icon, p.cancel.Label = kit.PlaqueQuiet, icons.Close, "Cancel"
+			p.cancel.Kind, p.cancel.Icon, p.cancel.Label = kit.PlaqueQuiet, icons.Close, i18n.T("Cancel")
 			return p.cancel.Layout(gtx, e.Th)
 		}),
 	)
@@ -163,7 +164,7 @@ func (p *Spawn) aside(e *env.Env) layout.Widget {
 		p.templateFile.refresh(e, template.Base)
 		templateName := template.Name
 		if templateName == "" {
-			templateName = "None"
+			templateName = i18n.T("None")
 		}
 		templateOS := template.OS
 		for _, image := range e.Snap.Catalog.Cloud {
@@ -181,22 +182,22 @@ func (p *Spawn) aside(e *env.Env) layout.Widget {
 			}
 		}
 		if templateOS == "" {
-			templateOS = "Unknown"
+			templateOS = i18n.T("Unknown")
 		}
 		templateSize := p.templateFile.size
 		if templateSize == "" {
-			templateSize = "Unavailable"
+			templateSize = i18n.T("Unavailable")
 		}
-		starts := "When you start it"
+		starts := i18n.T("When you start it")
 		if p.start.Value {
-			starts = "As soon as it is ready"
+			starts = i18n.T("As soon as it is ready")
 		}
-		return kit.Aside(gtx, e.Th, "What you will get",
-			kit.AsideFact(e.Th, "Template", templateName),
-			kit.AsideFact(e.Th, "OS", templateOS),
-			kit.AsideFact(e.Th, "Size", templateSize),
-			kit.AsideFact(e.Th, "Starts", starts),
-			kit.AsideFact(e.Th, "Folder", machineFolder(p.name.Text())),
+		return kit.Aside(gtx, e.Th, i18n.T("What you will get"),
+			kit.AsideFact(e.Th, i18n.T("Template"), templateName),
+			kit.AsideFact(e.Th, i18n.T("OS"), templateOS),
+			kit.AsideFact(e.Th, i18n.T("Size"), templateSize),
+			kit.AsideFact(e.Th, i18n.T("Starts"), starts),
+			kit.AsideFact(e.Th, i18n.T("Folder"), machineFolder(p.name.Text())),
 		)
 	}
 }

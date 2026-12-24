@@ -3,6 +3,8 @@ package container
 import (
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -32,7 +34,7 @@ func (t *environmentTab) Layout(gtx layout.Context, e *env.Env, name string, c *
 		e.Ops.RevealContainerEnv(name)
 	}
 	if c.EnvCount == 0 {
-		return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, "It sets no environment variables.")
+		return kit.Label{Style: th.T.Body, Color: th.R.Fg2}.Layout(gtx, th, i18n.T("It sets no environment variables."))
 	}
 	if len(c.Env) == 0 {
 		return kit.Skeleton{Active: true, Rows: min(c.EnvCount, 6)}.Layout(gtx, th)
@@ -53,7 +55,7 @@ func (t *environmentTab) Layout(gtx layout.Context, e *env.Env, name string, c *
 		shown := value
 		switch {
 		case value == "":
-			shown = "Empty"
+			shown = i18n.T("Empty")
 		case secret && !v.open:
 			shown = "••••••••"
 		}
@@ -63,14 +65,14 @@ func (t *environmentTab) Layout(gtx layout.Context, e *env.Env, name string, c *
 					if !secret {
 						return layout.Dimensions{}
 					}
-					v.eye.Small, v.eye.Kind, v.eye.Icon, v.eye.Description = true, kit.PlaqueQuiet, icons.Visibility, "Show "+key
+					v.eye.Small, v.eye.Kind, v.eye.Icon, v.eye.Description = true, kit.PlaqueQuiet, icons.Visibility, i18n.Tf("Show %s", key)
 					if v.open {
-						v.eye.Icon, v.eye.Description = icons.VisibilityOff, "Hide "+key
+						v.eye.Icon, v.eye.Description = icons.VisibilityOff, i18n.Tf("Hide %s", key)
 					}
 					return v.eye.Layout(gtx, th)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					v.copy.Small, v.copy.Kind, v.copy.Icon, v.copy.Description = true, kit.PlaqueQuiet, icons.ContentCopy, "Copy "+key
+					v.copy.Small, v.copy.Kind, v.copy.Icon, v.copy.Description = true, kit.PlaqueQuiet, icons.ContentCopy, i18n.Tf("Copy %s", key)
 					return v.copy.Layout(gtx, th)
 				}),
 			)

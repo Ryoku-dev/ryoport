@@ -8,6 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+	"github.com/ryoku-dev/ryoport/internal/store"
+
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -58,7 +61,7 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		side = th.Sp.S3
 	}
 	found := matching(e.Snap.Events, e.Nav.Words())
-	rows := env.Sift(e.Nav, "the history", func(words string) []model.Event { return ofKind(matching(e.Snap.Events, words), v.kind) })
+	rows := env.Sift(e.Nav, i18n.T("the history"), func(words string) []model.Event { return ofKind(matching(e.Snap.Events, words), v.kind) })
 	if e.Nav.Palette && e.Nav.Found.Shown == 0 {
 		found = e.Snap.Events
 	}
@@ -97,7 +100,7 @@ func (v *View) layoutNeeds(gtx layout.Context, e *env.Env, open []model.Alert) l
 			// it stands on the line of the filters beside it
 			return layout.Inset{Top: th.Sp.S1, Bottom: th.Sp.S1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
-					layout.Rigid(kit.Text(th, th.T.Title, th.R.Fg, "Still needs you")),
+					layout.Rigid(kit.Text(th, th.T.Title, th.R.Fg, i18n.T("Still needs you"))),
 					layout.Rigid(kit.Text(th, th.T.Body, th.R.Amber, strconv.Itoa(len(open)))))
 			})
 		}),
@@ -111,7 +114,7 @@ func (v *View) layoutHead(gtx layout.Context, e *env.Env) layout.Dimensions {
 	th := e.Th
 	title := func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
-			layout.Rigid(kit.Text(th, th.T.Section, th.R.Fg, "Activity")),
+			layout.Rigid(kit.Text(th, th.T.Section, th.R.Fg, i18n.T("Activity"))),
 			layout.Rigid(kit.Text(th, th.T.Body, th.R.Fg2, weekSentence(e.Snap.Events, e.Now))),
 		)
 	}
@@ -144,7 +147,7 @@ func (v *View) layoutJobs(gtx layout.Context, e *env.Env) layout.Dimensions {
 							if !job.Cancelable {
 								return layout.Dimensions{}
 							}
-							button.Small, button.Kind, button.Icon, button.Label = true, kit.PlaqueTonal, icons.Cancel, "Cancel"
+							button.Small, button.Kind, button.Icon, button.Label = true, kit.PlaqueTonal, icons.Cancel, i18n.T("Cancel")
 							return button.Layout(gtx, th)
 						}),
 					)
@@ -167,8 +170,8 @@ var kinds = []struct {
 	label  string
 	admits func(model.EventLevel) bool
 }{
-	{"All", func(model.EventLevel) bool { return true }},
-	{"Problems", func(l model.EventLevel) bool { return l == model.EventWarn || l == model.EventError }},
+	{i18n.T("All"), func(model.EventLevel) bool { return true }},
+	{i18n.T("Problems"), func(l model.EventLevel) bool { return l == model.EventWarn || l == model.EventError }},
 }
 
 func ofKind(events []model.Event, kind int) []model.Event {
@@ -192,7 +195,7 @@ func (v *View) layoutKinds(gtx layout.Context, e *env.Env, found []model.Event) 
 func (v *View) layoutHistory(gtx layout.Context, e *env.Env, rows []model.Event) layout.Dimensions {
 	th := e.Th
 	if len(e.Snap.Events) == 0 {
-		return kit.Empty{Icon: icons.History, Title: "Nothing has happened yet", Body: "What Ryoport does and what it notices is listed here."}.Layout(gtx, th)
+		return kit.Empty{Icon: icons.History, Title: i18n.T("Nothing has happened yet"), Body: i18n.T("What Ryoport does and what it notices is listed here.")}.Layout(gtx, th)
 	}
 	groups := groupEvents(rows, e.Now)
 	if len(groups) == 0 {
@@ -201,8 +204,8 @@ func (v *View) layoutHistory(gtx layout.Context, e *env.Env, rows []model.Event)
 			e.Nav.Query = ""
 			gtx.Execute(op.InvalidateCmd{})
 		}
-		v.clear.Small, v.clear.Kind, v.clear.Icon, v.clear.Label = true, kit.PlaqueTonal, icons.Close, "Show everything"
-		return kit.Empty{Icon: icons.Search, Title: "Nothing matches", Body: "Try another word.", Actions: []*kit.Plaque{&v.clear}}.Layout(gtx, th)
+		v.clear.Small, v.clear.Kind, v.clear.Icon, v.clear.Label = true, kit.PlaqueTonal, icons.Close, i18n.T("Show everything")
+		return kit.Empty{Icon: icons.Search, Title: i18n.T("Nothing matches"), Body: i18n.T("Try another word."), Actions: []*kit.Plaque{&v.clear}}.Layout(gtx, th)
 	}
 	var lines []line
 	for _, group := range groups {
@@ -305,9 +308,9 @@ func dayLabel(at, now time.Time) string {
 	day := time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, time.UTC)
 	switch days := int(today.Sub(day) / (24 * time.Hour)); {
 	case days == 0:
-		return "Today"
+		return i18n.T("Today")
 	case days == 1:
-		return "Yesterday"
+		return i18n.T("Yesterday")
 	case days > 1 && days < 7:
 		return day.Weekday().String()
 	}
@@ -327,9 +330,9 @@ func weekSentence(events []model.Event, now time.Time) string {
 			failed++
 		}
 	}
-	text := strconv.Itoa(total) + " this week"
+	text := i18n.Tf("%s this week", strconv.Itoa(total))
 	if failed > 0 {
-		text += ", " + strconv.Itoa(failed) + " failed"
+		text += i18n.Tf(", %s failed", strconv.Itoa(failed))
 	}
 	return text
 }
@@ -349,13 +352,13 @@ func eventTone(level model.EventLevel) model.Tone {
 func jobDetails(job model.Job, now time.Time) string {
 	var parts []string
 	if job.Phase != "" {
-		parts = append(parts, job.Phase)
+		parts = append(parts, store.PhaseWords(job.Phase))
 	}
 	switch {
 	case job.Total > 0:
 		progress := format.Progress(job.Done, job.Total)
 		if job.Rate > 0 {
-			progress += " at " + format.Rate(job.Rate)
+			progress += i18n.Tf(" at %s", format.Rate(job.Rate))
 		}
 		parts = append(parts, progress)
 		if left := job.Total - job.Done; left > 0 && job.Rate > 0 {

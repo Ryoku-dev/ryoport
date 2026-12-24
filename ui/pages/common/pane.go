@@ -18,7 +18,7 @@ func (p *Pane) Layout(gtx layout.Context, e *env.Env, header layout.Widget, tabs
 	var row layout.Widget
 	if len(tabs) > 0 {
 		row = func(gtx layout.Context) layout.Dimensions {
-			p.Tabs.Labels, p.Tabs.Selected = tabs, selected
+			p.Tabs.Labels, p.Tabs.Selected = Words(tabs), selected
 			return p.Tabs.Layout(gtx, th)
 		}
 	}
@@ -53,7 +53,7 @@ func (p *Pane) Headed(e *env.Env, header layout.Widget, tabs []string, selected 
 			e.Sheet = new(env.Sheet)
 		}
 		e.Sheet.Rise = func(gtx layout.Context) layout.Dimensions {
-			p.Tabs.Labels, p.Tabs.Selected = tabs, selected
+			p.Tabs.Labels, p.Tabs.Selected = Words(tabs), selected
 			return p.Tabs.Layout(gtx, e.Th)
 		}
 		return header(gtx)

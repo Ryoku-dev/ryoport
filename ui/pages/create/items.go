@@ -1,11 +1,12 @@
 package create
 
 import (
-	"fmt"
 	"image"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/ryoku-dev/ryoport/internal/i18n"
 
 	"gioui.org/layout"
 	"gioui.org/unit"
@@ -100,11 +101,10 @@ func draftMark(e *env.Env, osSlug, fallbackName string, fallback *widget.Icon) l
 }
 
 func machineSize(cores, memoryGB, diskGB int) string {
-	coreWord := "cores"
 	if cores == 1 {
-		coreWord = "core"
+		return i18n.Tf("1 core, %d GB memory, %d GB disk", memoryGB, diskGB)
 	}
-	return fmt.Sprintf("%d %s, %d GB memory, %d GB disk", cores, coreWord, memoryGB, diskGB)
+	return i18n.Tf("%d cores, %d GB memory, %d GB disk", cores, memoryGB, diskGB)
 }
 
 func machineFolder(name string) string {
@@ -133,14 +133,14 @@ func (f *filePreview) refresh(e *env.Env, path string) {
 		return
 	}
 	f.name = filepath.Base(path)
-	f.size = "Checking"
+	f.size = i18n.T("Checking")
 	if e == nil || e.Post == nil {
-		f.size = "Unavailable"
+		f.size = i18n.T("Unavailable")
 		return
 	}
 	post := e.Post
 	go func() {
-		size := "Unavailable"
+		size := i18n.T("Unavailable")
 		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
 			size = format.Bytes(info.Size())
 		}

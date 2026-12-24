@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -197,7 +199,7 @@ func tileLine(e *env.Env, r model.Resource) string {
 		claim += ", " + proof
 	}
 	if r.Disposable {
-		claim += ", keeps nothing"
+		claim += i18n.T(", keeps nothing")
 	}
 	return claim
 }
@@ -256,7 +258,7 @@ func (t *tile) layoutLoad(gtx layout.Context, e *env.Env, r model.Resource) layo
 					value, _, _ := cpu.Last()
 					return layout.Flex{Alignment: layout.Baseline, Gap: gtx.Dp(6)}.Layout(gtx,
 						layout.Rigid(kit.Text(th, th.T.Section, th.R.Fg, percent(t.load.To(gtx, th, value)))),
-						layout.Flexed(1, kit.Text(th, th.T.Caption, th.R.Fg2, "processor")))
+						layout.Flexed(1, kit.Text(th, th.T.Caption, th.R.Fg2, i18n.T("processor"))))
 				},
 				func(gtx layout.Context) layout.Dimensions {
 					if !answers {
@@ -296,11 +298,11 @@ func restWords(e *env.Env, r model.Resource, mem *model.Series) string {
 	var parts []string
 	if mem != nil {
 		if share, _, ok := mem.Last(); ok {
-			parts = append(parts, percent(share)+" memory")
+			parts = append(parts, i18n.Tf("%s memory", percent(share)))
 		}
 	}
 	if disk := serverDisk(e, r); disk.known {
-		parts = append(parts, disk.text+" disk")
+		parts = append(parts, i18n.Tf("%s disk", disk.text))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -338,7 +340,7 @@ func (t *tile) layoutBlock(gtx layout.Context, e *env.Env, r model.Resource, nam
 		reading, _ = common.StateWords(e, r)
 	case !IsUp(r):
 		kit.StrokePart(gtx, th, bounds, corner, th.R.Vein)
-		ink, reading = th.R.Fg2, "Off"
+		ink, reading = th.R.Fg2, i18n.T("Off")
 	default:
 		appkit.FillTile(gtx, th, bounds, corner, appkit.TileInk(th))
 		if r.State != model.StateRunning {
@@ -427,7 +429,7 @@ func (t *tile) layoutTall(gtx layout.Context, e *env.Env, r model.Resource, corn
 			if proof != "" {
 				proof += ","
 			}
-			proof = cmp.Or(proof, "Stopped") + " " + format.Ago(c.FinishedAt, e.Now)
+			proof = cmp.Or(proof, i18n.T("Stopped")) + " " + format.Ago(c.FinishedAt, e.Now)
 		}
 		why = func(gtx layout.Context) layout.Dimensions {
 			return kit.Label{Style: th.T.Caption, Color: ink, MaxLines: 2}.Layout(gtx, th, proof)
@@ -531,17 +533,17 @@ func blockName(e *env.Env, r model.Resource) string {
 type stackHeads map[string]*row
 
 func (s *stackHeads) layout(gtx layout.Context, e *env.Env, project, host string) layout.Dimensions {
-	th, name, says := e.Th, cmp.Or(project, "On their own"), "Project "+project
+	th, name, says := e.Th, cmp.Or(project, i18n.T("On their own")), i18n.Tf("Project %s", project)
 	where := ""
 	if host == "" && Apart(e.Snap, store.PageContainers) {
 		where = strings.ToLower(here)
 		if project == "" {
-			name, where = "On this computer", ""
+			name, where = i18n.T("On this computer"), ""
 		}
 	}
 	id := model.NewID(model.KindProject, project)
 	if host != "" {
-		name, says, id = "On "+host, "Server "+host, model.NewID(model.KindServer, host)
+		name, says, id = i18n.Tf("On %s", host), i18n.Tf("Server %s", host), model.NewID(model.KindServer, host)
 	}
 	gtx.Constraints.Min = image.Point{}
 	words := func(gtx layout.Context) layout.Dimensions {

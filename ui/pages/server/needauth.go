@@ -4,6 +4,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -48,7 +50,7 @@ func (a *authView) Layout(gtx layout.Context, e *env.Env, server *store.Server) 
 	}
 	// until it has been asked again, or for as long as that may take
 	a.signIn.Busy = server.Probe == a.tried && e.Now.Sub(a.sent) < 15*time.Second && a.password.Text() == ""
-	label := "Password for " + user + "@" + host
+	label := i18n.Tf("Password for %s@%s", user, host)
 	if entered := consumeDraftSubmit(gtx, &a.password); a.signIn.Clicked(gtx) || entered {
 		password := a.password.Text()
 		if strings.TrimSpace(password) != "" {
@@ -70,7 +72,7 @@ func (a *authView) layoutForm(gtx layout.Context, e *env.Env, label string) layo
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return cappedField(gtx, func(gtx layout.Context) layout.Dimensions {
 				a.password.Secret = true
-				a.password.Label, a.password.Placeholder, a.password.Help, a.password.Error = label, "Password", "Saved in your keyring, never on a command line.", ""
+				a.password.Label, a.password.Placeholder, a.password.Help, a.password.Error = label, i18n.T("Password"), i18n.T("Saved in your keyring, never on a command line."), ""
 				return a.password.Layout(gtx, e.Th)
 			})
 		}),
@@ -81,14 +83,14 @@ func (a *authView) layoutForm(gtx layout.Context, e *env.Env, label string) layo
 					if strings.TrimSpace(a.password.Text()) == "" && !a.signIn.Busy {
 						signGTX = gtx.Disabled()
 					}
-					a.signIn.Kind, a.signIn.Icon, a.signIn.Label = kit.PlaqueGold, icons.Key, "Sign in"
+					a.signIn.Kind, a.signIn.Icon, a.signIn.Label = kit.PlaqueGold, icons.Key, i18n.T("Sign in")
 					if a.signIn.Busy {
-						a.signIn.Label = "Signing in"
+						a.signIn.Label = i18n.T("Signing in")
 					}
 					return a.signIn.Layout(signGTX, e.Th)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					a.useKey.Kind, a.useKey.Icon, a.useKey.Label = kit.PlaqueTonal, icons.VpnKey, "Use a key instead"
+					a.useKey.Kind, a.useKey.Icon, a.useKey.Label = kit.PlaqueTonal, icons.VpnKey, i18n.T("Use a key instead")
 					return a.useKey.Layout(gtx, e.Th)
 				}),
 			)
@@ -101,11 +103,11 @@ func (a *authView) layoutWithoutKeyring(gtx layout.Context, e *env.Env) layout.D
 		e.Nav.SetTab(model.KindServer, "Access")
 	}
 	return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
-		layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, "Saving a password needs secret-tool from libsecret.")),
+		layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, i18n.T("Saving a password needs secret-tool from libsecret."))),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					a.useKey.Kind, a.useKey.Icon, a.useKey.Label = kit.PlaqueTonal, icons.VpnKey, "Use a key instead"
+					a.useKey.Kind, a.useKey.Icon, a.useKey.Label = kit.PlaqueTonal, icons.VpnKey, i18n.T("Use a key instead")
 					return a.useKey.Layout(gtx, e.Th)
 				}),
 			)

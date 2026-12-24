@@ -2,9 +2,10 @@ package store
 
 import (
 	"cmp"
-	"fmt"
 	"strings"
 	"time"
+
+	"github.com/ryoku-dev/ryoport/internal/i18n"
 
 	"github.com/ryoku-dev/ryoport/internal/model"
 )
@@ -30,13 +31,13 @@ type Trouble struct {
 func troublesOf(server *Server) []Trouble {
 	id, alias, probe := model.NewID(model.KindServer, server.Alias), server.Alias, server.Probe
 	if !server.DownSince.IsZero() {
-		return []Trouble{{Key: "down", Title: alias + " stopped answering", Body: server.Reach.Error, Target: id, Severity: model.SeverityWarn, Since: server.DownSince}}
+		return []Trouble{{Key: "down", Title: i18n.Tf("%s stopped answering", alias), Body: server.Reach.Error, Target: id, Severity: model.SeverityWarn, Since: server.DownSince}}
 	}
 	if probe == nil || serverSilent(server) {
 		return nil
 	}
 	if !probe.OK {
-		return []Trouble{{Key: "probe", Claim: "Sign-in failed", Title: alias + " answers, but its figures can't be read", Body: sentenceStart(probe.Error), Target: id, Severity: model.SeverityWarn}}
+		return []Trouble{{Key: "probe", Claim: i18n.T("Sign-in failed"), Title: i18n.Tf("%s answers, but its figures can't be read", alias), Body: sentenceStart(probe.Error), Target: id, Severity: model.SeverityWarn}}
 	}
 	var out []Trouble
 	add := func(key, claim, title, body string) {
@@ -45,25 +46,25 @@ func troublesOf(server *Server) []Trouble {
 	names := strings.Join(probe.FailedNames, ", ")
 	switch {
 	case probe.FailedUnits == 1 && len(probe.FailedNames) == 1:
-		add("units:"+names, names+" failed", alias+" has a failed service", names)
+		add("units:"+names, i18n.Tf("%s failed", names), i18n.Tf("%s has a failed service", alias), names)
 	case probe.FailedUnits == 1:
-		add("units", "1 failed unit", alias+" has a failed service", names)
+		add("units", i18n.T("1 failed unit"), i18n.Tf("%s has a failed service", alias), names)
 	case probe.FailedUnits > 1:
-		add("units:"+names, fmt.Sprintf("%d failed units", probe.FailedUnits), fmt.Sprintf("%s has %d failed services", alias, probe.FailedUnits), names)
+		add("units:"+names, i18n.Tf("%d failed units", probe.FailedUnits), i18n.Tf("%s has %d failed services", alias, probe.FailedUnits), names)
 	}
 	if probe.DiskPct >= diskFull {
-		add("disk", fmt.Sprintf("Disk %d%% full", probe.DiskPct), fmt.Sprintf("%s is %d%% full", alias, probe.DiskPct), "Its disk is running out of space.")
+		add("disk", i18n.Tf("Disk %d%% full", probe.DiskPct), i18n.Tf("%s is %d%% full", alias, probe.DiskPct), i18n.T("Its disk is running out of space."))
 	}
 	for _, app := range server.Apps {
 		if app.State == "down" {
-			claim := app.Name + " doesn't answer"
+			claim := i18n.Tf("%s doesn't answer", app.Name)
 			add("app:"+app.Name, claim, alias+": "+claim, app.URL)
 		}
 	}
 	for _, volume := range probe.Volumes {
 		if volume.Failing() {
-			claim := "Pool " + volume.Name + " is " + strings.ToLower(volume.Health)
-			add("pool:"+volume.Name, claim, alias+": "+claim, "See it with zpool status.")
+			claim := i18n.Tf("Pool %s is %s", volume.Name, strings.ToLower(volume.Health))
+			add("pool:"+volume.Name, claim, alias+": "+claim, i18n.T("See it with zpool status."))
 			out[len(out)-1].Severity = model.SeverityBad
 		}
 	}
@@ -72,21 +73,21 @@ func troublesOf(server *Server) []Trouble {
 			if h.State != state {
 				continue
 			}
-			claim, body, severity, since := h.Name+" failed", h.Why(), model.SeverityBad, h.Ended
+			claim, body, severity, since := i18n.Tf("%s failed", h.Name), h.Why(), model.SeverityBad, h.Ended
 			if state == "unhealthy" {
-				claim, body, severity = h.Name+" is unhealthy", "It runs, but its own check fails.", model.SeverityWarn
+				claim, body, severity = i18n.Tf("%s is unhealthy", h.Name), i18n.T("It runs, but its own check fails."), model.SeverityWarn
 				since = time.Time{}
 			} else if !since.IsZero() {
 				body = h.how() // when is said beside it
 			}
-			out = append(out, Trouble{Key: "runs:" + h.Name, Claim: claim, Title: claim + " on " + alias, Body: body, Target: h.ID, Severity: severity, Since: since})
+			out = append(out, Trouble{Key: "runs:" + h.Name, Claim: claim, Title: i18n.Tf("%s on %s", claim, alias), Body: body, Target: h.ID, Severity: severity, Since: since})
 		}
 	}
 	for _, volume := range probe.Volumes {
 		// the whole disk was named already
 		if volume.Pct >= diskFull && (volume.Name != "/" || probe.DiskPct < diskFull) {
-			claim := fmt.Sprintf("%s is %d%% full", volume.Name, volume.Pct)
-			add("volume:"+volume.Name, claim, alias+": "+claim, "It is running out of space.")
+			claim := i18n.Tf("%s is %d%% full", volume.Name, volume.Pct)
+			add("volume:"+volume.Name, claim, alias+": "+claim, i18n.T("It is running out of space."))
 		}
 	}
 	return out
@@ -118,7 +119,7 @@ func ServerClaim(server *Server) string {
 	case 1:
 		return claims[0]
 	}
-	return fmt.Sprintf("%s, %d more", claims[0], len(claims)-1)
+	return i18n.Tf("%s, %d more", claims[0], len(claims)-1)
 }
 
 // Why is how something ended by itself, and when.
@@ -135,20 +136,20 @@ func (h Hosted) how() string { return cmp.Or(h.Error, exitWords(h.Exit, h.OOM)) 
 
 // exitWords is what a container's exit code says of how it ended.
 func exitWords(code int, memory bool) string {
-	words := fmt.Sprintf("Exited with code %d", code)
+	words := i18n.Tf("Exited with code %d", code)
 	switch {
 	case memory:
-		return fmt.Sprintf("Ran out of memory, exit code %d", code)
+		return i18n.Tf("Ran out of memory, exit code %d", code)
 	case code == 125:
-		words += ", the engine could not start it"
+		words += i18n.T(", the engine could not start it")
 	case code == 126:
-		words += ", its command may not be run"
+		words += i18n.T(", its command may not be run")
 	case code == 127:
-		words += ", its command was not found"
+		words += i18n.T(", its command was not found")
 	case code == 134:
-		words += ", it gave up by itself"
+		words += i18n.T(", it gave up by itself")
 	case code == 139:
-		words += ", it crashed"
+		words += i18n.T(", it crashed")
 	}
 	return words
 }

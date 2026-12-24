@@ -6,6 +6,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"github.com/ryoku-dev/ryoport/internal/control"
 	"github.com/ryoku-dev/ryoport/internal/model"
 )
@@ -51,13 +53,13 @@ func (s *Store) noteControlLocked(name string, was, now control.State) {
 	text := ""
 	switch {
 	case now.Holder == control.Person && was.Holder != control.Person:
-		text = "You took control of " + name
+		text = i18n.Tf("You took control of %s", name)
 	case now.Holder == control.Agent && was.Holder == control.Person:
-		text = "You gave " + name + " back to " + now.Agent
+		text = i18n.Tf("You gave %s back to %s", name, now.Agent)
 	case now.Holder == control.Agent && (was.Holder != control.Agent || was.Agent != now.Agent):
-		text = now.Agent + " took control of " + name
+		text = i18n.Tf("%s took control of %s", now.Agent, name)
 	case now.Holder == control.Nobody && was.Holder == control.Person && was.PID == now.PID:
-		text = "You gave back control of " + name
+		text = i18n.Tf("You gave back control of %s", name)
 	default:
 		return
 	}
@@ -104,7 +106,7 @@ func (s *Store) watchLoop() {
 
 // TakeControl gives the person control, and opens the machine for them.
 func (s *Store) TakeControl(name string) {
-	s.changeControl(name, "take control of "+name, func() error {
+	s.changeControl(name, i18n.Tf("Couldn't take control of %s", name), func() error {
 		_, err := s.o.VM.ChangeControl(name, func(c *control.State) { c.Take(s.o.Now()) })
 		return err
 	}, func() error { return s.o.VM.OpenViewer(name) })
@@ -112,7 +114,7 @@ func (s *Store) TakeControl(name string) {
 
 // GiveControlBack lets the agent go on.
 func (s *Store) GiveControlBack(name string) {
-	s.changeControl(name, "give back "+name, func() error { return s.o.VM.GiveBack(name) }, nil)
+	s.changeControl(name, i18n.Tf("Couldn't give back %s", name), func() error { return s.o.VM.GiveBack(name) }, nil)
 }
 
 // changeControl does not wait for what else runs on the machine, which can
@@ -122,7 +124,7 @@ func (s *Store) changeControl(name, failure string, change, then func() error) {
 	go func() {
 		id := model.NewID(model.KindMachine, name)
 		if err := change(); err != nil {
-			s.finishAction(model.EventError, "Couldn't "+failure, id, err)
+			s.finishAction(model.EventError, failure, id, err)
 			return
 		}
 		s.refreshControl()
@@ -130,7 +132,7 @@ func (s *Store) changeControl(name, failure string, change, then func() error) {
 			return
 		}
 		if err := then(); err != nil && s.currentContext().Err() != context.Canceled {
-			s.finishAction(model.EventError, "You have control, but "+name+" did not open", id, err)
+			s.finishAction(model.EventError, i18n.Tf("You have control, but %s did not open", name), id, err)
 		}
 	}()
 }

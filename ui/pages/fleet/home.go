@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -308,9 +310,9 @@ func (h *Home) layoutMore(gtx layout.Context, e *env.Env) layout.Dimensions {
 	offset := op.Offset(image.Pt(pad, pad)).Push(gtx.Ops)
 	words := gtx
 	words.Constraints = layout.Constraints{Max: size}
-	what := "Make another machine"
+	what := i18n.T("Make another machine")
 	if !slices.ContainsFunc(e.Snap.Resources, func(r model.Resource) bool { return store.PageMachines.Lists(r.Kind) }) {
-		what = "Make a machine"
+		what = i18n.T("Make a machine")
 	}
 	title := kit.Text(th, th.T.Title, th.R.Fg, what)(words).Size.Y
 	offset.Pop()
@@ -325,11 +327,13 @@ func (h *Home) layoutTitle(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return layout.Flex{Alignment: layout.Middle, Spacing: layout.SpaceBetween}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = image.Point{}
-			return layout.Inset{Left: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return headline(gtx, e, "Home", homeSentence(e.Snap, 0)) })
+			return layout.Inset{Left: e.Th.Sp.S3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return headline(gtx, e, i18n.T("Home"), homeSentence(e.Snap, 0))
+			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = image.Point{}
-			h.create.Small, h.create.Kind, h.create.Icon, h.create.Label = true, kit.PlaqueGold, icons.Add, "New"
+			h.create.Small, h.create.Kind, h.create.Icon, h.create.Label = true, kit.PlaqueGold, icons.Add, i18n.T("New")
 			return h.create.Layout(gtx, e.Th)
 		}),
 	)
@@ -373,9 +377,9 @@ func (h *Home) layoutFront(gtx layout.Context, e *env.Env, front model.Resource,
 
 func (h *Home) layoutNeeds(gtx layout.Context, e *env.Env, needs []model.Alert) layout.Dimensions {
 	th := e.Th
-	title := counted(len(needs), "thing") + " need you"
+	title := i18n.Tf("%d things need you", len(needs))
 	if len(needs) == 1 {
-		title = "1 thing needs you"
+		title = i18n.T("1 thing needs you")
 	}
 	return layout.Inset{Top: th.Sp.S3, Left: th.Sp.S2, Right: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -408,7 +412,7 @@ func (h *Home) section(gtx layout.Context, e *env.Env, page store.Page, body fun
 func (h *Home) sectionHead(gtx layout.Context, e *env.Env, page store.Page) layout.Dimensions {
 	th, i := e.Th, map[store.Page]int{store.PageServers: 1, store.PageContainers: 2}[page]
 	how := sectionSentence(page, e.Snap)
-	return h.heads[i].Layout(gtx, th, "All "+strings.ToLower(sectionTitle(page)), th.Spec().Corner.Nav, false, false, func(gtx layout.Context) layout.Dimensions {
+	return h.heads[i].Layout(gtx, th, sectionWords(page, i18n.T("All machines"), i18n.T("All servers"), i18n.T("All containers")), th.Spec().Corner.Nav, false, false, func(gtx layout.Context) layout.Dimensions {
 		return layout.UniformInset(th.Sp.S2).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
 				layout.Rigid(kit.Text(th, th.T.Title, th.R.Fg, sectionTitle(page))),
@@ -461,9 +465,9 @@ func (h *Home) rest(gtx layout.Context, e *env.Env, i, n int) layout.Dimensions 
 	th, size := e.Th, gtx.Constraints.Max
 	corner := th.Spec().Corner.Card
 	kit.StrokePart(gtx, th, image.Rectangle{Max: size}, corner, th.R.Vein)
-	return h.more[i].Layout(gtx, th, "Show "+strconv.Itoa(n)+" more", corner, false, false, func(gtx layout.Context) layout.Dimensions {
+	return h.more[i].Layout(gtx, th, i18n.Tf("Show %s more", strconv.Itoa(n)), corner, false, false, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Exact(size)
-		return layout.Center.Layout(gtx, kit.Text(th, th.T.Row, th.R.Fg2, strconv.Itoa(n)+" more"))
+		return layout.Center.Layout(gtx, kit.Text(th, th.T.Row, th.R.Fg2, i18n.Tf("%s more", strconv.Itoa(n))))
 	})
 }
 
@@ -515,7 +519,7 @@ func (h *Home) stackRest(gtx layout.Context, e *env.Env, bounds image.Rectangle,
 	gtx.Constraints = layout.Exact(bounds.Size())
 	layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min = image.Point{}
-		return layout.Inset{Left: e.Th.Sp.S3}.Layout(gtx, kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, strconv.Itoa(n)+" more"))
+		return layout.Inset{Left: e.Th.Sp.S3}.Layout(gtx, kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, i18n.Tf("%s more", strconv.Itoa(n))))
 	})
 }
 
@@ -610,9 +614,9 @@ func (h *Home) layoutStack(gtx layout.Context, e *env.Env, s stack) layout.Dimen
 func (h *Home) layoutTop(gtx layout.Context, e *env.Env, needs int) layout.Dimensions {
 	th := e.Th
 	return common.Top(gtx, e, func(gtx layout.Context) layout.Dimensions {
-		return headline(gtx, e, "Home", homeSentence(e.Snap, needs))
+		return headline(gtx, e, i18n.T("Home"), homeSentence(e.Snap, needs))
 	}, nil, func(gtx layout.Context) layout.Dimensions {
-		h.create.Small, h.create.Kind, h.create.Icon, h.create.Label = true, kit.PlaqueGold, icons.Add, "New"
+		h.create.Small, h.create.Kind, h.create.Icon, h.create.Label = true, kit.PlaqueGold, icons.Add, i18n.T("New")
 		return h.create.Layout(gtx, th)
 	})
 }
@@ -678,9 +682,9 @@ func problemAlert(e *env.Env, r model.Resource) model.Alert {
 	server := e.Snap.Servers[r.ID.Key()]
 	switch {
 	case r.State == model.StateOffline:
-		alert.Title = r.Name + " doesn't answer"
+		alert.Title = i18n.Tf("%s doesn't answer", r.Name)
 		if proof != "" {
-			alert.Body = "Silent for " + proof
+			alert.Body = i18n.Tf("Silent for %s", proof)
 		}
 	case server != nil && server.Probe != nil:
 		alert.Body = strings.Join(server.Probe.FailedNames, ", ")
@@ -702,7 +706,7 @@ func homeSentence(s *store.Snapshot, needs int) sentence {
 	}
 	out := sentence{}
 	if total > 0 {
-		out.text = strconv.Itoa(up) + " of " + strconv.Itoa(total) + " up"
+		out.text = i18n.Tf("%s of %s up", strconv.Itoa(up), strconv.Itoa(total))
 	}
 	out.need(needs)
 	return out

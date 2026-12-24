@@ -7,6 +7,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
+
+	"github.com/ryoku-dev/ryoport/internal/i18n"
 
 	"gioui.org/layout"
 	"gioui.org/text"
@@ -56,13 +59,13 @@ var (
 	cpuColumn = column{title: "CPU", width: 92, rank: 0, share: true, of: func(e *env.Env, r model.Resource) cell {
 		return latest(e, r, model.MetricCPU)
 	}}
-	hostColumn = column{title: "Runs on", width: 118, rank: 2, of: func(e *env.Env, r model.Resource) cell {
+	hostColumn = column{title: i18n.T("Runs on"), width: 118, rank: 2, of: func(e *env.Env, r model.Resource) cell {
 		if r.Host != "" {
 			return words(r.Host)
 		}
 		return words(strings.ToLower(here))
 	}}
-	uptimeColumn = column{title: "Up for", width: 84, rank: 5, of: func(e *env.Env, r model.Resource) cell {
+	uptimeColumn = column{title: i18n.T("Up for"), width: 84, rank: 5, of: func(e *env.Env, r model.Resource) cell {
 		up := acts.Uptime(e, r)
 		if up <= 0 {
 			return cell{meter: -1}
@@ -79,7 +82,7 @@ func tight(columns []column) []column {
 			continue
 		}
 		columns[i].width = 53
-		if len(c.title) > 4 {
+		if utf8.RuneCountInString(c.title) > 4 {
 			columns[i].width = 68
 		}
 		columns[i].of = func(e *env.Env, r model.Resource) cell {
@@ -95,17 +98,17 @@ func columnsOf(page store.Page) []column {
 	switch page {
 	case store.PageServers:
 		return []column{
-			{title: "Address", width: 210, rank: 4, mono: true, of: func(e *env.Env, r model.Resource) cell { return words(r.Detail) }},
+			{title: i18n.T("Address"), width: 210, rank: 4, mono: true, of: func(e *env.Env, r model.Resource) cell { return words(r.Detail) }},
 			cpuColumn,
-			{title: "Memory", width: 92, rank: 1, share: true, of: func(e *env.Env, r model.Resource) cell { return latest(e, r, model.MetricMem) }},
-			{title: "Disk", width: 92, rank: 2, share: true, of: serverDisk},
-			{title: "Load", width: 64, rank: 3, of: func(e *env.Env, r model.Resource) cell {
+			{title: i18n.T("Memory"), width: 92, rank: 1, share: true, of: func(e *env.Env, r model.Resource) cell { return latest(e, r, model.MetricMem) }},
+			{title: i18n.T("Disk"), width: 92, rank: 2, share: true, of: serverDisk},
+			{title: i18n.T("Load"), width: 64, rank: 3, of: func(e *env.Env, r model.Resource) cell {
 				if p := probe(e, r); p != nil {
 					return figure(strconv.FormatFloat(p.Load1, 'f', 2, 64), p.Load1)
 				}
 				return cell{meter: -1}
 			}},
-			{title: "Answers in", width: 90, rank: 6, of: func(e *env.Env, r model.Resource) cell {
+			{title: i18n.T("Answers in"), width: 90, rank: 6, of: func(e *env.Env, r model.Resource) cell {
 				if ms, ok := latency(e, r); ok {
 					return figure(format.Latency(ms), float64(ms))
 				}
@@ -116,9 +119,9 @@ func columnsOf(page store.Page) []column {
 	case store.PageContainers:
 		return []column{
 			cpuColumn,
-			{title: "Memory", width: 92, rank: 1, of: containerMemory},
-			{title: "Ports", width: 130, rank: 3, mono: true, of: func(e *env.Env, r model.Resource) cell { return words(ports(e.Snap.Containers[r.ID.Key()])) }},
-			{title: "Image", width: 230, rank: 5, mono: true, of: func(e *env.Env, r model.Resource) cell {
+			{title: i18n.T("Memory"), width: 92, rank: 1, of: containerMemory},
+			{title: i18n.T("Ports"), width: 130, rank: 3, mono: true, of: func(e *env.Env, r model.Resource) cell { return words(ports(e.Snap.Containers[r.ID.Key()])) }},
+			{title: i18n.T("Image"), width: 230, rank: 5, mono: true, of: func(e *env.Env, r model.Resource) cell {
 				if c := e.Snap.Containers[r.ID.Key()]; c != nil {
 					return words(shortImage(c.Image))
 				}
@@ -133,21 +136,21 @@ func columnsOf(page store.Page) []column {
 	if page == store.PageHome {
 		return []column{
 			cpuColumn,
-			{title: "Memory", width: 124, rank: 1, of: anyMemory},
-			{title: "Disk", width: 124, rank: 2, of: anyDisk},
+			{title: i18n.T("Memory"), width: 124, rank: 1, of: anyMemory},
+			{title: i18n.T("Disk"), width: 124, rank: 2, of: anyDisk},
 			uptimeColumn,
 		}
 	}
 	return []column{
 		cpuColumn,
-		{title: "Memory", width: 124, rank: 1, of: machineMemory},
-		{title: "Disk used", width: 92, rank: 2, of: func(e *env.Env, r model.Resource) cell {
+		{title: i18n.T("Memory"), width: 124, rank: 1, of: machineMemory},
+		{title: i18n.T("Disk used"), width: 92, rank: 2, of: func(e *env.Env, r model.Resource) cell {
 			if m := e.Snap.Machines[r.ID.Key()]; m != nil && m.DiskUsed > 0 {
 				return figure(format.Bytes(m.DiskUsed), float64(m.DiskUsed))
 			}
 			return cell{meter: -1}
 		}},
-		{title: "Disk size", width: 84, rank: 3, of: func(e *env.Env, r model.Resource) cell {
+		{title: i18n.T("Disk size"), width: 84, rank: 3, of: func(e *env.Env, r model.Resource) cell {
 			size := int64(0)
 			if m := e.Snap.Machines[r.ID.Key()]; m != nil {
 				size = format.ParseSize(m.Disk)
@@ -159,13 +162,13 @@ func columnsOf(page store.Page) []column {
 			}
 			return cell{meter: -1}
 		}},
-		{title: "Cores", width: 60, rank: 6, of: func(e *env.Env, r model.Resource) cell {
+		{title: i18n.T("Cores"), width: 60, rank: 6, of: func(e *env.Env, r model.Resource) cell {
 			if n := machineCores(e, r); n > 0 {
 				return figure(strconv.Itoa(n), float64(n))
 			}
 			return cell{meter: -1}
 		}},
-		{title: "Address", width: 130, rank: 4, mono: true, of: func(e *env.Env, r model.Resource) cell { return words(machineAddress(e, r)) }},
+		{title: i18n.T("Address"), width: 130, rank: 4, mono: true, of: func(e *env.Env, r model.Resource) cell { return words(machineAddress(e, r)) }},
 		uptimeColumn,
 	}
 }
@@ -359,13 +362,13 @@ func shortImage(image string) string {
 func shortDuration(d time.Duration) string {
 	switch {
 	case d < time.Minute:
-		return "now"
+		return i18n.T("now")
 	case d < time.Hour:
-		return strconv.Itoa(int(d.Minutes())) + " min"
+		return i18n.Tf("%s min", strconv.Itoa(int(d.Minutes())))
 	case d < 48*time.Hour:
 		return strconv.Itoa(int(d.Hours())) + " h"
 	}
-	return strconv.Itoa(int(math.Round(d.Hours()/24))) + " days"
+	return i18n.Tf("%s days", strconv.Itoa(int(math.Round(d.Hours()/24))))
 }
 
 // meterWidth is the small bar beside a share, for comparing rows at a glance.

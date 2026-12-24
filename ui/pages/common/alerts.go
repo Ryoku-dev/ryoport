@@ -4,6 +4,8 @@ import (
 	"image"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/io/pointer"
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
@@ -33,7 +35,7 @@ func Attention(s *store.Snapshot, keep func(model.ID) bool) []model.Alert {
 		if r.State != model.StateNeedsAuth || named[r.ID] || keep != nil && !keep(r.ID) {
 			continue
 		}
-		out = append(out, model.Alert{ID: "auth:" + string(r.ID), Target: r.ID, Severity: model.SeverityWarn, Title: r.Name + " needs a password", Body: "Sign in to connect.", Fix: model.FixSavePassword})
+		out = append(out, model.Alert{ID: "auth:" + string(r.ID), Target: r.ID, Severity: model.SeverityWarn, Title: i18n.Tf("%s needs a password", r.Name), Body: i18n.T("Sign in to connect."), Fix: model.FixSavePassword})
 	}
 	return out
 }
@@ -113,7 +115,7 @@ func (r *alertRow) layout(gtx layout.Context, e *env.Env, alert model.Alert) lay
 	th := e.Th
 	label, icon := FixAction(alert.Fix)
 	if label == "" && alert.Target != "" {
-		label, icon = "Look", icons.ArrowForward
+		label, icon = i18n.T("Look"), icons.ArrowForward
 	}
 	if r.open.Clicked(gtx) && alert.Target != "" {
 		e.Nav.Select(alert.Target)

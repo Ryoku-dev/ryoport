@@ -3,6 +3,8 @@ package settings
 import (
 	"slices"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -15,15 +17,15 @@ import (
 )
 
 var (
-	displayLabels = []string{"Window", "SPICE", "Headless"}
+	displayLabels = []string{i18n.T("Window"), "SPICE", i18n.T("Headless")}
 	displayValues = []string{"window", "spice", "headless"}
 )
 
 func (v *View) layoutDefaults(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.settingRow(gtx, e.Th, "Processor", "The starting number of virtual CPU cores.", true, false, func(gtx layout.Context) layout.Dimensions {
-				v.cores.Unit = "cores"
+			return v.settingRow(gtx, e.Th, i18n.T("Processor"), i18n.T("The starting number of virtual CPU cores."), true, false, func(gtx layout.Context) layout.Dimensions {
+				v.cores.Unit = i18n.T("cores")
 				dimensions := v.cores.Layout(gtx, e.Th)
 				if v.cores.Changed() {
 					value := v.cores.Value
@@ -33,7 +35,7 @@ func (v *View) layoutDefaults(gtx layout.Context, e *env.Env) layout.Dimensions 
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.settingRow(gtx, e.Th, "Memory", "Guest memory, separate from storage.", false, false, func(gtx layout.Context) layout.Dimensions {
+			return v.settingRow(gtx, e.Th, i18n.T("Memory"), i18n.T("Guest memory, separate from storage."), false, false, func(gtx layout.Context) layout.Dimensions {
 				v.ram.Unit = "GB"
 				dimensions := v.ram.Layout(gtx, e.Th)
 				if v.ram.Changed() {
@@ -44,7 +46,7 @@ func (v *View) layoutDefaults(gtx layout.Context, e *env.Env) layout.Dimensions 
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.settingRow(gtx, e.Th, "Disk", "The initial virtual disk size.", false, false, func(gtx layout.Context) layout.Dimensions {
+			return v.settingRow(gtx, e.Th, i18n.T("Disk"), i18n.T("The initial virtual disk size."), false, false, func(gtx layout.Context) layout.Dimensions {
 				v.disk.Unit = "GB"
 				dimensions := v.disk.Layout(gtx, e.Th)
 				if v.disk.Changed() {
@@ -55,7 +57,7 @@ func (v *View) layoutDefaults(gtx layout.Context, e *env.Env) layout.Dimensions 
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return v.settingRow(gtx, e.Th, "Display", "How a newly made machine opens by default.", false, true, func(gtx layout.Context) layout.Dimensions {
+			return v.settingRow(gtx, e.Th, i18n.T("Display"), i18n.T("How a newly made machine opens by default."), false, true, func(gtx layout.Context) layout.Dimensions {
 				return v.displayPick.Layout(gtx, e.Th, "", displayLabels, v.display)
 			})
 		}),
@@ -74,12 +76,12 @@ func (v *View) layoutTools(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(kit.Text(e.Th, e.Th.T.Row, e.Th.R.Fg, "Tools in cloud machines")),
+				layout.Rigid(kit.Text(e.Th, e.Th.T.Row, e.Th.R.Fg, i18n.T("Tools in cloud machines"))),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Top: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						if len(e.Snap.Catalog.ToolSets) == 0 {
 							if !e.Snap.Loaded[store.SourceCatalog] {
-								return wrapText(gtx, e.Th, e.Th.T.Caption, e.Th.R.Fg3, "Tool choices appear after the machine catalogue loads.")
+								return wrapText(gtx, e.Th, e.Th.T.Caption, e.Th.R.Fg3, i18n.T("Tool choices appear after the machine catalogue loads."))
 							}
 							return layout.Dimensions{}
 						}
@@ -89,7 +91,7 @@ func (v *View) layoutTools(gtx layout.Context, e *env.Env) layout.Dimensions {
 							before := toggle.Value
 							label := tool.Label
 							if tool.Heavy {
-								label += " (large)"
+								label += i18n.T(" (large)")
 							}
 							toggle.Label = label
 							dimensions := toggle.Layout(gtx, e.Th)
@@ -109,7 +111,7 @@ func (v *View) layoutTools(gtx layout.Context, e *env.Env) layout.Dimensions {
 			return layout.Inset{Top: 13}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						v.extra.Label, v.extra.Placeholder, v.extra.Help, v.extra.Error = "Extra packages", "package names separated by spaces", "Added to cloud machines after the selected tool sets.", ""
+						v.extra.Label, v.extra.Placeholder, v.extra.Help, v.extra.Error = i18n.T("Extra packages"), i18n.T("package names separated by spaces"), i18n.T("Added to cloud machines after the selected tool sets."), ""
 						return v.extra.Layout(gtx, e.Th)
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -119,7 +121,7 @@ func (v *View) layoutTools(gtx layout.Context, e *env.Env) layout.Dimensions {
 						return layout.Inset{Top: 13}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							return sectionAction(gtx, e.Th, func(gtx layout.Context) layout.Dimensions {
 								v.savePackages.Small = true
-								v.savePackages.Kind, v.savePackages.Icon, v.savePackages.Label = kit.PlaqueTonal, icons.Save, "Save packages"
+								v.savePackages.Kind, v.savePackages.Icon, v.savePackages.Label = kit.PlaqueTonal, icons.Save, i18n.T("Save packages")
 								return v.savePackages.Layout(gtx, e.Th)
 							})
 						})

@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -93,5 +95,5 @@ func running(guests []store.Hosted) string {
 			up++
 		}
 	}
-	return strconv.Itoa(up) + " of " + strconv.Itoa(len(guests)) + " running"
+	return i18n.Tf("%s of %s running", strconv.Itoa(up), strconv.Itoa(len(guests)))
 }

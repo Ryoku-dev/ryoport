@@ -1,10 +1,11 @@
 package create
 
 import (
-	"fmt"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/ryoku-dev/ryoport/internal/i18n"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -17,7 +18,7 @@ import (
 	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
-var guestLabels = []string{"Linux", "Windows", "Other"}
+var guestLabels = []string{"Linux", "Windows", i18n.T("Other")}
 var guestValues = []string{"linux", "windows", "other"}
 
 // Import is the draft for a machine installed from local ISO media.
@@ -93,10 +94,10 @@ func (p *Import) system(e *env.Env) string {
 func isoError(path string) string {
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return "Choose an ISO file."
+		return i18n.T("Choose an ISO file.")
 	}
 	if !strings.EqualFold(filepath.Ext(path), ".iso") {
-		return "Choose a file ending in .iso."
+		return i18n.T("Choose a file ending in .iso.")
 	}
 	return ""
 }
@@ -104,11 +105,11 @@ func isoError(path string) string {
 func (p *Import) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if p.browse.Clicked(gtx) {
 		if e.Files == nil {
-			p.fileErr = "The file picker is not available. Enter the ISO path instead."
+			p.fileErr = i18n.T("The file picker is not available. Enter the ISO path instead.")
 		} else {
 			e.Files.ChooseFile([]string{".iso"}, func(path string, err error) {
 				if err != nil {
-					p.fileErr = fmt.Sprintf("The ISO could not be chosen: %v", err)
+					p.fileErr = i18n.Tf("The ISO could not be chosen: %v", err)
 					return
 				}
 				p.fileErr = ""
@@ -124,10 +125,10 @@ func (p *Import) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	header := func(gtx layout.Context) layout.Dimensions {
 		return p.header.Layout(gtx, e, common.HeaderContent{
 			Tone:    model.ToneIdle,
-			Mark:    draftMark(e, p.system(e), "From an ISO", icons.Album),
-			Name:    "From an ISO",
+			Mark:    draftMark(e, p.system(e), i18n.T("From an ISO"), icons.Album),
+			Name:    i18n.T("From an ISO"),
 			Outline: -1,
-			Proof:   []common.Span{{Text: "Make a local machine from installation media you choose."}},
+			Proof:   []common.Span{{Text: i18n.T("Make a local machine from installation media you choose.")}},
 			Acts: func(gtx layout.Context) layout.Dimensions {
 				return p.actions(gtx, e, submitted)
 			},
@@ -153,7 +154,7 @@ func (p *Import) body(e *env.Env) layout.Widget {
 		isoRow := func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Start, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					p.iso.Label, p.iso.Placeholder, p.iso.Help, p.iso.Error = "ISO", "/path/to/system.iso", "Choose local installation media.", isoErr
+					p.iso.Label, p.iso.Placeholder, p.iso.Help, p.iso.Error = "ISO", "/path/to/system.iso", i18n.T("Choose local installation media."), isoErr
 					dims := p.iso.Layout(gtx, e.Th)
 					if p.focusFirst {
 						gtx.Execute(key.FocusCmd{Tag: &p.iso.Editor})
@@ -166,19 +167,19 @@ func (p *Import) body(e *env.Env) layout.Widget {
 					// not with the help line below it.
 					top := gtx.Sp(e.Th.T.Caption.Line) + gtx.Dp(6)
 					return layout.Inset{Top: unit.Dp(gtx.Metric.PxToDp(top))}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						p.browse.Kind, p.browse.Icon, p.browse.Label = kit.PlaqueTonal, icons.Album, "Choose"
+						p.browse.Kind, p.browse.Icon, p.browse.Label = kit.PlaqueTonal, icons.Album, i18n.T("Choose")
 						return p.browse.Layout(gtx, e.Th)
 					})
 				}),
 			)
 		}
 		nameField := func(gtx layout.Context) layout.Dimensions {
-			p.name.Label, p.name.Placeholder, p.name.Help, p.name.Error = "Name", "my-machine", "Used for the machine and its files.", machineErr
+			p.name.Label, p.name.Placeholder, p.name.Help, p.name.Error = i18n.T("Name"), "my-machine", i18n.T("Used for the machine and its files."), machineErr
 			return p.name.Layout(gtx, e.Th)
 		}
 		guestIndex := stringIndex(guestValues, p.guestOS)
 		guestPicker := func(gtx layout.Context) layout.Dimensions {
-			dims := p.guest.Layout(gtx, e.Th, "System on it", guestLabels, guestIndex)
+			dims := p.guest.Layout(gtx, e.Th, i18n.T("System on it"), guestLabels, guestIndex)
 			if index, changed := p.guest.Changed(gtx); changed && index >= 0 && index < len(guestValues) {
 				p.guestOS, p.guestPicked = guestValues[index], true
 			}
@@ -210,7 +211,7 @@ func (p *Import) actions(gtx layout.Context, e *env.Env, submitted bool) layout.
 	return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			p.importISO.Small = true
-			p.importISO.Kind, p.importISO.Icon, p.importISO.Label = kit.PlaqueGold, icons.Add, "Create machine"
+			p.importISO.Kind, p.importISO.Icon, p.importISO.Label = kit.PlaqueGold, icons.Add, i18n.T("Create machine")
 			if nameError(p.name.Text()) != "" || isoError(p.iso.Text()) != "" {
 				gtx = gtx.Disabled()
 			}
@@ -218,7 +219,7 @@ func (p *Import) actions(gtx layout.Context, e *env.Env, submitted bool) layout.
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			p.cancel.Small = true
-			p.cancel.Kind, p.cancel.Icon, p.cancel.Label = kit.PlaqueQuiet, icons.Close, "Cancel"
+			p.cancel.Kind, p.cancel.Icon, p.cancel.Label = kit.PlaqueQuiet, icons.Close, i18n.T("Cancel")
 			return p.cancel.Layout(gtx, e.Th)
 		}),
 	)
@@ -229,24 +230,24 @@ func (p *Import) aside(e *env.Env) layout.Widget {
 		isoName := p.file.name
 		isoSize := p.file.size
 		if isoName == "" {
-			isoName = "Not chosen"
-			isoSize = "Not available"
+			isoName = i18n.T("Not chosen")
+			isoSize = i18n.T("Not available")
 		}
 		if isoSize == "" {
-			isoSize = "Not available"
+			isoSize = i18n.T("Not available")
 		}
 		guest := p.guestOS
 		if index := stringIndex(guestValues, p.guestOS); index >= 0 && index < len(guestLabels) {
 			guest = guestLabels[index]
 		}
 		size := p.size.size()
-		return kit.Aside(gtx, e.Th, "What happens",
+		return kit.Aside(gtx, e.Th, i18n.T("What happens"),
 			kit.AsideFact(e.Th, "ISO", isoName),
-			kit.AsideFact(e.Th, "File size", isoSize),
-			kit.AsideFact(e.Th, "System", guest),
-			kit.AsideFact(e.Th, "Size", machineSize(size.Cores, size.RAMGB, size.DiskGB)),
-			kit.AsideFact(e.Th, "Folder", machineFolder(p.name.Text())),
-			kit.AsideNote(e.Th, "After creation, Start boots the machine from this ISO."),
+			kit.AsideFact(e.Th, i18n.T("File size"), isoSize),
+			kit.AsideFact(e.Th, i18n.T("System"), guest),
+			kit.AsideFact(e.Th, i18n.T("Size"), machineSize(size.Cores, size.RAMGB, size.DiskGB)),
+			kit.AsideFact(e.Th, i18n.T("Folder"), machineFolder(p.name.Text())),
+			kit.AsideNote(e.Th, i18n.T("After creation, Start boots the machine from this ISO.")),
 		)
 	}
 }

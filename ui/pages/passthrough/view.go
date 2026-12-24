@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -38,7 +40,7 @@ func (v *View) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	resource, ok := e.Snap.Resource(id)
 	stored := e.Snap.Passthrough[id.Key()]
 	if !ok || resource.Kind != model.KindPassthrough || stored == nil {
-		return kit.Empty{Icon: icons.ScreenShare, Title: "This machine is gone", Body: "Choose another one from the list."}.Layout(gtx, e.Th)
+		return kit.Empty{Icon: icons.ScreenShare, Title: i18n.T("This machine is gone"), Body: i18n.T("Choose another one from the list.")}.Layout(gtx, e.Th)
 	}
 	header := func(gtx layout.Context) layout.Dimensions {
 		return v.header.Layout(gtx, e, common.HeaderContent{
@@ -78,7 +80,7 @@ func (v *View) scene(e *env.Env, resource model.Resource, stored *store.Passthro
 		scene.Side = append(scene.Side, func(gtx layout.Context) layout.Dimensions { return v.layoutSetup(gtx, e) })
 	}
 	scene.Side = append(scene.Side, func(gtx layout.Context) layout.Dimensions {
-		return common.Stack(gtx, th.Sp.S5, common.Aside(th, "About", kit.Facts(th, facts(stored))), common.Recent(e, resource.ID))
+		return common.Stack(gtx, th.Sp.S5, common.Aside(th, i18n.T("About"), kit.Facts(th, facts(stored))), common.Recent(e, resource.ID))
 	})
 	return scene
 }
@@ -92,7 +94,7 @@ func (v *View) body(gtx layout.Context, e *env.Env, resource model.Resource, sto
 	if !e.Snap.GPU.Ready {
 		setup = common.OnCard(th, func(gtx layout.Context) layout.Dimensions { return v.layoutSetup(gtx, e) })
 	}
-	about := common.Section(th, "About", common.Facts(th, facts(stored)))
+	about := common.Section(th, i18n.T("About"), common.Facts(th, facts(stored)))
 	recent := common.Recent(e, resource.ID)
 	return common.Stack(gtx, th.Sp.S5, setup, func(gtx layout.Context) layout.Dimensions {
 		if load == nil && recent == nil {
@@ -109,19 +111,19 @@ func (v *View) body(gtx layout.Context, e *env.Env, resource model.Resource, sto
 
 func facts(stored *store.Passthrough) []kit.Fact {
 	return []kit.Fact{
-		{Label: "System", Value: guestOS(stored.OS)},
-		{Label: "Processor", Value: fmt.Sprintf("%d cores", stored.VCPUs), Mono: true},
-		{Label: "Memory", Value: format.Bytes(int64(stored.RAMMB) << 20), Mono: true},
-		{Label: "Disk", Value: fmt.Sprintf("%d GB", stored.DiskGB), Mono: true},
-		{Label: "Opens in", Value: "Looking Glass"},
+		{Label: i18n.T("System"), Value: guestOS(stored.OS)},
+		{Label: i18n.T("Processor"), Value: i18n.Tf("%d cores", stored.VCPUs), Mono: true},
+		{Label: i18n.T("Memory"), Value: format.Bytes(int64(stored.RAMMB) << 20), Mono: true},
+		{Label: i18n.T("Disk"), Value: i18n.Tf("%d GB", stored.DiskGB), Mono: true},
+		{Label: i18n.T("Opens in"), Value: "Looking Glass"},
 	}
 }
 
 func (v *View) layoutLoad(gtx layout.Context, e *env.Env, id model.ID, stored *store.Passthrough) layout.Dimensions {
 	cpu := e.Snap.Series(id, model.MetricCPU)
 	used, total := int64(stored.Stats.MemoryKB)<<10, int64(stored.RAMMB)<<20
-	processor := common.Reading{What: "processor", Value: "Measuring", Series: cpu, Words: format.Percent}
-	memory := common.Reading{What: "of " + format.Bytes(total) + " memory", Value: format.Bytes(used), Share: float64(used) / float64(max(total, 1))}
+	processor := common.Reading{What: "processor", Value: i18n.T("Measuring"), Series: cpu, Words: format.Percent}
+	memory := common.Reading{What: i18n.Tf("of %s memory", format.Bytes(total)), Value: format.Bytes(used), Share: float64(used) / float64(max(total, 1))}
 	return v.load.Layout(gtx, e, []common.Reading{processor, memory}, cpu)
 }
 
@@ -134,14 +136,14 @@ func (v *View) layoutSetup(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	message := strings.TrimSpace(e.Snap.GPU.Blocker)
 	if message == "" {
-		message = "Set it up in Ryoku Settings, then come back."
+		message = i18n.T("Set it up in Ryoku Settings, then come back.")
 	}
 	return common.Stack(gtx, th.Sp.S3,
-		kit.Text(th, th.T.Title, th.R.Fg, "The graphics card isn't ready to hand over"),
+		kit.Text(th, th.T.Title, th.R.Fg, i18n.T("The graphics card isn't ready to hand over")),
 		common.Note(th, th.T.Body, message),
 		func(gtx layout.Context) layout.Dimensions {
 			return common.Acts(gtx, th.Sp.S2, func(gtx layout.Context) layout.Dimensions {
-				v.setup.Kind, v.setup.Icon, v.setup.Label = kit.PlaqueTonal, icons.Tune, "Graphics card settings"
+				v.setup.Kind, v.setup.Icon, v.setup.Label = kit.PlaqueTonal, icons.Tune, i18n.T("Graphics card settings")
 				return v.setup.Layout(gtx, th)
 			})
 		},
@@ -150,11 +152,11 @@ func (v *View) layoutSetup(gtx layout.Context, e *env.Env) layout.Dimensions {
 
 func passthroughProof(machine backend.Machine) []common.Span {
 	return []common.Span{
-		{Text: "A passthrough machine, opens in Looking Glass. "},
+		{Text: i18n.T("A passthrough machine, opens in Looking Glass. ")},
 		{Text: fmt.Sprintf("%d", machine.VCPUs), Mono: true},
-		{Text: " cores, "},
+		{Text: i18n.T(" cores, ")},
 		{Text: fmt.Sprintf("%d", machine.RAMMB/1024), Mono: true},
-		{Text: " GB."},
+		{Text: i18n.T(" GB.")},
 	}
 }
 

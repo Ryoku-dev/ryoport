@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/io/semantic"
@@ -243,7 +245,7 @@ func (t *Table) ordered(e *env.Env, groups []Group) []Group {
 		}
 		return groups
 	}
-	by := column{title: "State", of: func(_ *env.Env, r model.Resource) cell { return words(r.State.Label()) }}
+	by := column{title: i18n.T("State"), of: func(_ *env.Env, r model.Resource) cell { return words(r.State.Label()) }}
 	for _, c := range t.columns(e) {
 		if c.title == t.sort {
 			by = c
@@ -397,10 +399,10 @@ func (t *Table) layoutTitles(gtx layout.Context, e *env.Env, look shape) layout.
 				click = new(kit.Click)
 				t.titles[name] = click
 			}
-			sorted := t.sort == name || name == "Name" && t.sort == ""
+			sorted := t.sort == name || name == i18n.T("Name") && t.sort == ""
 			if !t.Fixed && click.Clicked(gtx) {
 				switch {
-				case name == "Name":
+				case name == i18n.T("Name"):
 					t.sort = ""
 				case sorted && t.down != figures:
 					// the third click brings the groups back
@@ -435,7 +437,7 @@ func (t *Table) layoutTitles(gtx layout.Context, e *env.Env, look shape) layout.
 			}
 			return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				semantic.Button.Add(gtx.Ops)
-				semantic.LabelOp("Sort by " + name).Add(gtx.Ops)
+				semantic.LabelOp(i18n.Tf("Sort by %s", name)).Add(gtx.Ops)
 				pointer.CursorPointer.Add(gtx.Ops)
 				// the whole of the column is the button
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
@@ -447,7 +449,7 @@ func (t *Table) layoutTitles(gtx layout.Context, e *env.Env, look shape) layout.
 	for i, c := range look.columns {
 		probe := false
 		switch c.title {
-		case "Address", "Ports", "Image", hostColumn.title:
+		case i18n.T("Address"), i18n.T("Ports"), i18n.T("Image"), hostColumn.title:
 			probe = true
 		}
 		cells[i] = title(c.title, !probe)
@@ -459,7 +461,7 @@ func (t *Table) layoutTitles(gtx layout.Context, e *env.Env, look shape) layout.
 	}
 	return layout.Inset{Left: lead, Right: unit.Dp(gtx.Metric.PxToDp(trail))}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		return t.line(gtx, e, look, title("Name", false), title("State", false), cells)
+		return t.line(gtx, e, look, title(i18n.T("Name"), false), title(i18n.T("State"), false), cells)
 	})
 }
 
@@ -547,7 +549,7 @@ func ProjectCount(rows []model.Resource) (string, model.Tone) {
 			}
 		}
 	}
-	text, tone := strconv.Itoa(up)+" of "+strconv.Itoa(len(rows))+" running", model.ToneAlive
+	text, tone := i18n.Tf("%s of %s running", strconv.Itoa(up), strconv.Itoa(len(rows))), model.ToneAlive
 	switch {
 	case len(order) > 0:
 		tone = model.ToneAttention
@@ -555,9 +557,9 @@ func ProjectCount(rows []model.Resource) (string, model.Tone) {
 			text += ", " + strconv.Itoa(wrong[word]) + " " + word
 		}
 	case up == 0:
-		text, tone = "Stopped", model.ToneIdle
+		text, tone = i18n.T("Stopped"), model.ToneIdle
 	case up == len(rows):
-		text = "All " + strconv.Itoa(up) + " running"
+		text = i18n.Tf("All %s running", strconv.Itoa(up))
 	}
 	return text, tone
 }

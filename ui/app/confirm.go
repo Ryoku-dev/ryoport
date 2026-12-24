@@ -3,6 +3,8 @@ package app
 import (
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/widget"
@@ -74,7 +76,7 @@ func (c *confirmOverlay) Layout(gtx layout.Context, e *env.Env) {
 			return words(gtx)
 		}
 		return common.Stack(gtx, th.Sp.S3, words, func(gtx layout.Context) layout.Dimensions {
-			c.field.Label = "Type " + asked.TypeToConfirm + " to confirm"
+			c.field.Label = i18n.Tf("Type %s to confirm", asked.TypeToConfirm)
 			dims := c.field.Layout(gtx, th)
 			take(gtx, &c.field.Editor)
 			return dims
@@ -82,7 +84,7 @@ func (c *confirmOverlay) Layout(gtx layout.Context, e *env.Env) {
 	}
 	c.dialog.Layout(gtx, th, asked.Title, body,
 		func(gtx layout.Context) layout.Dimensions {
-			c.cancel.Kind, c.cancel.Label = kit.PlaqueQuiet, "Cancel"
+			c.cancel.Kind, c.cancel.Label = kit.PlaqueQuiet, i18n.T("Cancel")
 			dims := c.cancel.Layout(gtx, th)
 			if !asked.Safe && asked.TypeToConfirm == "" {
 				take(gtx, &c.cancel.Clickable)

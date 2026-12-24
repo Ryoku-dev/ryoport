@@ -4,6 +4,8 @@ import (
 	"image"
 	"slices"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -35,7 +37,7 @@ func (c *catalogChoices) Layout(gtx layout.Context, e *env.Env, label string, va
 	for i, value := range values {
 		labels[i] = editionName(value)
 		if value == defaultValue {
-			labels[i] += " (default)"
+			labels[i] += i18n.T(" (default)")
 		}
 	}
 	index := slices.Index(values, selected)

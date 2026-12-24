@@ -7,6 +7,8 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
@@ -50,24 +52,24 @@ func IsProblem(r model.Resource) bool {
 }
 
 func chipsOf(page store.Page) []chip {
-	everything := chip{"All", func(model.Resource) bool { return true }}
-	problems := chip{"Problems", IsProblem}
+	everything := chip{i18n.T("All"), func(model.Resource) bool { return true }}
+	problems := chip{i18n.T("Problems"), IsProblem}
 	kind := func(k model.Kind) func(model.Resource) bool {
 		return func(r model.Resource) bool { return r.Kind == k }
 	}
 	if page == store.PageServers {
-		return []chip{everything, {"Servers", kind(model.KindServer)}, {"Consoles", kind(model.KindConsole)}, problems}
+		return []chip{everything, {i18n.T("Servers"), kind(model.KindServer)}, {i18n.T("Consoles"), kind(model.KindConsole)}, problems}
 	}
-	return []chip{everything, {"Running", IsUp}, {"Stopped", func(r model.Resource) bool { return !IsUp(r) && r.State != model.StateCreating }}, problems}
+	return []chip{everything, {i18n.T("Running"), IsUp}, {i18n.T("Stopped"), func(r model.Resource) bool { return !IsUp(r) && r.State != model.StateCreating }}, problems}
 }
 
 // here is the group of what runs on this computer, where servers run some too.
-const here = "This computer"
+var here = i18n.T("This computer")
 
 // groupOf is the group r is shown under.
 func groupOf(r model.Resource) string {
 	if r.Host != "" {
-		return "On " + r.Host
+		return i18n.Tf("On %s", r.Host)
 	}
 	return r.Group
 }
@@ -103,7 +105,20 @@ func groupsOf(page store.Page, resources []model.Resource) []string {
 }
 
 // isHost tells the group of what runs on one computer from a project.
-func isHost(group string) bool { return group == here || strings.HasPrefix(group, "On ") }
+func isHost(group string) bool {
+	_, ok := hostOf(group)
+	return ok || group == here
+}
+
+// hostOf reads the server back from the title of its group.
+func hostOf(group string) (string, bool) {
+	before, after, _ := strings.Cut(i18n.T("On %s"), "%s")
+	host, ok := strings.CutPrefix(group, before)
+	if !ok {
+		return "", false
+	}
+	return strings.CutSuffix(host, after)
+}
 
 // Apart reports whether servers run some of the section too, so that where a
 // thing runs has to be said.
@@ -111,19 +126,33 @@ func Apart(s *store.Snapshot, page store.Page) bool {
 	return slices.ContainsFunc(s.Resources, func(r model.Resource) bool { return r.Host != "" && page.Lists(r.Kind) })
 }
 
-func groupWord(page store.Page) string {
+func showOne(page store.Page) string {
 	if page == store.PageContainers {
-		return "project"
+		return i18n.T("Show one project")
 	}
-	return "group"
+	return i18n.T("Show one group")
+}
+
+// sectionWords picks the whole sentence that names a section.
+func sectionWords(page store.Page, machines, servers, containers string) string {
+	switch page {
+	case store.PageServers:
+		return servers
+	case store.PageContainers:
+		return containers
+	}
+	return machines
 }
 
 // everyGroup is what showing all of names is called.
 func everyGroup(page store.Page, names []string) string {
 	if slices.Contains(names, here) {
-		return "Everywhere"
+		return i18n.T("Everywhere")
 	}
-	return "Every " + groupWord(page)
+	if page == store.PageContainers {
+		return i18n.T("Every project")
+	}
+	return i18n.T("Every group")
 }
 
 // rowsOf are the section's rows that hold every word of query.
@@ -157,11 +186,11 @@ func sectionSource(page store.Page) store.Source {
 func sectionTitle(page store.Page) string {
 	switch page {
 	case store.PageServers:
-		return "Servers"
+		return i18n.T("Servers")
 	case store.PageContainers:
-		return "Containers"
+		return i18n.T("Containers")
 	}
-	return "Machines"
+	return i18n.T("Machines")
 }
 
 // sentence is how a page is in one line; alarm is drawn amber.
@@ -172,9 +201,9 @@ func (s *sentence) need(n int) {
 	case n == 0:
 		return
 	case n == 1:
-		s.alarm = "1 needs you"
+		s.alarm = i18n.T("1 needs you")
 	default:
-		s.alarm = strconv.Itoa(n) + " need you"
+		s.alarm = i18n.Tf("%s need you", strconv.Itoa(n))
 	}
 	if s.text != "" {
 		s.text += ", "
@@ -186,7 +215,7 @@ func (s *sentence) need(n int) {
 func sectionSentence(page store.Page, snapshot *store.Snapshot) sentence {
 	rows := rowsOf(snapshot.Resources, page, "")
 	if page == store.PageContainers && !snapshot.Host.Containers.Reachable && len(rows) == 0 {
-		return sentence{alarm: "The engine isn't answering."}
+		return sentence{alarm: i18n.T("The engine isn't answering.")}
 	}
 	if len(rows) == 0 {
 		return sentence{}
@@ -203,19 +232,19 @@ func sectionSentence(page store.Page, snapshot *store.Snapshot) sentence {
 			up++
 		}
 	}
-	out := sentence{text: strconv.Itoa(up) + " of " + strconv.Itoa(len(rows)-consoles) + " running"}
+	out := sentence{text: i18n.Tf("%s of %s running", strconv.Itoa(up), strconv.Itoa(len(rows)-consoles))}
 	if page == store.PageServers {
-		out.text = strconv.Itoa(up) + " of " + strconv.Itoa(len(rows)-consoles) + " up"
+		out.text = i18n.Tf("%s of %s up", strconv.Itoa(up), strconv.Itoa(len(rows)-consoles))
 	}
 	out.need(problems)
 	return out
 }
 
-func counted(n int, noun string) string {
-	if n != 1 {
-		noun += "s"
+func countContainers(n int) string {
+	if n == 1 {
+		return i18n.T("1 container")
 	}
-	return strconv.Itoa(n) + " " + noun
+	return i18n.Tf("%d containers", n)
 }
 
 func queryMatches(resource model.Resource, needle []rune) bool {
@@ -275,7 +304,8 @@ func hostGroups(rows []model.Resource) []Group {
 }
 
 func localGroups(page store.Page, rows []model.Resource) []Group {
-	pinned := Group{Title: "Pinned"}
+	consoles := i18n.T("Consoles")
+	pinned := Group{Title: i18n.T("Pinned")}
 	last := Group{}
 	named := make(map[string]*Group)
 	var order []string
@@ -291,11 +321,11 @@ func localGroups(page store.Page, rows []model.Resource) []Group {
 		case r.Pinned:
 			pinned.Rows = append(pinned.Rows, r)
 		case page == store.PageMachines && IsUp(r):
-			add("Running", r)
+			add(i18n.T("Running"), r)
 		case page == store.PageMachines && r.State == model.StateCreating:
-			add("Being made", r)
+			add(i18n.T("Being made"), r)
 		case page == store.PageMachines:
-			last.Title = "Stopped"
+			last.Title = i18n.T("Stopped")
 			last.Rows = append(last.Rows, r)
 		case r.Group != "":
 			add(r.Group, r)
@@ -303,19 +333,19 @@ func localGroups(page store.Page, rows []model.Resource) []Group {
 				named[r.Group].Project = r.Group
 			}
 		case r.Kind == model.KindConsole:
-			add("Consoles", r)
+			add(consoles, r)
 		default:
-			last.Title = "No group"
+			last.Title = i18n.T("No group")
 			if page == store.PageContainers {
-				last.Title = "Not in a project"
+				last.Title = i18n.T("Not in a project")
 			}
 			last.Rows = append(last.Rows, r)
 		}
 	}
 	slices.SortFunc(order, func(a, b string) int {
 		// consoles nobody grouped come after every group of the reader's own
-		if (a == "Consoles") != (b == "Consoles") {
-			if a == "Consoles" {
+		if (a == consoles) != (b == consoles) {
+			if a == consoles {
 				return 1
 			}
 			return -1
@@ -324,7 +354,7 @@ func localGroups(page store.Page, rows []model.Resource) []Group {
 	})
 	groups := []Group{pinned}
 	for _, key := range order {
-		if key == "Consoles" {
+		if key == consoles {
 			groups = append(groups, last)
 			last = Group{}
 		}
@@ -383,7 +413,7 @@ func engineProblem(snapshot *store.Snapshot) (title, body string, alert model.Al
 	}
 	caps := snapshot.Host.Containers
 	if !caps.Installed {
-		return "No container engine", "Install Docker or Podman to manage containers here.", model.Alert{}
+		return i18n.T("No container engine"), i18n.T("Install Docker or Podman to manage containers here."), model.Alert{}
 	}
-	return caps.Engine.Label() + " isn't answering", "Ryoport keeps asking and lists its containers once it answers.", model.Alert{}
+	return i18n.Tf("%s isn't answering", caps.Engine.Label()), i18n.T("Ryoport keeps asking and lists its containers once it answers."), model.Alert{}
 }

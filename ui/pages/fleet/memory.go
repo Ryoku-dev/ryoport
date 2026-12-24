@@ -5,6 +5,8 @@ import (
 	"image/color"
 	"slices"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -60,17 +62,13 @@ func holders(e *env.Env, most int) []holder {
 		return byNameOf(a.name, b.name)
 	})
 	if len(out) > most {
-		what := "more machine"
-		if most == 1 {
-			what = "machine"
-		}
-		others := holder{name: counted(len(out)-most+1, what), page: store.PageMachines}
+		others := holder{name: moreMachines(len(out)-most+1, most), page: store.PageMachines}
 		for _, h := range out[most-1:] {
 			others.bytes += h.bytes
 		}
 		out = append(out[:most-1], others)
 	}
-	containers := holder{name: "Containers", page: store.PageContainers}
+	containers := holder{name: i18n.T("Containers"), page: store.PageContainers}
 	for _, c := range s.Containers {
 		if c.Stats != nil {
 			containers.bytes += int64(c.Stats.MemoryUsed)
@@ -82,7 +80,7 @@ func holders(e *env.Env, most int) []holder {
 	for _, h := range out {
 		left -= h.bytes
 	}
-	return append(out, holder{name: "Everything else", bytes: max(0, left)})
+	return append(out, holder{name: i18n.T("Everything else"), bytes: max(0, left)})
 }
 
 func byNameOf(a, b string) int {
@@ -99,7 +97,7 @@ func (s *memory) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	th, host := e.Th, e.Snap.HostStats
 	gtx.Constraints.Min.Y = 0
 	if host.MemoryTotal == 0 {
-		return kit.Text(th, th.T.Body, th.R.Fg2, "Reading how this computer is.")(gtx)
+		return kit.Text(th, th.T.Body, th.R.Fg2, i18n.T("Reading how this computer is."))(gtx)
 	}
 	if s.parts == nil {
 		s.parts = make(map[string]*sharePart)
@@ -122,7 +120,7 @@ func (s *memory) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 			hot = h.name
 		}
 	}
-	free := format.Bytes(int64(host.MemoryTotal-host.MemoryUsed)) + " of " + format.Bytes(int64(host.MemoryTotal)) + " memory free"
+	free := i18n.Tf("%s of %s memory free", format.Bytes(int64(host.MemoryTotal-host.MemoryUsed)), format.Bytes(int64(host.MemoryTotal)))
 	names := func(gtx layout.Context) layout.Dimensions {
 		each := make([]layout.Widget, len(all))
 		for i, h := range all {
@@ -146,7 +144,7 @@ func (s *memory) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	if s.brief {
 		busy := ""
 		if host.CPUValid {
-			busy = percent(host.CPUFraction) + " processor"
+			busy = i18n.Tf("%s processor", percent(host.CPUFraction))
 			if host.VMDiskTotal > 0 {
 				busy += ", "
 			}
@@ -154,17 +152,18 @@ func (s *memory) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return common.Stack(gtx, th.Sp.S2,
 			func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
-					layout.Flexed(1, kit.Text(th, th.T.Title, th.R.Fg, "This computer")),
-					layout.Rigid(kit.Text(th, th.T.Body, th.R.Fg2, busy)),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						if host.VMDiskTotal == 0 {
-							return layout.Dimensions{}
+					layout.Rigid(kit.Text(th, th.T.Title, th.R.Fg, i18n.T("This computer"))),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						// the figures give way, not the card's name
+						gtx.Constraints.Min.X = gtx.Constraints.Max.X
+						ink, figures := th.R.Fg2, busy
+						if host.VMDiskTotal > 0 {
+							if host.VMDiskFree < host.VMDiskTotal/10 {
+								ink = th.R.Amber
+							}
+							figures += i18n.Tf("%s disk free", format.Bytes(int64(host.VMDiskFree)))
 						}
-						ink := th.R.Fg2
-						if host.VMDiskFree < host.VMDiskTotal/10 {
-							ink = th.R.Amber
-						}
-						return kit.Text(th, th.T.Body, ink, format.Bytes(int64(host.VMDiskFree))+" disk free")(gtx)
+						return layout.E.Layout(gtx, kit.Text(th, th.T.Body, ink, figures))
 					}),
 				)
 			},
@@ -177,8 +176,12 @@ func (s *memory) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	return common.Stack(gtx, th.Sp.S3,
 		func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
-				layout.Flexed(1, kit.Text(th, th.T.Title, th.R.Fg, "This computer")),
-				layout.Rigid(kit.Text(th, th.T.Body, th.R.Fg2, free)),
+				layout.Rigid(kit.Text(th, th.T.Title, th.R.Fg, i18n.T("This computer"))),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					// the figure gives way, not the card's name
+					gtx.Constraints.Min.X = gtx.Constraints.Max.X
+					return layout.E.Layout(gtx, kit.Text(th, th.T.Body, th.R.Fg2, free))
+				}),
 			)
 		},
 		func(gtx layout.Context) layout.Dimensions {
@@ -192,20 +195,20 @@ func (s *memory) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 						layout.Rigid(kit.Text(th, th.T.Section, ink, value)), layout.Rigid(kit.Text(th, th.T.Body, th.R.Fg2, what)))
 				})
 			}
-			cpu, busy := "Reading", th.R.Fg
+			cpu, busy := i18n.T("Reading"), th.R.Fg
 			if host.CPUValid {
 				cpu = percent(s.cpu.To(gtx, th, host.CPUFraction))
 			}
 			if host.CPUFraction > .9 {
 				busy = th.R.Amber
 			}
-			parts := []layout.FlexChild{figure(cpu, "processor", busy)}
+			parts := []layout.FlexChild{figure(cpu, i18n.T("processor"), busy)}
 			if host.VMDiskTotal > 0 {
 				full := th.R.Fg
 				if host.VMDiskFree < host.VMDiskTotal/10 {
 					full = th.R.Amber
 				}
-				parts = append(parts, figure(format.Bytes(int64(s.disk.To(gtx, th, float64(host.VMDiskFree>>30)))<<30), "disk free", full))
+				parts = append(parts, figure(format.Bytes(int64(s.disk.To(gtx, th, float64(host.VMDiskFree>>30)))<<30), i18n.T("disk free"), full))
 			}
 			return layout.Flex{Gap: gtx.Dp(th.Sp.S5)}.Layout(gtx, parts...)
 		},
@@ -257,4 +260,17 @@ func (s *memory) layoutBlades(gtx layout.Context, e *env.Env, all []holder, inks
 		x += wide
 	}
 	return layout.Dimensions{Size: size}
+}
+
+// moreMachines names what the bar gathers up after its first most-1 parts.
+func moreMachines(n, most int) string {
+	switch {
+	case most == 1 && n == 1:
+		return i18n.T("1 machine")
+	case most == 1:
+		return i18n.Tf("%d machines", n)
+	case n == 1:
+		return i18n.T("1 more machine")
+	}
+	return i18n.Tf("%d more machines", n)
 }

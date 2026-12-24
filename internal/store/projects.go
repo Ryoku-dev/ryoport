@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"github.com/ryoku-dev/ryoport/internal/docker"
 	"github.com/ryoku-dev/ryoport/internal/launch"
 	"github.com/ryoku-dev/ryoport/internal/model"
@@ -44,14 +46,14 @@ func (s *Store) Project(project string, action ProjectAction) {
 	default:
 		levels = projectLevels(s.Snapshot(), project, func(string) bool { return true })
 	}
-	pending, past := model.StateStarting, "Started "
+	pending, past, failed := model.StateStarting, i18n.Tf("Started %s", project), i18n.Tf("Couldn't start %s", project)
 	switch action {
 	case ProjectStop:
-		pending, past = model.StateStopping, "Stopped "
+		pending, past, failed = model.StateStopping, i18n.Tf("Stopped %s", project), i18n.Tf("Couldn't stop %s", project)
 	case ProjectRestart:
-		past = "Restarted "
+		past, failed = i18n.Tf("Restarted %s", project), i18n.Tf("Couldn't restart %s", project)
 	case ProjectRemove:
-		pending, past = model.StateStopping, "Removed "
+		pending, past, failed = model.StateStopping, i18n.Tf("Removed %s", project), i18n.Tf("Couldn't remove %s", project)
 	}
 	if action == ProjectStop || action == ProjectRemove {
 		slices.Reverse(levels)
@@ -68,7 +70,7 @@ func (s *Store) Project(project string, action ProjectAction) {
 	s.mu.Unlock()
 	s.o.Invalidate()
 
-	s.runAction(model.NewID(model.KindProject, project), past+project, string(action)+" "+project, func(ctx context.Context) error {
+	s.runAction(model.NewID(model.KindProject, project), past, failed, func(ctx context.Context) error {
 		client, _, err := s.containerTarget(names[0])
 		if err != nil {
 			return err
@@ -182,13 +184,13 @@ func (s *Store) projectSource(project string) (dir string, files []string) {
 
 func (s *Store) projectUpdate(project string) {
 	id := model.NewID(model.KindProject, project)
-	s.runAction(id, "Opened the update of "+project, "update "+project, func(context.Context) error {
+	s.runAction(id, i18n.Tf("Opened the update of %s", project), i18n.Tf("Couldn't update %s", project), func(context.Context) error {
 		dir, files := s.projectSource(project)
 		if dir == "" {
-			return errors.New("its compose folder isn't known")
+			return errors.New(i18n.T("its compose folder isn't known"))
 		}
 		if _, err := os.Stat(dir); err != nil {
-			return fmt.Errorf("its folder %s is gone", dir)
+			return fmt.Errorf(i18n.T("its folder %s is gone"), dir)
 		}
 		s.mu.Lock()
 		caps := s.host.Containers
@@ -205,20 +207,20 @@ func (s *Store) projectUpdate(project string) {
 }
 
 func (s *Store) OpenProjectFolder(project string) {
-	s.runAction(model.NewID(model.KindProject, project), "Opened the folder of "+project, "open the folder of "+project, func(context.Context) error {
+	s.runAction(model.NewID(model.KindProject, project), i18n.Tf("Opened the folder of %s", project), i18n.Tf("Couldn't open the folder of %s", project), func(context.Context) error {
 		dir, _ := s.projectSource(project)
 		if dir == "" {
-			return errors.New("its compose folder isn't known")
+			return errors.New(i18n.T("its compose folder isn't known"))
 		}
 		return launch.OpenPath(dir)
 	}, nil)
 }
 
 func (s *Store) OpenComposeFile(project string) {
-	s.runAction(model.NewID(model.KindProject, project), "Opened the compose file of "+project, "open the compose file of "+project, func(context.Context) error {
+	s.runAction(model.NewID(model.KindProject, project), i18n.Tf("Opened the compose file of %s", project), i18n.Tf("Couldn't open the compose file of %s", project), func(context.Context) error {
 		_, files := s.projectSource(project)
 		if len(files) == 0 {
-			return errors.New("its compose file isn't known")
+			return errors.New(i18n.T("its compose file isn't known"))
 		}
 		return launch.OpenPath(files[0])
 	}, nil)
@@ -235,7 +237,7 @@ func (s *Store) RevealContainerEnv(name string) {
 			env, err = client.Env(s.currentContext(), name)
 		}
 		if err != nil {
-			s.finishAction(model.EventError, "Couldn't read the environment of "+name, id, err)
+			s.finishAction(model.EventError, i18n.Tf("Couldn't read the environment of %s", name), id, err)
 			return
 		}
 		s.mu.Lock()
@@ -282,26 +284,26 @@ func (s *Store) storageAction(success, failure string, fn func(context.Context, 
 		client := s.containerClient
 		s.mu.Unlock()
 		if client == nil {
-			return errors.New("the container engine isn't reachable")
+			return errors.New(i18n.T("the container engine isn't reachable"))
 		}
 		return fn(ctx, client)
 	}, func(bool) { s.RefreshStorage() })
 }
 
 func (s *Store) RemoveImage(image docker.Image) {
-	s.storageAction("Removed image "+image.Label(), "remove image "+image.Label(), func(ctx context.Context, client *docker.Client) error {
+	s.storageAction(i18n.Tf("Removed image %s", image.Label()), i18n.Tf("Couldn't remove image %s", image.Label()), func(ctx context.Context, client *docker.Client) error {
 		return client.RemoveImage(ctx, image.ID, len(image.Tags) > 1)
 	})
 }
 
 func (s *Store) RemoveVolume(name string) {
-	s.storageAction("Removed volume "+name, "remove volume "+name, func(ctx context.Context, client *docker.Client) error {
+	s.storageAction(i18n.Tf("Removed volume %s", name), i18n.Tf("Couldn't remove volume %s", name), func(ctx context.Context, client *docker.Client) error {
 		return client.RemoveVolume(ctx, name)
 	})
 }
 
 func (s *Store) RemoveNetwork(network docker.EngineNetwork) {
-	s.storageAction("Removed network "+network.Name, "remove network "+network.Name, func(ctx context.Context, client *docker.Client) error {
+	s.storageAction(i18n.Tf("Removed network %s", network.Name), i18n.Tf("Couldn't remove network %s", network.Name), func(ctx context.Context, client *docker.Client) error {
 		return client.RemoveNetwork(ctx, network.ID)
 	})
 }
@@ -316,9 +318,9 @@ func (s *Store) PruneImages() {
 		}
 		freed, err := client.PruneImages(s.currentContext())
 		if err != nil {
-			s.finishAction(model.EventError, "Couldn't remove unused images", "", err)
+			s.finishAction(model.EventError, i18n.T("Couldn't remove unused images"), "", err)
 		} else {
-			s.finishAction(model.EventOK, "Freed "+gigabytes(freed)+" of images and build cache", "", nil)
+			s.finishAction(model.EventOK, i18n.Tf("Freed %s of images and build cache", gigabytes(freed)), "", nil)
 		}
 		s.RefreshStorage()
 	}()
@@ -326,7 +328,7 @@ func (s *Store) PruneImages() {
 
 func gigabytes(bytes int64) string {
 	if bytes < 1e9 {
-		return fmt.Sprintf("%d MB", bytes/1e6)
+		return i18n.Tf("%d MB", bytes/1e6)
 	}
 	return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(bytes)/1e9), ".0") + " GB"
 }

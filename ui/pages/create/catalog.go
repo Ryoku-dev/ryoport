@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -27,7 +29,7 @@ const (
 	cloudImages
 )
 
-var catalogSources = []string{"All", "Installers", "Cloud images"}
+var catalogSources = []string{i18n.T("All"), i18n.T("Installers"), i18n.T("Cloud images")}
 
 type catalogID struct {
 	source catalogSource
@@ -139,13 +141,13 @@ func (c *Catalog) header(gtx layout.Context, e *env.Env) layout.Dimensions {
 		e.Nav.OpenFromCatalogue(env.Draft{Kind: env.DraftImport})
 	}
 	c.back.Kind, c.back.Small, c.back.Icon = kit.PlaqueTonal, true, icons.ArrowBack
-	c.back.Description = "Back to machines"
-	title := "New machine"
+	c.back.Description = i18n.T("Back to machines")
+	title := i18n.T("New machine")
 	if c.narrow && c.choosing {
-		title, c.back.Description = "Set it up", "Back to catalogue"
+		title, c.back.Description = i18n.T("Set it up"), i18n.T("Back to catalogue")
 	}
 	c.localISO.Kind, c.localISO.Small = kit.PlaqueTonal, true
-	c.localISO.Icon, c.localISO.Label = icons.Album, "Import ISO"
+	c.localISO.Icon, c.localISO.Label = icons.Album, i18n.T("Import ISO")
 	return common.Top(gtx, e, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S3)}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return c.back.Layout(gtx, e.Th) }),
@@ -200,7 +202,7 @@ func (c *Catalog) toolbar(gtx layout.Context, e *env.Env) layout.Dimensions {
 		c.focus = false
 	}
 	c.handleSearch(gtx, e)
-	c.search.Placeholder, c.search.Hint = "Search systems, versions or editions", "/"
+	c.search.Placeholder, c.search.Hint = i18n.T("Search systems, versions or editions"), "/"
 	search := func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(356))
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
@@ -222,7 +224,7 @@ func (c *Catalog) toolbar(gtx layout.Context, e *env.Env) layout.Dimensions {
 			c.Refresh(e.Ops)
 		}
 		c.refresh.Kind, c.refresh.Small, c.refresh.Icon = kit.PlaqueQuiet, true, icons.Refresh
-		c.refresh.Description = "Refresh the installers"
+		c.refresh.Description = i18n.T("Refresh the installers")
 		return c.refresh.Layout(gtx, e.Th)
 	}
 	row := layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}
@@ -244,10 +246,10 @@ func (c *Catalog) results(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return c.catalogStatus(gtx, e)
 	}
 	if len(c.hits) == 0 {
-		body := "Try a different name, version or edition."
-		c.retry.Kind, c.retry.Small, c.retry.Label = kit.PlaqueTonal, true, "Clear search"
+		body := i18n.T("Try a different name, version or edition.")
+		c.retry.Kind, c.retry.Small, c.retry.Label = kit.PlaqueTonal, true, i18n.T("Clear search")
 		if c.counts[allImages] > 0 {
-			body, c.retry.Label = "Another source has matching images.", "Show matches"
+			body, c.retry.Label = i18n.T("Another source has matching images."), i18n.T("Show matches")
 		}
 		if c.retry.Clicked(gtx) {
 			if c.counts[allImages] == 0 {
@@ -255,7 +257,7 @@ func (c *Catalog) results(gtx layout.Context, e *env.Env) layout.Dimensions {
 			}
 			c.filterSource(snap, allImages)
 		}
-		return kit.Empty{Icon: icons.Search, Title: "No matches", Body: body, Actions: []*kit.Plaque{&c.retry}}.Layout(gtx, e.Th)
+		return kit.Empty{Icon: icons.Search, Title: i18n.T("No matches"), Body: body, Actions: []*kit.Plaque{&c.retry}}.Layout(gtx, e.Th)
 	}
 	var children []layout.FlexChild
 	if c.source != cloudImages {
@@ -263,7 +265,7 @@ func (c *Catalog) results(gtx layout.Context, e *env.Env) layout.Dimensions {
 		case snap.Errors[store.SourceCatalog] != "":
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return c.mediaError(gtx, e) }))
 		case !snap.Loaded[store.SourceCatalog]:
-			children = append(children, layout.Rigid(kit.Text(e.Th, e.Th.T.Detail, e.Th.R.Fg2, "Loading the installers…")))
+			children = append(children, layout.Rigid(kit.Text(e.Th, e.Th.T.Detail, e.Th.R.Fg2, i18n.T("Loading the installers…"))))
 		}
 	}
 	children = append(children, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -274,10 +276,10 @@ func (c *Catalog) results(gtx layout.Context, e *env.Env) layout.Dimensions {
 
 func (c *Catalog) mediaError(gtx layout.Context, e *env.Env) layout.Dimensions {
 	c.install.Kind, c.install.Small = kit.PlaqueTonal, true
-	c.install.Label = "Retry"
-	message := "Couldn’t refresh the installers"
+	c.install.Label = i18n.T("Retry")
+	message := i18n.T("Couldn’t refresh the installers")
 	if !e.Snap.Host.Engine.Quickget {
-		message, c.install.Label = "Installers need Quickget", "Install VM engine"
+		message, c.install.Label = i18n.T("Installers need Quickget"), i18n.T("Install VM engine")
 	}
 	if c.install.Clicked(gtx) {
 		if e.Snap.Host.Engine.Quickget {
@@ -298,7 +300,7 @@ func (c *Catalog) catalogStatus(gtx layout.Context, e *env.Env) layout.Dimension
 	}
 	return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return kit.Working{Active: e.Focused}.Layout(gtx, e.Th) }),
-		layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, "Loading the installers…")),
+		layout.Rigid(kit.Text(e.Th, e.Th.T.Body, e.Th.R.Fg2, i18n.T("Loading the installers…"))),
 	)
 }
 

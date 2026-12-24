@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"github.com/ryoku-dev/ryoport/internal/docker"
 	"github.com/ryoku-dev/ryoport/internal/launch"
 	"github.com/ryoku-dev/ryoport/internal/model"
@@ -592,13 +594,13 @@ func ContainerProof(c *Container) string {
 		}
 		return exitWords(c.ExitCode, c.OOMKilled)
 	case "dead":
-		return "The engine marked it dead"
+		return i18n.T("The engine marked it dead")
 	case "running":
 		switch c.Health {
 		case "unhealthy":
-			return "Health check failing"
+			return i18n.T("Health check failing")
 		case "starting":
-			return "Health check starting"
+			return i18n.T("Health check starting")
 		}
 	}
 	return ""
@@ -612,26 +614,26 @@ func containerAlerts(snap *Snapshot) []model.Alert {
 		isDocker := caps.Engine == docker.EngineDocker
 		switch caps.Problem {
 		case docker.ProblemPermission:
-			alert := model.Alert{ID: "containers-permission", Severity: model.SeverityWarn, Title: "Ryoport can't reach " + engine}
+			alert := model.Alert{ID: "containers-permission", Severity: model.SeverityWarn, Title: i18n.Tf("Ryoport can't reach %s", engine)}
 			if isDocker {
-				alert.Body = "Your account isn't in the docker group. Add it, then log out and back in."
+				alert.Body = i18n.T("Your account isn't in the docker group. Add it, then log out and back in.")
 				if snap.Host.Ryoku {
 					alert.Fix = model.FixJoinDockerGroup
 				}
 			} else {
-				alert.Body = "Your account can't open the Podman socket at " + caps.Socket + "."
+				alert.Body = i18n.Tf("Your account can't open the Podman socket at %s.", caps.Socket)
 			}
 			alerts = append(alerts, alert)
 		case docker.ProblemNotRunning:
-			alert := model.Alert{ID: "containers-not-running", Severity: model.SeverityWarn, Title: engine + " isn't running"}
+			alert := model.Alert{ID: "containers-not-running", Severity: model.SeverityWarn, Title: i18n.Tf("%s isn't running", engine)}
 			switch {
 			case isDocker && snap.Host.Ryoku:
-				alert.Body = "It runs apps in containers, each apart from the rest of this computer. Start it to see and run them here."
+				alert.Body = i18n.T("It runs apps in containers, each apart from the rest of this computer. Start it to see and run them here.")
 				alert.Fix = model.FixStartContainers
 			case isDocker:
-				alert.Body = "Start the Docker service to manage your containers here."
+				alert.Body = i18n.T("Start the Docker service to manage your containers here.")
 			default:
-				alert.Body = "Start the Podman API socket to manage your containers here."
+				alert.Body = i18n.T("Start the Podman API socket to manage your containers here.")
 			}
 			alerts = append(alerts, alert)
 		}
@@ -641,7 +643,7 @@ func containerAlerts(snap *Snapshot) []model.Alert {
 		if containerState(entry.Container) == model.StateDegraded {
 			alerts = append(alerts, model.Alert{
 				ID: "container-unhealthy:" + name, Target: id,
-				Severity: model.SeverityWarn, Title: name + " is unhealthy", Body: ContainerProof(entry),
+				Severity: model.SeverityWarn, Title: i18n.Tf("%s is unhealthy", name), Body: ContainerProof(entry),
 			})
 		}
 		if containerState(entry.Container) != model.StateError {
@@ -649,7 +651,7 @@ func containerAlerts(snap *Snapshot) []model.Alert {
 		}
 		alerts = append(alerts, model.Alert{
 			ID: "container-failed:" + name, Target: id,
-			Severity: model.SeverityBad, Title: name + " failed", Body: ContainerProof(entry), Since: entry.FinishedAt,
+			Severity: model.SeverityBad, Title: i18n.Tf("%s failed", name), Body: ContainerProof(entry), Since: entry.FinishedAt,
 		})
 	}
 	return alerts
@@ -660,10 +662,10 @@ func (s *Store) containerTarget(name string) (*docker.Client, docker.Caps, error
 	client, caps := s.containerClient, s.host.Containers
 	s.mu.Unlock()
 	if !containerNamePattern.MatchString(name) {
-		return nil, caps, errors.New("that isn't a container name")
+		return nil, caps, errors.New(i18n.T("that isn't a container name"))
 	}
 	if client == nil {
-		return nil, caps, errors.New(caps.Engine.Label() + " isn't reachable")
+		return nil, caps, errors.New(i18n.Tf("%s isn't reachable", caps.Engine.Label()))
 	}
 	return client, caps, nil
 }
@@ -701,7 +703,7 @@ func (s *Store) containerAction(name string, pending model.State, success, failu
 }
 
 func (s *Store) StartContainer(name string) {
-	s.containerAction(name, model.StateStarting, "Started "+name, "start "+name, func(ctx context.Context, client *docker.Client) error {
+	s.containerAction(name, model.StateStarting, i18n.Tf("Started %s", name), i18n.Tf("Couldn't start %s", name), func(ctx context.Context, client *docker.Client) error {
 		return client.Start(ctx, name)
 	})
 }
@@ -709,31 +711,31 @@ func (s *Store) StartContainer(name string) {
 // StopContainer stops a container, killing it after timeout; zero uses the
 // container's own stop timeout.
 func (s *Store) StopContainer(name string, timeout time.Duration) {
-	s.containerAction(name, model.StateStopping, "Stopped "+name, "stop "+name, func(ctx context.Context, client *docker.Client) error {
+	s.containerAction(name, model.StateStopping, i18n.Tf("Stopped %s", name), i18n.Tf("Couldn't stop %s", name), func(ctx context.Context, client *docker.Client) error {
 		return client.Stop(ctx, name, timeout)
 	})
 }
 
 func (s *Store) RestartContainer(name string) {
-	s.containerAction(name, model.StateStarting, "Restarted "+name, "restart "+name, func(ctx context.Context, client *docker.Client) error {
+	s.containerAction(name, model.StateStarting, i18n.Tf("Restarted %s", name), i18n.Tf("Couldn't restart %s", name), func(ctx context.Context, client *docker.Client) error {
 		return client.Restart(ctx, name, containerStopTimeout)
 	})
 }
 
 func (s *Store) PauseContainer(name string) {
-	s.containerAction(name, "", "Paused "+name, "pause "+name, func(ctx context.Context, client *docker.Client) error {
+	s.containerAction(name, "", i18n.Tf("Paused %s", name), i18n.Tf("Couldn't pause %s", name), func(ctx context.Context, client *docker.Client) error {
 		return client.Pause(ctx, name)
 	})
 }
 
 func (s *Store) ResumeContainer(name string) {
-	s.containerAction(name, "", "Resumed "+name, "resume "+name, func(ctx context.Context, client *docker.Client) error {
+	s.containerAction(name, "", i18n.Tf("Resumed %s", name), i18n.Tf("Couldn't resume %s", name), func(ctx context.Context, client *docker.Client) error {
 		return client.Unpause(ctx, name)
 	})
 }
 
 func (s *Store) KillContainer(name string) {
-	s.containerAction(name, model.StateStopping, "Killed "+name, "kill "+name, func(ctx context.Context, client *docker.Client) error {
+	s.containerAction(name, model.StateStopping, i18n.Tf("Killed %s", name), i18n.Tf("Couldn't kill %s", name), func(ctx context.Context, client *docker.Client) error {
 		return client.Kill(ctx, name, "")
 	})
 }
@@ -741,7 +743,7 @@ func (s *Store) KillContainer(name string) {
 // RemoveContainer deletes a container. force stops a running one first and
 // volumes also deletes its anonymous volumes.
 func (s *Store) RemoveContainer(name string, force, volumes bool) {
-	s.containerAction(name, model.StateStopping, "Removed "+name, "remove "+name, func(ctx context.Context, client *docker.Client) error {
+	s.containerAction(name, model.StateStopping, i18n.Tf("Removed %s", name), i18n.Tf("Couldn't remove %s", name), func(ctx context.Context, client *docker.Client) error {
 		return client.Remove(ctx, name, force, volumes)
 	})
 }
@@ -772,7 +774,7 @@ func (s *Store) RefreshContainerLogs(name string, tail int) {
 			lines, err = client.Logs(s.currentContext(), name, tail, entry.TTY, since)
 		}
 		if err != nil {
-			s.finishAction(model.EventError, "Couldn't read the log of "+name, id, err)
+			s.finishAction(model.EventError, i18n.Tf("Couldn't read the log of %s", name), id, err)
 			return
 		}
 		s.mu.Lock()
@@ -804,14 +806,14 @@ func (s *Store) RefreshContainerLogs(name string, tail int) {
 
 // OpenContainerShell opens a terminal inside a running container.
 func (s *Store) OpenContainerShell(name string) {
-	s.containerTerminal(name, "", "Opened a terminal in "+name, "open a terminal in "+name, func(caps docker.Caps) []string {
+	s.containerTerminal(name, "", i18n.Tf("Opened a terminal in %s", name), i18n.Tf("Couldn't open a terminal in %s", name), func(caps docker.Caps) []string {
 		return caps.Command("exec", "-it", name, "sh", "-c", containerShell)
 	})
 }
 
 // OpenContainerLogs follows a container's log live in a terminal.
 func (s *Store) OpenContainerLogs(name string) {
-	s.containerTerminal(name, " logs", "Opened the log of "+name, "open the log of "+name, func(caps docker.Caps) []string {
+	s.containerTerminal(name, " logs", i18n.Tf("Opened the log of %s", name), i18n.Tf("Couldn't open the log of %s", name), func(caps docker.Caps) []string {
 		return caps.Command("logs", "-f", "--tail", strconv.Itoa(containerLogTail), name)
 	})
 }
@@ -827,7 +829,7 @@ func (s *Store) containerTerminal(name, titleSuffix, success, failure string, ar
 		}
 		command := argv(caps)
 		if command == nil {
-			return errors.New("install the " + string(caps.Engine) + " command to open a terminal here")
+			return errors.New(i18n.Tf("install the %s command to open a terminal here", string(caps.Engine)))
 		}
 		title := filepath.Base(caps.CLI) + titleSuffix + ": " + name
 		return launch.Terminal(command, containerTerminalClass, title)
@@ -840,12 +842,12 @@ func (s *Store) RunNew(spec docker.RunSpec) {
 	if err := spec.Check(); err != nil {
 		return
 	}
-	s.engineTerminal("Getting "+spec.Image, "run "+spec.Image, "Run "+spec.Image, func(caps docker.Caps) []string { return caps.Command(spec.Args()...) })
+	s.engineTerminal(i18n.Tf("Getting %s", spec.Image), i18n.Tf("Couldn't run %s", spec.Image), i18n.Tf("Run %s", spec.Image), func(caps docker.Caps) []string { return caps.Command(spec.Args()...) })
 }
 
 // ComposeUp starts the project file describes.
 func (s *Store) ComposeUp(file string) {
-	s.engineTerminal("Starting "+filepath.Base(filepath.Dir(file)), "start "+file, "Start "+filepath.Base(filepath.Dir(file)), func(caps docker.Caps) []string {
+	s.engineTerminal(i18n.Tf("Starting %s", filepath.Base(filepath.Dir(file))), i18n.Tf("Couldn't start %s", file), i18n.Tf("Start %s", filepath.Base(filepath.Dir(file))), func(caps docker.Caps) []string {
 		return caps.Command("compose", "-f", file, "up", "-d")
 	})
 }
@@ -857,7 +859,7 @@ func (s *Store) engineTerminal(success, failure, title string, argv func(docker.
 		s.mu.Unlock()
 		command := argv(caps)
 		if command == nil {
-			return errors.New("install the " + string(caps.Engine) + " command to do that here")
+			return errors.New(i18n.Tf("install the %s command to do that here", string(caps.Engine)))
 		}
 		return launch.Terminal(command, containerTerminalClass, title)
 	}, nil)
@@ -866,10 +868,10 @@ func (s *Store) engineTerminal(success, failure, title string, argv func(docker.
 // OpenContainerPort opens a published port in the browser.
 func (s *Store) OpenContainerPort(name string, port docker.Port) {
 	id := model.NewID(model.KindContainer, name)
-	s.runAction(id, "Opened port "+strconv.Itoa(port.HostPort)+" of "+name, "open port "+strconv.Itoa(port.HostPort)+" of "+name, func(context.Context) error {
+	s.runAction(id, i18n.Tf("Opened port %s of %s", strconv.Itoa(port.HostPort), name), i18n.Tf("Couldn't open port %s of %s", strconv.Itoa(port.HostPort), name), func(context.Context) error {
 		address := port.URL()
 		if address == "" {
-			return errors.New("that port isn't published")
+			return errors.New(i18n.T("that port isn't published"))
 		}
 		return launch.OpenURL(address)
 	}, nil)
@@ -880,10 +882,10 @@ func (s *Store) OpenContainerPort(name string, port docker.Port) {
 func (s *Store) StartContainerEngine() {
 	host, err := exec.LookPath("ryoku-host")
 	if err != nil {
-		s.notice(model.EventWarn, "Start the Docker service to manage your containers here.")
+		s.notice(model.EventWarn, i18n.T("Start the Docker service to manage your containers here."))
 		return
 	}
-	s.runAction("", "Started Docker", "start Docker", func(ctx context.Context) error {
+	s.runAction("", i18n.T("Started Docker"), i18n.T("Couldn't start Docker"), func(ctx context.Context) error {
 		return runPrivileged(ctx, host, "svc", "--system", "start", "docker")
 	}, func(ok bool) {
 		if ok {
@@ -897,10 +899,10 @@ func (s *Store) StartContainerEngine() {
 func (s *Store) GrantContainerAccess() {
 	host, err := exec.LookPath("ryoku-host")
 	if err != nil {
-		s.notice(model.EventWarn, "Add your account to the docker group, then log out and back in.")
+		s.notice(model.EventWarn, i18n.T("Add your account to the docker group, then log out and back in."))
 		return
 	}
-	s.runAction("", "Added you to the docker group. Log out and back in to use it", "add you to the docker group", func(ctx context.Context) error {
+	s.runAction("", i18n.T("Added you to the docker group. Log out and back in to use it"), i18n.T("Couldn't add you to the docker group"), func(ctx context.Context) error {
 		self, permissions, err := hostPermissions(ctx, host)
 		if err != nil {
 			return err
@@ -919,7 +921,7 @@ func hostPermissions(ctx context.Context, host string) (string, []string, error)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, host, "users", "list").Output()
 	if err != nil {
-		return "", nil, fmt.Errorf("read your account: %w", err)
+		return "", nil, fmt.Errorf(i18n.T("read your account: %w"), err)
 	}
 	var answer struct {
 		Self  string `json:"self"`
@@ -929,14 +931,14 @@ func hostPermissions(ctx context.Context, host string) (string, []string, error)
 		} `json:"users"`
 	}
 	if err := json.Unmarshal(out, &answer); err != nil {
-		return "", nil, fmt.Errorf("read your account: %w", err)
+		return "", nil, fmt.Errorf(i18n.T("read your account: %w"), err)
 	}
 	for _, user := range answer.Users {
 		if user.Name == answer.Self && answer.Self != "" {
 			return user.Name, user.Permissions, nil
 		}
 	}
-	return "", nil, errors.New("ryoku-host didn't name your account")
+	return "", nil, errors.New(i18n.T("ryoku-host didn't name your account"))
 }
 
 func runPrivileged(ctx context.Context, argv ...string) error {
@@ -950,14 +952,14 @@ func runPrivileged(ctx context.Context, argv ...string) error {
 	if errors.As(err, &exitErr) {
 		switch exitErr.ExitCode() {
 		case 126:
-			return errors.New("authentication was dismissed")
+			return errors.New(i18n.T("authentication was dismissed"))
 		case 127:
 			// nothing on this desktop asks for the password, but sudo can
 			asks := append([]string{"sh", "-c", `sudo "$@" || { printf '\nPress Enter to close\n'; read _; }`, "sh"}, argv...)
 			if launch.Terminal(asks, containerTerminalClass, "Password needed") == nil {
-				return errors.New("it needs your password. Type it in the terminal that opened")
+				return errors.New(i18n.T("it needs your password. Type it in the terminal that opened"))
 			}
-			return errors.New("not authorised. In a terminal: sudo " + strings.Join(argv, " "))
+			return errors.New(i18n.Tf("not authorised. In a terminal: sudo %s", strings.Join(argv, " ")))
 		}
 	}
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")

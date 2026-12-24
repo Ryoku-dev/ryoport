@@ -2,13 +2,14 @@ package store
 
 import (
 	"cmp"
-	"fmt"
 	"math"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ryoku-dev/ryoport/internal/i18n"
 
 	"github.com/ryoku-dev/ryoport/internal/build"
 	"github.com/ryoku-dev/ryoport/internal/console"
@@ -31,7 +32,7 @@ func deriveResources(snap *Snapshot, machinePending, containerPending map[string
 		})
 	}
 	for _, job := range snap.Jobs {
-		if job.State != model.JobRunning || job.Target.Kind() != model.KindMachine || !strings.HasPrefix(job.Title, "Create ") {
+		if job.State != model.JobRunning || job.Target.Kind() != model.KindMachine || !making(job) {
 			continue
 		}
 		name := job.Target.Key()
@@ -48,7 +49,7 @@ func deriveResources(snap *Snapshot, machinePending, containerPending map[string
 		state := passthroughState(machine.State)
 		resources = append(resources, model.Resource{
 			ID: id, Kind: model.KindPassthrough, Name: name, State: state,
-			Detail: fmt.Sprintf("%d cores, %s", machine.VCPUs, formatRAM(machine.RAMMB)), Icon: machine.OS,
+			Detail: i18n.Tf("%d cores, %s", machine.VCPUs, formatRAM(machine.RAMMB)), Icon: machine.OS,
 			Pinned: isPinned(snap.Settings.Pinned, id), Primary: passthroughPrimary(state), Updated: snap.At,
 		})
 	}
@@ -204,13 +205,13 @@ func machineDetail(machine vm.Machine) string {
 	if cores == "" {
 		cores = "auto"
 	}
-	return fmt.Sprintf("%s cores, %s", cores, formatRAMString(machine.RAM))
+	return i18n.Tf("%s cores, %s", cores, formatRAMString(machine.RAM))
 }
 
 func formatRAMString(value string) string {
 	text := strings.TrimSpace(strings.ToUpper(value))
 	if text == "" || text == "AUTO" {
-		return "auto memory"
+		return i18n.T("auto memory")
 	}
 	if strings.HasSuffix(text, "G") {
 		return strings.TrimSuffix(text, "G") + " GB"
@@ -229,9 +230,9 @@ func formatRAMString(value string) string {
 
 func formatRAM(mb int) string {
 	if mb > 0 && mb%1024 == 0 {
-		return fmt.Sprintf("%d GB", mb/1024)
+		return i18n.Tf("%d GB", mb/1024)
 	}
-	return fmt.Sprintf("%d MB", mb)
+	return i18n.Tf("%d MB", mb)
 }
 
 func serverDetail(host remote.Host) string {
@@ -283,7 +284,7 @@ func sortResources(resources []model.Resource) {
 
 func hasCreateJob(jobs []model.Job, id model.ID) bool {
 	for _, job := range jobs {
-		if job.Target == id && job.State == model.JobRunning && strings.HasPrefix(job.Title, "Create ") {
+		if job.Target == id && job.State == model.JobRunning && making(job) {
 			return true
 		}
 	}
@@ -294,17 +295,17 @@ func deriveAlerts(snap *Snapshot) []model.Alert {
 	var alerts []model.Alert
 	hostDetected := len(snap.Host.Setup.Argv) > 0 || snap.Host.Setup.Hint != ""
 	if hostDetected && (!snap.Host.Engine.Quickemu || !snap.Host.Engine.Quickget || !snap.Host.Engine.QEMU) {
-		alerts = append(alerts, model.Alert{ID: "engine-missing", Severity: model.SeverityBad, Title: "VM engine is missing", Body: snap.Host.Setup.Hint, Fix: model.FixInstallEngine})
+		alerts = append(alerts, model.Alert{ID: "engine-missing", Severity: model.SeverityBad, Title: i18n.T("VM engine is missing"), Body: snap.Host.Setup.Hint, Fix: model.FixInstallEngine})
 	} else if hostDetected && !snap.Host.Engine.KVM {
-		alerts = append(alerts, model.Alert{ID: "kvm-unavailable", Severity: model.SeverityBad, Title: "KVM is unavailable", Body: "Enable hardware virtualisation and grant access to /dev/kvm.", Fix: model.FixEnableKVM})
+		alerts = append(alerts, model.Alert{ID: "kvm-unavailable", Severity: model.SeverityBad, Title: i18n.T("KVM is unavailable"), Body: i18n.T("Enable hardware virtualisation and grant access to /dev/kvm."), Fix: model.FixEnableKVM})
 	}
 	for name, machine := range snap.Machines {
 		id, state := model.NewID(model.KindMachine, name), machine.Control
 		switch {
 		case state.Holder == control.Agent && state.Ask != "":
-			alerts = append(alerts, model.Alert{ID: "ask:" + name, Target: id, Severity: model.SeverityWarn, Title: state.Agent + " needs you in " + name, Body: state.Ask, Fix: model.FixTakeControl})
+			alerts = append(alerts, model.Alert{ID: "ask:" + name, Target: id, Severity: model.SeverityWarn, Title: i18n.Tf("%s needs you in %s", state.Agent, name), Body: state.Ask, Fix: model.FixTakeControl})
 		case state.Holder == control.Person && !state.Refused.IsZero():
-			alerts = append(alerts, model.Alert{ID: "waits:" + name, Target: id, Severity: model.SeverityWarn, Title: state.Agent + " waits for " + name, Body: "You have control of it.", Fix: model.FixGiveBack})
+			alerts = append(alerts, model.Alert{ID: "waits:" + name, Target: id, Severity: model.SeverityWarn, Title: i18n.Tf("%s waits for %s", state.Agent, name), Body: i18n.T("You have control of it."), Fix: model.FixGiveBack})
 		}
 	}
 	for alias, server := range snap.Servers {
@@ -313,7 +314,7 @@ func deriveAlerts(snap *Snapshot) []model.Alert {
 			if snap.Host.Keyring {
 				fix = model.FixSavePassword
 			}
-			alerts = append(alerts, model.Alert{ID: "server-auth:" + alias, Target: model.NewID(model.KindServer, alias), Severity: model.SeverityWarn, Title: alias + " needs a password", Body: "Save a password or deploy a key.", Fix: fix})
+			alerts = append(alerts, model.Alert{ID: "server-auth:" + alias, Target: model.NewID(model.KindServer, alias), Severity: model.SeverityWarn, Title: i18n.Tf("%s needs a password", alias), Body: i18n.T("Save a password or deploy a key."), Fix: fix})
 		} else {
 			for _, what := range troublesOf(server) {
 				alerts = append(alerts, model.Alert{ID: "server:" + alias + ":" + what.Key, Target: what.Target, Severity: what.Severity, Title: what.Title, Body: what.Body, Since: what.Since})
@@ -325,18 +326,18 @@ func deriveAlerts(snap *Snapshot) []model.Alert {
 	if len(snap.Passthrough) > 0 && snap.Loaded[SourcePassthrough] && !snap.GPU.Ready {
 		body := snap.GPU.Blocker
 		if body == "" {
-			body = "GPU passthrough is not ready."
+			body = i18n.T("GPU passthrough is not ready.")
 		}
-		alerts = append(alerts, model.Alert{ID: "passthrough-not-ready", Target: model.NewID(model.KindPassthrough, ""), Severity: model.SeverityWarn, Title: "GPU passthrough needs attention", Body: body, Fix: model.FixOpenHubGPU})
+		alerts = append(alerts, model.Alert{ID: "passthrough-not-ready", Target: model.NewID(model.KindPassthrough, ""), Severity: model.SeverityWarn, Title: i18n.T("GPU passthrough needs attention"), Body: body, Fix: model.FixOpenHubGPU})
 	}
 	for _, job := range snap.Jobs {
 		if job.State == model.JobFailed {
-			alerts = append(alerts, model.Alert{ID: "job:" + job.ID, Target: job.Target, Severity: model.SeverityBad, Title: job.Title + " failed", Body: job.Err})
+			alerts = append(alerts, model.Alert{ID: "job:" + job.ID, Target: job.Target, Severity: model.SeverityBad, Title: i18n.Tf("%s failed", job.Title), Body: job.Err})
 		}
 	}
 	alerts = append(alerts, containerAlerts(snap)...)
 	if snap.Update.Available {
-		alerts = append(alerts, model.Alert{ID: "update-available", Severity: model.SeverityWarn, Title: "Ryoport " + snap.Update.Latest + " is available", Body: "Open settings to review the update.", Fix: model.FixOpenSettings})
+		alerts = append(alerts, model.Alert{ID: "update-available", Severity: model.SeverityWarn, Title: i18n.Tf("Ryoport %s is available", snap.Update.Latest), Body: i18n.T("Open settings to review the update."), Fix: model.FixOpenSettings})
 	}
 	// They come out of maps; a list that swaps its rows can't be clicked.
 	slices.SortStableFunc(alerts, func(a, b model.Alert) int {
@@ -369,4 +370,9 @@ func rate(now time.Time, current uint64, previous counterSample, old uint64) flo
 		return 0
 	}
 	return float64(current-old) / seconds
+}
+
+func making(job model.Job) bool {
+	_, ok := Making(job.Title)
+	return ok
 }

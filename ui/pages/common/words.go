@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"github.com/ryoku-dev/ryoport/internal/control"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
@@ -25,11 +27,11 @@ func StateWords(e *env.Env, r model.Resource) (claim, proof string) {
 		switch r.State {
 		case model.StateOnline:
 			if server != nil && server.Reach != nil {
-				return "Online", format.Latency(server.Reach.RTTMs)
+				return i18n.T("Online"), format.Latency(server.Reach.RTTMs)
 			}
-			return "Online", ""
+			return i18n.T("Online"), ""
 		case model.StateNeedsAuth:
-			return "Needs password", ""
+			return i18n.T("Needs password"), ""
 		case model.StateDegraded:
 			if server == nil {
 				return r.State.Label(), ""
@@ -42,9 +44,9 @@ func StateWords(e *env.Env, r model.Resource) (claim, proof string) {
 			return r.State.Label(), ""
 		default:
 			if server != nil && !server.DownSince.IsZero() {
-				return "No answer", format.Duration(e.Now.Sub(server.DownSince))
+				return i18n.T("No answer"), format.Duration(e.Now.Sub(server.DownSince))
 			}
-			return "No answer", ""
+			return i18n.T("No answer"), ""
 		}
 	case model.KindMachine:
 		if _, claim, proof, _, _, ok := BecomingWords(e, r); ok {
@@ -55,43 +57,43 @@ func StateWords(e *env.Env, r model.Resource) (claim, proof string) {
 			machine := s.Machines[r.ID.Key()]
 			if machine != nil && machine.Control.Holder == control.Agent {
 				if machine.Control.Ask != "" {
-					return machine.Control.Agent + " needs you", ""
+					return i18n.Tf("%s needs you", machine.Control.Agent), ""
 				}
-				return machine.Control.Agent + " has control", ""
+				return i18n.Tf("%s has control", machine.Control.Agent), ""
 			} else if machine != nil && machine.Control.Holder == control.Person {
-				return "You have control", ""
+				return i18n.T("You have control"), ""
 			}
 			if machine != nil && machine.Stats != nil {
 				if machine.Stats.HostCPUPct != nil {
-					return "Running", wholePercent(*machine.Stats.HostCPUPct)
+					return i18n.T("Running"), wholePercent(*machine.Stats.HostCPUPct)
 				}
 				if machine.Stats.UptimeS != nil {
-					return "Running", format.Duration(time.Duration(*machine.Stats.UptimeS) * time.Second)
+					return i18n.T("Running"), format.Duration(time.Duration(*machine.Stats.UptimeS) * time.Second)
 				}
 			}
-			return "Running", ""
+			return i18n.T("Running"), ""
 		case model.StateStopped:
-			return "Stopped", ""
+			return i18n.T("Stopped"), ""
 		case model.StateAbsent:
-			return "Not installed", ""
+			return i18n.T("Not installed"), ""
 		default:
 			return r.State.Label(), ""
 		}
 	case model.KindConsole:
 		if r.State == model.StateOnline {
-			return "Ready", ""
+			return i18n.T("Ready"), ""
 		}
-		return "No answer", ""
+		return i18n.T("No answer"), ""
 	case model.KindPassthrough:
 		if r.State == model.StateRunning {
-			return "Running", ""
+			return i18n.T("Running"), ""
 		}
-		return "Stopped", ""
+		return i18n.T("Stopped"), ""
 	case model.KindContainer:
 		return containerWords(s.Containers[r.ID.Key()], s.Series(r.ID, model.MetricCPU), r.State)
 	case model.KindHostedMachine:
 		claim, _ := hostedWords(s, r)
-		return claim, "on " + r.Host
+		return claim, i18n.Tf("on %s", r.Host)
 	case model.KindHostedContainer:
 		return hostedWords(s, r)
 	default:
@@ -108,7 +110,7 @@ func hostedWords(s *store.Snapshot, r model.Resource) (claim, proof string) {
 	}
 	claim = r.State.Label()
 	if h.State == "unhealthy" {
-		claim = "Unhealthy"
+		claim = i18n.T("Unhealthy")
 	}
 	return claim, lowerFirst(h.Since())
 }
@@ -128,17 +130,17 @@ func containerWords(c *store.Container, cpu *model.Series, state model.State) (c
 	case model.StateRunning:
 		if cpu != nil {
 			if share, _, ok := cpu.Last(); ok {
-				return "Running", wholePercent(share * 100)
+				return i18n.T("Running"), wholePercent(share * 100)
 			}
 		}
-		return "Running", ""
+		return i18n.T("Running"), ""
 	case model.StateDegraded:
-		return "Unhealthy", ""
+		return i18n.T("Unhealthy"), ""
 	case model.StateError:
 		if c != nil && c.State != "dead" {
-			return "Failed", "exit " + strconv.Itoa(c.ExitCode)
+			return i18n.T("Failed"), i18n.Tf("exit %s", strconv.Itoa(c.ExitCode))
 		}
-		return "Failed", ""
+		return i18n.T("Failed"), ""
 	}
 	return state.Label(), ""
 }
@@ -175,7 +177,7 @@ func BecomingWords(e *env.Env, r model.Resource) (facts, claim, proof string, pr
 			facts += ", " + left
 		}
 	} else if job.Phase != "" {
-		facts = job.Phase
+		facts = store.PhaseWords(job.Phase)
 	} else {
 		facts = r.Detail
 	}

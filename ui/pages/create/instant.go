@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/widget"
 
@@ -45,16 +47,16 @@ type Instant struct {
 func NewInstant() *Instant {
 	p := &Instant{tools: make(map[string]*kit.Toggle), results: make(map[string]*kit.Plaque)}
 	p.search.Submit = true
-	p.search.Placeholder = "Search cloud images"
+	p.search.Placeholder = i18n.T("Search cloud images")
 	return p
 }
 
 func nameError(name string) string {
 	if name == "" {
-		return "Enter a machine name."
+		return i18n.T("Enter a machine name.")
 	}
 	if !vm.ValidName(name) {
-		return "Use letters, numbers, dots, underscores or hyphens."
+		return i18n.T("Use letters, numbers, dots, underscores or hyphens.")
 	}
 	return ""
 }
@@ -75,15 +77,15 @@ func (p *Instant) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	p.size.prepare(e)
 	image, _ := p.selectedImage(e.Snap.Catalog.Cloud)
 	header := func(gtx layout.Context) layout.Dimensions {
-		proof := "A ready made Linux without a desktop. You use it over SSH, and it is up in about a minute."
+		proof := i18n.T("A ready made Linux without a desktop. You use it over SSH, and it is up in about a minute.")
 		engine := e.Snap.Host.Engine
 		if engine.Quickemu && engine.QEMU && !engine.KVM {
-			proof = "Enable KVM and give your account access to /dev/kvm to start a cloud machine."
+			proof = i18n.T("Enable KVM and give your account access to /dev/kvm to start a cloud machine.")
 		}
 		return p.header.Layout(gtx, e, common.HeaderContent{
 			Tone:    model.ToneIdle,
 			Mark:    draftMark(e, image.OS, image.Name, icons.Cloud),
-			Name:    "Instant cloud machine",
+			Name:    i18n.T("Instant cloud machine"),
 			Outline: -1,
 			Proof:   []common.Span{{Text: proof}},
 			Acts:    func(gtx layout.Context) layout.Dimensions { return p.actions(gtx, e, submitted) },
@@ -151,7 +153,7 @@ func (p *Instant) handleImageSearch(gtx layout.Context, images []build.CloudImag
 func (p *Instant) body(e *env.Env) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		if len(e.Snap.Catalog.Cloud) == 0 {
-			return kit.Empty{Icon: icons.Cloud, Title: "No cloud images are available", Body: "Refresh the catalogue, then try again."}.Layout(gtx, e.Th)
+			return kit.Empty{Icon: icons.Cloud, Title: i18n.T("No cloud images are available"), Body: i18n.T("Refresh the catalogue, then try again.")}.Layout(gtx, e.Th)
 		}
 		images := make([]string, len(e.Snap.Catalog.Cloud))
 		selected := 0
@@ -165,7 +167,7 @@ func (p *Instant) body(e *env.Env) layout.Widget {
 			if query := p.search.Text(); strings.TrimSpace(query) != "" {
 				return p.layoutImageMatches(gtx, e, filterCloud(e.Snap.Catalog.Cloud, query))
 			}
-			dims := p.image.Layout(gtx, e.Th, "Cloud image", images, selected)
+			dims := p.image.Layout(gtx, e.Th, i18n.T("Cloud image"), images, selected)
 			if index, changed := p.image.Changed(gtx); changed && index >= 0 && index < len(e.Snap.Catalog.Cloud) {
 				p.chooseImage(e.Snap.Catalog.Cloud[index])
 			}
@@ -189,7 +191,7 @@ func (p *Instant) fields(gtx layout.Context, e *env.Env, children []layout.FlexC
 		nameErr = nameError(p.name.Text())
 	}
 	nameField := func(gtx layout.Context) layout.Dimensions {
-		p.name.Label, p.name.Placeholder, p.name.Help, p.name.Error = "Name", "ubuntu-instant", "Used for the machine and its files.", nameErr
+		p.name.Label, p.name.Placeholder, p.name.Help, p.name.Error = i18n.T("Name"), "ubuntu-instant", i18n.T("Used for the machine and its files."), nameErr
 		return p.name.Layout(gtx, e.Th)
 	}
 	toolGrid := func(gtx layout.Context) layout.Dimensions {
@@ -202,24 +204,24 @@ func (p *Instant) fields(gtx layout.Context, e *env.Env, children []layout.FlexC
 			}
 			label := tool.Label
 			if tool.Heavy {
-				label += " (large)"
+				label += i18n.T(" (large)")
 			}
 			toggle.Label = label
 			return toggle.Layout(gtx, e.Th)
 		})
 	}
 	packageField := func(gtx layout.Context) layout.Dimensions {
-		p.packages.Label, p.packages.Placeholder, p.packages.Help, p.packages.Error = "Extra packages", "ripgrep fd", "Separate package names with spaces.", ""
+		p.packages.Label, p.packages.Placeholder, p.packages.Help, p.packages.Error = i18n.T("Extra packages"), i18n.T("ripgrep fd"), i18n.T("Separate package names with spaces."), ""
 		return p.packages.Layout(gtx, e.Th)
 	}
 	choices := func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(e.Th.Sp.S1)}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				p.disposable.Label = "Throw away what this first run writes"
+				p.disposable.Label = i18n.T("Throw away what this first run writes")
 				return p.disposable.Layout(gtx, e.Th)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				p.sealed.Label = "Keep a clean copy to go back to"
+				p.sealed.Label = i18n.T("Keep a clean copy to go back to")
 				return p.sealed.Layout(gtx, e.Th)
 			}),
 		)
@@ -228,7 +230,7 @@ func (p *Instant) fields(gtx layout.Context, e *env.Env, children []layout.FlexC
 		layout.Rigid(nameField),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return p.size.Layout(gtx, e) }),
 		space(e.Th.Sp.S2),
-		layout.Rigid(kit.Text(e.Th, e.Th.T.Title, e.Th.R.Fg, "Tool sets")),
+		layout.Rigid(kit.Text(e.Th, e.Th.T.Title, e.Th.R.Fg, i18n.T("Tool sets"))),
 		layout.Rigid(toolGrid),
 		layout.Rigid(packageField),
 		layout.Rigid(choices),
@@ -238,7 +240,7 @@ func (p *Instant) fields(gtx layout.Context, e *env.Env, children []layout.FlexC
 
 func (p *Instant) layoutImageMatches(gtx layout.Context, e *env.Env, matches []build.CloudImage) layout.Dimensions {
 	if len(matches) == 0 {
-		return kit.Text(e.Th, e.Th.T.Detail, e.Th.R.Fg2, "No cloud images match. Try a different name.")(gtx)
+		return kit.Text(e.Th, e.Th.T.Detail, e.Th.R.Fg2, i18n.T("No cloud images match. Try a different name."))(gtx)
 	}
 	return appkit.Columns(gtx, 180, e.Th.Sp.S2, len(matches), func(gtx layout.Context, index int) layout.Dimensions {
 		image := matches[index]
@@ -262,11 +264,11 @@ func (p *Instant) actions(gtx layout.Context, e *env.Env, submitted bool) layout
 	}
 	return layout.Flex{Axis: layout.Horizontal, Gap: gtx.Dp(e.Th.Sp.S2)}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return p.createButton(gtx, e, submitted, "Create machine")
+			return p.createButton(gtx, e, submitted, i18n.T("Create machine"))
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			p.cancel.Small = true
-			p.cancel.Kind, p.cancel.Icon, p.cancel.Label = kit.PlaqueQuiet, icons.Close, "Cancel"
+			p.cancel.Kind, p.cancel.Icon, p.cancel.Label = kit.PlaqueQuiet, icons.Close, i18n.T("Cancel")
 			return p.cancel.Layout(gtx, e.Th)
 		}),
 	)
@@ -291,7 +293,7 @@ func (p *Instant) createButton(gtx layout.Context, e *env.Env, submitted bool, l
 		e.Ops.InstallEngine()
 	}
 	if e.Snap.Loaded[store.SourceMachines] && (!engine.QEMU || !engine.Quickemu) {
-		p.install.Kind, p.install.Label, p.install.Small = kit.PlaqueGold, "Install VM engine", true
+		p.install.Kind, p.install.Label, p.install.Small = kit.PlaqueGold, i18n.T("Install VM engine"), true
 		return p.install.Layout(gtx, e.Th)
 	}
 	if !canMake {
@@ -317,33 +319,33 @@ func (p *Instant) aside(e *env.Env) layout.Widget {
 		image, _ := p.selectedImage(e.Snap.Catalog.Cloud)
 		imageName := image.Name
 		if imageName == "" {
-			imageName = "None"
+			imageName = i18n.T("None")
 		}
 		tools := strings.Join(p.selectedToolLabels(e.Snap.Catalog.ToolSets), ", ")
 		if tools == "" {
-			tools = "None"
+			tools = i18n.T("None")
 		}
 		packages := strings.Join(strings.Fields(p.packages.Text()), ", ")
 		if packages == "" {
-			packages = "None"
+			packages = i18n.T("None")
 		}
 		size := p.size.size()
 		rows := []layout.Widget{
-			kit.AsideFact(e.Th, "Image", imageName),
-			kit.AsideFact(e.Th, "Size", machineSize(size.Cores, size.RAMGB, size.DiskGB)),
-			kit.AsideFact(e.Th, "SSH user", "ryoku"),
-			kit.AsideFact(e.Th, "SSH key", xdg.BurnKey()),
-			kit.AsideFact(e.Th, "Tools", tools),
-			kit.AsideFact(e.Th, "Extra packages", packages),
-			kit.AsideFact(e.Th, "Folder", machineFolder(p.name.Text())),
+			kit.AsideFact(e.Th, i18n.T("Image"), imageName),
+			kit.AsideFact(e.Th, i18n.T("Size"), machineSize(size.Cores, size.RAMGB, size.DiskGB)),
+			kit.AsideFact(e.Th, i18n.T("SSH user"), "ryoku"),
+			kit.AsideFact(e.Th, i18n.T("SSH key"), xdg.BurnKey()),
+			kit.AsideFact(e.Th, i18n.T("Tools"), tools),
+			kit.AsideFact(e.Th, i18n.T("Extra packages"), packages),
+			kit.AsideFact(e.Th, i18n.T("Folder"), machineFolder(p.name.Text())),
 		}
 		if p.disposable.Value {
-			rows = append(rows, kit.AsideNote(e.Th, "When it stops, what this first run wrote is gone. The machine itself stays."))
+			rows = append(rows, kit.AsideNote(e.Th, i18n.T("When it stops, what this first run wrote is gone. The machine itself stays.")))
 		}
 		if p.sealed.Value {
-			rows = append(rows, kit.AsideNote(e.Th, "One click puts the machine back to how it was first made."))
+			rows = append(rows, kit.AsideNote(e.Th, i18n.T("One click puts the machine back to how it was first made.")))
 		}
-		return kit.Aside(gtx, e.Th, "What you will get", rows...)
+		return kit.Aside(gtx, e.Th, i18n.T("What you will get"), rows...)
 	}
 }
 

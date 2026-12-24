@@ -5,6 +5,8 @@ import (
 	"image/color"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -140,7 +142,7 @@ func (c *Catalog) layoutShelf(gtx layout.Context, e *env.Env) layout.Dimensions 
 		from, to, across, high := line*t.largeAcross, min(t.large, (line+1)*t.largeAcross), t.largeAcross, gtx.Dp(largeHigh)
 		switch {
 		case line == large && large > 0:
-			return layout.Inset{Top: th.Sp.S2, Bottom: th.Sp.S3}.Layout(gtx, kit.Text(th, th.T.Title, th.R.Fg, "More systems"))
+			return layout.Inset{Top: th.Sp.S2, Bottom: th.Sp.S3}.Layout(gtx, kit.Text(th, th.T.Title, th.R.Fg, i18n.T("More systems")))
 		case line >= large:
 			row := line - large
 			if large > 0 {
@@ -179,12 +181,12 @@ func (c *Catalog) layoutMark(gtx layout.Context, e *env.Env, index int) layout.D
 	if chosen {
 		ink, quiet = appkit.SelectionInks(th)
 	}
-	how := "Installer, " + entry.release
+	how := i18n.Tf("Installer, %s", entry.release)
 	if entry.edition != "" {
 		how += ", " + editionName(entry.edition)
 	}
 	if entry.id.source == cloudImages {
-		how = "Cloud image, " + cloudSize(entry.image.Size)
+		how = i18n.Tf("Cloud image, %s", cloudSize(entry.image.Size))
 	}
 	corner, large := th.Spec().Corner.Card, index < c.shelf.large
 	target := float32(0)
@@ -240,7 +242,7 @@ func editionName(edition string) string { return strings.ReplaceAll(edition, "_"
 
 func cloudSize(size string) string {
 	if mb, ok := strings.CutSuffix(size, "M"); ok {
-		return "about " + mb + " MB"
+		return i18n.Tf("about %s MB", mb)
 	}
 	return size
 }

@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"github.com/ryoku-dev/ryoport/internal/build"
 	"github.com/ryoku-dev/ryoport/internal/config"
 	"github.com/ryoku-dev/ryoport/internal/console"
@@ -160,13 +162,13 @@ func (s *Store) Run(ctx context.Context) {
 	if settingsErr == nil {
 		s.settings = settings
 	} else {
-		s.pushNoticeLocked(model.EventError, "Couldn't load settings: "+firstLine(settingsErr), "", "")
+		s.pushNoticeLocked(model.EventError, i18n.Tf("Couldn't load settings: %s", firstLine(settingsErr)), "", "")
 	}
 	if logErr == nil {
 		s.log = log
 		s.events = log.Recent(200)
 	} else {
-		s.pushNoticeLocked(model.EventError, "Couldn't open the activity log: "+firstLine(logErr), "", "")
+		s.pushNoticeLocked(model.EventError, i18n.Tf("Couldn't open the activity log: %s", firstLine(logErr)), "", "")
 	}
 	s.host = host
 	s.publishLocked()

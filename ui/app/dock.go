@@ -4,6 +4,8 @@ import (
 	"image"
 	"strconv"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -191,26 +193,26 @@ func (d *dock) Layout(gtx layout.Context, e *env.Env, p *palettepage.Palette) {
 func (d *dock) layoutBar(gtx layout.Context, e *env.Env) layout.Dimensions {
 	th, size := e.Th, gtx.Constraints.Max
 	corner := th.Spec().Corner.Search
-	words, note, ink := "Find, go to, or run something", "Ctrl K", th.R.Fg2
+	words, note, ink := i18n.T("Find, go to, or run something"), "Ctrl K", th.R.Fg2
 	found, narrowed := e.Nav.Found, e.Nav.Query != "" && e.Nav.Found.All > 0
 	if found.All > 0 {
-		words = "Search " + found.What + " or anything else"
+		words = i18n.Tf("Search %s or anything else", found.What)
 	}
 	if job, ok := running(e.Snap.Jobs); ok {
-		words, note, ink = job.Title+": "+job.Phase, format.Percent(job.Progress), th.R.Fg
+		words, note, ink = job.Title+": "+store.PhaseWords(job.Phase), format.Percent(job.Progress), th.R.Fg
 		done := clip.Rect(image.Rect(0, 0, int(float32(size.X)*d.making.To(gtx, th, float32(job.Progress))), size.Y)).Push(gtx.Ops)
 		kit.FillPart(gtx, th, image.Rectangle{Max: size}, corner, appkit.WorkInk(th))
 		done.Pop()
 	}
 	if narrowed {
-		words, note, ink = "Only “"+e.Nav.Query+"”", strconv.Itoa(found.Shown)+" of "+strconv.Itoa(found.All), th.R.Fg
+		words, note, ink = i18n.Tf("Only “%s”", e.Nav.Query), i18n.Tf("%s of %s", strconv.Itoa(found.Shown), strconv.Itoa(found.All)), th.R.Fg
 	}
 	if d.notice.showing {
 		narrowed = false
 		d.notice.light(gtx, e, size, corner)
 	}
 	inset := layout.Inset{Left: th.Sp.S4, Right: th.Sp.S4}
-	dims := d.press.Layout(gtx, th, "Find or run anything", corner, false, false, func(gtx layout.Context) layout.Dimensions {
+	dims := d.press.Layout(gtx, th, i18n.T("Find or run anything"), corner, false, false, func(gtx layout.Context) layout.Dimensions {
 		if d.notice.showing {
 			return layout.Dimensions{Size: size}
 		}
@@ -224,7 +226,7 @@ func (d *dock) layoutBar(gtx layout.Context, e *env.Env) layout.Dimensions {
 						if note != "Ctrl K" || size.X < gtx.Dp(400) {
 							return layout.Dimensions{}
 						}
-						return kit.Text(th, th.T.Caption, th.R.Fg3, "? for all keys")(gtx)
+						return kit.Text(th, th.T.Caption, th.R.Fg3, i18n.T("? for all keys"))(gtx)
 					}),
 					layout.Rigid(kit.Text(th, th.T.MonoSm, ink, note)),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -245,7 +247,7 @@ func (d *dock) layoutBar(gtx layout.Context, e *env.Env) layout.Dimensions {
 		layout.E.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = image.Point{}
 			return layout.Inset{Right: th.Sp.S2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				d.whole.Small, d.whole.Kind, d.whole.Icon, d.whole.Description = true, kit.PlaqueQuiet, icons.Close, "Show the whole list"
+				d.whole.Small, d.whole.Kind, d.whole.Icon, d.whole.Description = true, kit.PlaqueQuiet, icons.Close, i18n.T("Show the whole list")
 				return d.whole.Layout(gtx, th)
 			})
 		})
@@ -278,10 +280,10 @@ func (d *dock) layoutTray(gtx layout.Context, e *env.Env) {
 		e.Nav.Marked = nil
 		gtx.Execute(op.InvalidateCmd{})
 	}
-	buttons := []layout.Widget{kit.Text(th, th.T.Row, th.R.Fg, strconv.Itoa(len(e.Nav.Marked))+" chosen")}
+	buttons := []layout.Widget{kit.Text(th, th.T.Row, th.R.Fg, i18n.Tf("%s chosen", strconv.Itoa(len(e.Nav.Marked))))}
 	buttons = append(buttons, d.bar.All(e, acts.Bulk(e, e.Nav.Targets()))...)
 	buttons = append(buttons, func(gtx layout.Context) layout.Dimensions {
-		d.clear.Small, d.clear.Kind, d.clear.Icon, d.clear.Label = true, kit.PlaqueQuiet, icons.Close, "Clear"
+		d.clear.Small, d.clear.Kind, d.clear.Icon, d.clear.Label = true, kit.PlaqueQuiet, icons.Close, i18n.T("Clear")
 		return d.clear.Layout(gtx, th)
 	})
 	side, over := gtx.Dp(th.Sp.S4), gtx.Dp(th.Sp.S2)

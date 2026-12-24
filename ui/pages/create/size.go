@@ -3,6 +3,8 @@ package create
 import (
 	"runtime"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/layout"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -54,7 +56,7 @@ func (s *sizeFields) room(e *env.Env) layout.Widget {
 		return nil
 	}
 	return func(gtx layout.Context) layout.Dimensions {
-		return kit.Label{Style: e.Th.T.Caption, Color: e.Th.R.Amber}.Layout(gtx, e.Th, "Only "+format.Bytes(free)+" is free on this computer. The disk starts small and grows as the machine fills it.")
+		return kit.Label{Style: e.Th.T.Caption, Color: e.Th.R.Amber}.Layout(gtx, e.Th, i18n.Tf("Only %s is free on this computer. The disk starts small and grows as the machine fills it.", format.Bytes(free)))
 	}
 }
 
@@ -70,7 +72,7 @@ func (s *sizeFields) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	return common.Stack(gtx, e.Th.Sp.S2,
 		func(gtx layout.Context) layout.Dimensions {
-			return common.Acts(gtx, e.Th.Sp.S3, field("CPU cores", &s.cores), field("Memory", &s.ram), field("Disk", &s.disk))
+			return common.Acts(gtx, e.Th.Sp.S3, field(i18n.T("CPU cores"), &s.cores), field(i18n.T("Memory"), &s.ram), field(i18n.T("Disk"), &s.disk))
 		},
 		s.room(e),
 	)

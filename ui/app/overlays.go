@@ -4,6 +4,8 @@ import (
 	"io"
 	"strings"
 
+	"github.com/ryoku-dev/ryoport/internal/i18n"
+
 	"gioui.org/io/clipboard"
 	"gioui.org/layout"
 
@@ -29,7 +31,7 @@ func (o *overlays) Layout(gtx layout.Context, e *env.Env, shell *shell) {
 	o.confirm.Layout(gtx, e)
 	if what, text, ok := e.Nav.TakeCopy(); ok {
 		gtx.Execute(clipboard.WriteCmd{Type: "text/plain", Data: io.NopCloser(strings.NewReader(text))})
-		e.Say("Copied "+what, false)
+		e.Say(i18n.Tf("Copied %s", what), false)
 	}
 	o.late.Layout(gtx, e, o.pointer)
 	o.pointer.Layout(gtx)
