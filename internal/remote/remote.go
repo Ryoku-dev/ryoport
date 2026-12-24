@@ -1309,6 +1309,9 @@ func buildProbeScript(watch []string) string {
 			script.WriteString("\necho \"service." + service + "=$(systemctl is-active " + service + " 2>/dev/null || echo unknown)\"")
 		}
 	}
+	// ssh ends as the script does, and a missing tool on its last line is no
+	// failed sign-in.
+	script.WriteString("\nexit 0\n")
 	return script.String()
 }
 

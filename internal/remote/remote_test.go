@@ -128,6 +128,22 @@ func TestProbeErrorNeedAuth(t *testing.T) {
 	}
 }
 
+// ssh passes on how the script ended, and its last line may be about a tool the
+// server does not have. That is not a failed sign-in.
+func TestProbeTakesAServerWithoutOptionalTools(t *testing.T) {
+	bin := filepath.Join(setTestHome(t), "bin")
+	if err := os.MkdirAll(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte("#!/bin/sh\nPATH=/nonexistent exec /bin/sh -s\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	if probe := probeOne(context.Background(), "bare", nil, ""); !probe.OK {
+		t.Fatalf("probe failed: %q", probe.Error)
+	}
+}
+
 func TestSharedAliasPasswordPlanningAndProbeGroups(t *testing.T) {
 	aliases := []string{"ally", "prowl", "other"}
 	endpoints := map[string]sshEndpoint{

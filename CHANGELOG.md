@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.2.4
+
+- **Servers without ZFS show their load again.** Since 2.1.4 such a server said "It answers, but signing in failed, exit status 1" on its page, although Connect worked. Its load, disks and containers are back.
+
 ## v2.2.1
 
 - **Lithic looks here as it does in the rest of Ryoku.** Ryoport drew its own darker plates with hard cuts. The desk, the plates, the tiles and the rows now have the same layers, fine lines and soft corners as Ryofiles and Settings, and an edge lights up near the pointer.
