@@ -122,3 +122,31 @@ func TestEngineTimeKeepsTheZone(t *testing.T) {
 		t.Errorf("nonsense read as %v", got)
 	}
 }
+
+func TestVolumeScriptWithoutZpool(t *testing.T) {
+	bin := t.TempDir()
+	for _, name := range []string{"timeout", "awk"} {
+		source, err := exec.LookPath(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(source, filepath.Join(bin, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	df := "#!/bin/sh\nprintf '%s\\n' 'Filesystem 1024-blocks Used Available Capacity Mounted on' '/dev/sda1 1000 500 500 50% /'\n"
+	if err := os.WriteFile(filepath.Join(bin, "df"), []byte(df), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command("sh", "-s")
+	command.Env = []string{"PATH=" + bin}
+	command.Stdin = strings.NewReader(volumeScript)
+	output, err := command.Output()
+	if err != nil {
+		t.Fatalf("volume probe without zpool: %v", err)
+	}
+	want := []Volume{{"/", 1000, 500, 50, ""}}
+	if got := volumesOf(parseKV(string(output))); !reflect.DeepEqual(got, want) {
+		t.Fatalf("volumesOf() = %+v, want %+v", got, want)
+	}
+}
