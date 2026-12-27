@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.2.5
+
+- **No "not responding" window on Hyprland while Ryoport is hidden.** On another workspace a change could stop it from answering until you came back, and Hyprland offered to close it.
+
 ## v2.2.4
 
 - **Servers without ZFS show their load again.** Since 2.1.4 such a server said "It answers, but signing in failed, exit status 1" on its page, although Connect worked. Its load, disks and containers are back.

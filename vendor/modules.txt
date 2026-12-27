@@ -1,4 +1,4 @@
-# gioui.org v0.10.3
+# gioui.org v0.10.4-0.20261117122235-2c50760d756f
 ## explicit; go 1.24.0
 gioui.org/app
 gioui.org/app/internal/ibus

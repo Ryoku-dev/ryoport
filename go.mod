@@ -3,7 +3,7 @@ module github.com/ryoku-dev/ryoport
 go 1.26
 
 require (
-	gioui.org v0.10.3
+	gioui.org v0.10.4-0.20261117122235-2c50760d756f
 	gioui.org/x v0.10.3
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/ryoku-dev/ryoku/docs/lithic/library/go v0.0.0-20261223221107-9ef936c51dfe
