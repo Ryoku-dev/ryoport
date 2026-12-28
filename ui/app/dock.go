@@ -212,6 +212,13 @@ func (d *dock) layoutBar(gtx layout.Context, e *env.Env) layout.Dimensions {
 		d.notice.light(gtx, e, size, corner)
 	}
 	inset := layout.Inset{Left: th.Sp.S4, Right: th.Sp.S4}
+	hint := i18n.T("? for all keys")
+	// the hint shares the line, so it shows only where the words next to it
+	// stand whole: the flex keeps its four gaps whether or not the hint is there.
+	gap := gtx.Dp(th.Sp.S3)
+	free := size.X - 2*gtx.Dp(th.Sp.S4) - 4*gap - gtx.Dp(20) - textWidth(gtx, th, th.T.MonoSm, note)
+	brief := note == "Ctrl K" && size.X >= gtx.Dp(400) &&
+		free-gap >= textWidth(gtx, th, th.T.Body, words)+textWidth(gtx, th, th.T.Caption, hint)
 	dims := d.press.Layout(gtx, th, i18n.T("Find or run anything"), corner, false, false, func(gtx layout.Context) layout.Dimensions {
 		if d.notice.showing {
 			return layout.Dimensions{Size: size}
@@ -223,10 +230,10 @@ func (d *dock) layoutBar(gtx layout.Context, e *env.Env) layout.Dimensions {
 					layout.Rigid(appkit.Icon(th, icons.Search, 20, th.R.Fg)),
 					layout.Flexed(1, kit.Text(th, th.T.Body, ink, words)),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						if note != "Ctrl K" || size.X < gtx.Dp(400) {
+						if !brief {
 							return layout.Dimensions{}
 						}
-						return kit.Text(th, th.T.Caption, th.R.Fg3, i18n.T("? for all keys"))(gtx)
+						return kit.Text(th, th.T.Caption, th.R.Fg3, hint)(gtx)
 					}),
 					layout.Rigid(kit.Text(th, th.T.MonoSm, ink, note)),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {

@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/design"
@@ -219,5 +221,41 @@ func TestMenuKeepsClearOfThePointer(t *testing.T) {
 		if p.In(menu) || !menu.In(image.Rectangle{Max: room.Add(image.Pt(0, 1))}) {
 			t.Errorf("a menu for %v lies at %v", p, menu)
 		}
+	}
+}
+
+// measureGtx is room to lay text out in, without a window.
+func measureGtx(size image.Point) layout.Context {
+	return layout.Context{
+		Ops:         new(op.Ops),
+		Constraints: layout.Exact(size),
+		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+	}
+}
+
+// A whole word of a rail label must stand inside the room the library gives it:
+// a tile is the rail less two pads, and its label that less two more.
+func TestRailWidthHoldsWholeWords(t *testing.T) {
+	old := env.Destinations[5]
+	t.Cleanup(func() { env.Destinations[5] = old })
+	for _, style := range []design.Style{design.Lithic, design.Material, design.Adwaita, design.Fluent} {
+		e := &env.Env{Th: newTestWindow(t, style, palette.Dark, 1280, 800).shell.theme}
+		gtx := measureGtx(image.Pt(1280, 800))
+		for _, word := range []string{"Configurações", "Einstellungen", "Impostazioni", "Contenedores", "Контейнеры", "Виртуальные"} {
+			env.Destinations[5].Label = word
+			wide, room := textWidth(gtx, e.Th, e.Th.T.Caption, word), railWidth(gtx, e)-4*gtx.Dp(e.Th.Sp.S1)
+			if wide > room {
+				t.Errorf("%v: %q is %d wide and the rail leaves %d", style, word, wide, room)
+			}
+		}
+	}
+}
+
+// English needs nothing beyond the style's own rail width.
+func TestRailWidthKeepsTheTokenInEnglish(t *testing.T) {
+	e := &env.Env{Th: newTestWindow(t, design.Lithic, palette.Dark, 1280, 800).shell.theme}
+	gtx := measureGtx(image.Pt(1280, 800))
+	if want, got := gtx.Dp(unit.Dp(e.Th.Spec().Size.RailExpanded)), railWidth(gtx, e); got != want {
+		t.Errorf("railWidth() = %d, want the token's %d", got, want)
 	}
 }
