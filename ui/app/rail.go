@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"gioui.org/layout"
-	"gioui.org/op"
 	"gioui.org/unit"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
@@ -13,6 +12,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
 	appkit "github.com/ryoku-dev/ryoport/ui/kit"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
 	"github.com/ryoku-dev/ryoport/ui/pages/fleet"
 )
 
@@ -33,20 +33,11 @@ type rail struct {
 	pages []store.Page
 }
 
-// textWidth is how wide words stand on one line with room to spare, measured
-// the way the library's rail measures its labels.
-func textWidth(gtx layout.Context, th *theme.Theme, style theme.TextStyle, words string) int {
-	measure := gtx
-	measure.Ops = new(op.Ops)
-	measure.Constraints = layout.Constraints{Max: image.Pt(1<<20, gtx.Constraints.Max.Y)}
-	return kit.Label{Style: style, Color: th.R.Fg2, MaxLines: 1}.Layout(measure, th, words).Size.X
-}
-
 func railWidth(gtx layout.Context, e *env.Env) int {
 	th, pad, longest := e.Th, gtx.Dp(e.Th.Sp.S1), 0
 	for _, destination := range env.Destinations {
 		for _, word := range strings.Fields(destination.Label) {
-			longest = max(longest, textWidth(gtx, th, th.T.Caption, word))
+			longest = max(longest, common.TextWidth(gtx, th, th.T.Caption, word))
 		}
 	}
 	// a tile is the rail less a pad each side, and its label a tile less a pad
@@ -62,13 +53,13 @@ func fitFootLabels(gtx layout.Context, th *theme.Theme, dest []kit.RailDestinati
 	}
 	room, widest := width/(1+len(dest))-2*gtx.Dp(2), 0
 	for _, destination := range dest {
-		widest = max(widest, textWidth(gtx, th, th.T.Caption, destination.Label))
+		widest = max(widest, common.TextWidth(gtx, th, th.T.Caption, destination.Label))
 	}
 	if widest == 0 || widest <= room {
 		return th
 	}
 	small := *th
-	small.T.Caption.Size = unit.Sp(float32(th.T.Caption.Size) * max(float32(room)/float32(widest), 10.0/12.0))
+	small.T.Caption = common.Shrink(gtx, th.T.Caption, max(float32(room)/float32(widest), 10.0/12))
 	return &small
 }
 

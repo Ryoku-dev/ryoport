@@ -416,9 +416,7 @@ func (h *Home) sectionHead(gtx layout.Context, e *env.Env, page store.Page) layo
 		return layout.UniformInset(th.Sp.S2).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S2)}.Layout(gtx,
 				layout.Rigid(kit.Text(th, th.T.Title, th.R.Fg, sectionTitle(page))),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{}.Layout(gtx, layout.Rigid(kit.Text(th, th.T.Body, th.R.Fg2, how.text)), layout.Rigid(kit.Text(th, th.T.Body, th.R.Amber, how.alarm)))
-				}),
+				layout.Rigid(alarmLine(th, how)),
 				layout.Rigid(appkit.Icon(th, icons.ArrowForward, 16, palette.WithAlpha(th.R.Fg2, h.near[i].On(gtx, th, h.heads[i].Hovered())))),
 			)
 		})

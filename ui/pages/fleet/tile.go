@@ -265,11 +265,11 @@ func (t *tile) layoutLoad(gtx layout.Context, e *env.Env, r model.Resource) layo
 						return layout.Dimensions{}
 					}
 					if !problem {
-						return kit.Label{Style: th.T.Caption, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th, restWords(e, r, mem))
+						return common.Fit(th, th.T.Caption, th.R.Fg2, restWords(e, r, mem))(gtx)
 					}
 					return common.Stack(gtx, 2,
-						kit.Text(th, th.T.Caption, th.R.Fg2, restWords(e, r, mem)),
-						kit.Text(th, th.T.Caption, th.R.Amber, problemWords(e, r)))
+						common.Fit(th, th.T.Caption, th.R.Fg2, restWords(e, r, mem)),
+						common.Fit(th, th.T.Caption, th.R.Amber, problemWords(e, r)))
 				},
 			)
 		})

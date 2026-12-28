@@ -16,6 +16,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 func TestWindowClass(t *testing.T) {
@@ -243,7 +244,7 @@ func TestRailWidthHoldsWholeWords(t *testing.T) {
 		gtx := measureGtx(image.Pt(1280, 800))
 		for _, word := range []string{"Configurações", "Einstellungen", "Impostazioni", "Contenedores", "Контейнеры", "Виртуальные"} {
 			env.Destinations[5].Label = word
-			wide, room := textWidth(gtx, e.Th, e.Th.T.Caption, word), railWidth(gtx, e)-4*gtx.Dp(e.Th.Sp.S1)
+			wide, room := common.TextWidth(gtx, e.Th, e.Th.T.Caption, word), railWidth(gtx, e)-4*gtx.Dp(e.Th.Sp.S1)
 			if wide > room {
 				t.Errorf("%v: %q is %d wide and the rail leaves %d", style, word, wide, room)
 			}

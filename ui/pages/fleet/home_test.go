@@ -21,6 +21,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
 	"github.com/ryoku-dev/ryoport/ui/env"
+	"github.com/ryoku-dev/ryoport/ui/pages/common"
 )
 
 func homeFixture() *env.Env {
@@ -206,5 +207,21 @@ func TestStartSystemsKeepTheirNames(t *testing.T) {
 				t.Fatalf("%q was not drawn whole", name)
 			}
 		})
+	}
+}
+
+func TestAlarmLineStaysWhole(t *testing.T) {
+	th := theme.New(palette.FromPalette(palette.Load(palette.Dark), palette.Look{}))
+	how := sentence{text: "3 von 7 erreichbar, ", alarm: "4 brauchen dich"}
+	gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Constraints{Max: image.Pt(1<<20, 1<<20)}}
+	full := alarmLine(th, how)(gtx)
+	gtx.Constraints.Max.X = full.Size.X * 93 / 100
+	got := alarmLine(th, how)(gtx)
+	style := common.FitStyle(gtx, th, th.T.Body, how.text, how.alarm)
+	if whole := common.TextWidth(gtx, th, style, how.text) + common.TextWidth(gtx, th, style, how.alarm); got.Size.X != whole || whole > gtx.Constraints.Max.X {
+		t.Errorf("the line is %d wide in %d, its words %d", got.Size.X, gtx.Constraints.Max.X, whole)
+	}
+	if got.Size.Y >= full.Size.Y {
+		t.Errorf("the line is %d high, no smaller than %d", got.Size.Y, full.Size.Y)
 	}
 }

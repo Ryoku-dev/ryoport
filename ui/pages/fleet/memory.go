@@ -163,7 +163,7 @@ func (s *memory) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 							}
 							figures += i18n.Tf("%s disk free", format.Bytes(int64(host.VMDiskFree)))
 						}
-						return layout.E.Layout(gtx, kit.Text(th, th.T.Body, ink, figures))
+						return layout.E.Layout(gtx, common.Fit(th, th.T.Body, ink, figures))
 					}),
 				)
 			},
@@ -180,7 +180,7 @@ func (s *memory) Layout(gtx layout.Context, e *env.Env) layout.Dimensions {
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					// the figure gives way, not the card's name
 					gtx.Constraints.Min.X = gtx.Constraints.Max.X
-					return layout.E.Layout(gtx, kit.Text(th, th.T.Body, th.R.Fg2, free))
+					return layout.E.Layout(gtx, common.Fit(th, th.T.Body, th.R.Fg2, free))
 				}),
 			)
 		},

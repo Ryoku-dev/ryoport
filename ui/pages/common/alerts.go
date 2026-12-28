@@ -146,7 +146,7 @@ func (r *alertRow) layout(gtx layout.Context, e *env.Env, alert model.Alert) lay
 			return kit.Label{Style: th.T.Row, Color: th.R.Fg, MaxLines: 1}.Layout(gtx, th, alert.Title)
 		}
 		body := func(gtx layout.Context) layout.Dimensions {
-			return kit.Label{Style: th.T.Caption, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th, alert.Body)
+			return Fit(th, th.T.Caption, th.R.Fg2, alert.Body)(gtx)
 		}
 		if alert.Body == "" {
 			return title(gtx)

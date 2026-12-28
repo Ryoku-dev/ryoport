@@ -196,7 +196,7 @@ func (c *Catalog) layoutMark(gtx layout.Context, e *env.Env, index int) layout.D
 	up := mark.lift.To(gtx, th, target)
 	kit.FillPart(gtx, th, image.Rectangle{Max: size}, corner, th.R.Field)
 	words := func(gtx layout.Context) layout.Dimensions {
-		return common.Stack(gtx, 0, kit.Text(th, th.T.Row, ink, entry.name), kit.Text(th, th.T.Caption, quiet, how))
+		return common.Stack(gtx, 0, kit.Text(th, th.T.Row, ink, entry.name), common.Fit(th, th.T.Caption, quiet, how))
 	}
 	return mark.Layout(gtx, th, entry.name+", "+how, corner, chosen, false, func(gtx layout.Context) layout.Dimensions {
 		if !large {

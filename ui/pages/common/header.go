@@ -85,7 +85,7 @@ func (h *Header) title(gtx layout.Context, e *env.Env, c HeaderContent) layout.D
 			for _, span := range c.Proof {
 				words += span.Text
 			}
-			return kit.Label{Style: th.T.Body, Color: th.R.Fg2, MaxLines: 1}.Layout(gtx, th, words)
+			return Fit(th, th.T.Body, th.R.Fg2, words)(gtx)
 		}))
 	}
 	if c.Note != "" {

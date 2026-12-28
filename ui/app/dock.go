@@ -213,12 +213,11 @@ func (d *dock) layoutBar(gtx layout.Context, e *env.Env) layout.Dimensions {
 	}
 	inset := layout.Inset{Left: th.Sp.S4, Right: th.Sp.S4}
 	hint := i18n.T("? for all keys")
-	// the hint shares the line, so it shows only where the words next to it
-	// stand whole: the flex keeps its four gaps whether or not the hint is there.
 	gap := gtx.Dp(th.Sp.S3)
-	free := size.X - 2*gtx.Dp(th.Sp.S4) - 4*gap - gtx.Dp(20) - textWidth(gtx, th, th.T.MonoSm, note)
+	free := size.X - 2*gtx.Dp(th.Sp.S4) - 2*gap - gtx.Dp(20) - common.TextWidth(gtx, th, th.T.MonoSm, note)
+	// the hint only shows where the words next to it are whole
 	brief := note == "Ctrl K" && size.X >= gtx.Dp(400) &&
-		free-gap >= textWidth(gtx, th, th.T.Body, words)+textWidth(gtx, th, th.T.Caption, hint)
+		free-gap >= common.TextWidth(gtx, th, th.T.Body, words)+common.TextWidth(gtx, th, th.T.Caption, hint)
 	dims := d.press.Layout(gtx, th, i18n.T("Find or run anything"), corner, false, false, func(gtx layout.Context) layout.Dimensions {
 		if d.notice.showing {
 			return layout.Dimensions{Size: size}
@@ -226,23 +225,19 @@ func (d *dock) layoutBar(gtx layout.Context, e *env.Env) layout.Dimensions {
 		return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = image.Pt(size.X, 0)
 			return inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Alignment: layout.Middle, Gap: gtx.Dp(th.Sp.S3)}.Layout(gtx,
+				parts := []layout.FlexChild{
 					layout.Rigid(appkit.Icon(th, icons.Search, 20, th.R.Fg)),
-					layout.Flexed(1, kit.Text(th, th.T.Body, ink, words)),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						if !brief {
-							return layout.Dimensions{}
-						}
-						return kit.Text(th, th.T.Caption, th.R.Fg3, hint)(gtx)
-					}),
-					layout.Rigid(kit.Text(th, th.T.MonoSm, ink, note)),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						if !narrowed {
-							return layout.Dimensions{}
-						}
-						return layout.Dimensions{Size: image.Pt(gtx.Dp(28), 0)}
-					}),
-				)
+					layout.Flexed(1, common.Fit(th, th.T.Body, ink, words)),
+				}
+				if brief {
+					parts = append(parts, layout.Rigid(kit.Text(th, th.T.Caption, th.R.Fg3, hint)))
+				}
+				parts = append(parts, layout.Rigid(kit.Text(th, th.T.MonoSm, ink, note)))
+				if narrowed {
+					parts = append(parts, layout.Rigid(layout.Spacer{Width: 28}.Layout))
+				}
+				// an empty part would still take its gap
+				return layout.Flex{Alignment: layout.Middle, Gap: gap}.Layout(gtx, parts...)
 			})
 		})
 	})

@@ -1,9 +1,17 @@
 package common
 
 import (
+	"image"
 	"testing"
 	"time"
 
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/palette"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/qmp"
 	"github.com/ryoku-dev/ryoport/internal/remote"
@@ -116,5 +124,37 @@ func TestBecomingWords(t *testing.T) {
 	}
 	if progress != 0.62 || indeterminate {
 		t.Fatalf("progress = %v, indeterminate = %v", progress, indeterminate)
+	}
+}
+
+func TestFit(t *testing.T) {
+	th := theme.New(palette.FromPalette(palette.Load(palette.Dark), palette.Look{}))
+	words := "Der Arbeitsspeicher des wichtigsten Rechners"
+	style := th.T.Body
+	draw := func(w layout.Widget, room int) layout.Dimensions {
+		var ops op.Ops
+		gtx := layout.Context{Ops: &ops, Constraints: layout.Constraints{Max: image.Pt(room, 1<<20)}, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+		return w(gtx)
+	}
+	whole := draw(kit.Text(th, style, th.R.Fg2, words), 1<<20)
+	wide := whole.Size.X
+	if wide == 0 {
+		t.Fatal("the words measured nothing at all")
+	}
+	if got := draw(Fit(th, style, th.R.Fg2, words), wide+40); got != whole {
+		t.Errorf("words with room drew %v, want the full size %v", got, whole)
+	}
+	for _, less := range []int{2, 5, 10} {
+		room := wide - wide*less/100
+		var ops op.Ops
+		gtx := layout.Context{Ops: &ops, Constraints: layout.Constraints{Max: image.Pt(room, 1<<20)}, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+		// what the words take with all the room there is, so a cut line can't pass
+		need := TextWidth(gtx, th, FitStyle(gtx, th, style, words), words)
+		if got := draw(Fit(th, style, th.R.Fg2, words), room).Size.X; need > room || got != need {
+			t.Errorf("%d%% too wide: drew %d of %d in %d", less, got, need, room)
+		}
+	}
+	if got, cut := draw(Fit(th, style, th.R.Fg2, words), wide/3), draw(kit.Text(th, style, th.R.Fg2, words), wide/3); got != cut {
+		t.Errorf("words three times too wide drew %v, want kit.Text cut as %v", got, cut)
 	}
 }

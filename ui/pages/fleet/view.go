@@ -14,6 +14,7 @@ import (
 	"gioui.org/op"
 
 	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/config"
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/store"
@@ -225,9 +226,19 @@ func headline(gtx layout.Context, e *env.Env, title string, how sentence) layout
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Right: th.Sp.S3}.Layout(gtx, kit.Text(th, th.T.Section, th.R.Fg, title))
 		}),
-		layout.Rigid(kit.Text(th, th.T.Body, th.R.Fg2, how.text)),
-		layout.Rigid(kit.Text(th, th.T.Body, th.R.Amber, how.alarm)),
+		layout.Rigid(alarmLine(th, how)),
 	)
+}
+
+// alarmLine keeps both parts the same size, two sizes on one line looks broken
+func alarmLine(th *theme.Theme, how sentence) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		style := common.FitStyle(gtx, th, th.T.Body, how.text, how.alarm)
+		return layout.Flex{}.Layout(gtx,
+			layout.Rigid(kit.Text(th, style, th.R.Fg2, how.text)),
+			layout.Rigid(kit.Text(th, style, th.R.Amber, how.alarm)),
+		)
+	}
 }
 
 // layoutHead is the title, how the section is, its tabs or filters, how it is

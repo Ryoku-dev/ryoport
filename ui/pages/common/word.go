@@ -1,10 +1,18 @@
 package common
 
 import (
+	"image"
+	"image/color"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/kit"
+	"github.com/ryoku-dev/ryoku/docs/lithic/library/go/theme"
 	"github.com/ryoku-dev/ryoport/internal/i18n"
 )
 
@@ -104,4 +112,45 @@ func Words(values []string) []string {
 		out[i] = Word(value)
 	}
 	return out
+}
+
+// TextWidth is how wide words are on one line, measured like the kit's rail does
+func TextWidth(gtx layout.Context, th *theme.Theme, style theme.TextStyle, words string) int {
+	measure := gtx
+	measure.Ops = new(op.Ops)
+	measure.Constraints = layout.Constraints{Max: image.Pt(1<<20, gtx.Constraints.Max.Y)}
+	return kit.Label{Style: style, Color: th.R.Fg2, MaxLines: 1}.Layout(measure, th, words).Size.X
+}
+
+// Fit is kit.Text but a bit smaller when that keeps the words whole
+func Fit(th *theme.Theme, style theme.TextStyle, ink color.NRGBA, words string) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		return kit.Text(th, FitStyle(gtx, th, style, words), ink, words)(gtx)
+	}
+}
+
+// FitStyle shrinks style so all parts fit one line, under 10/12 it gets hard to
+// read so it keeps the size and the text ends in dots like before
+func FitStyle(gtx layout.Context, th *theme.Theme, style theme.TextStyle, parts ...string) theme.TextStyle {
+	room, wide := gtx.Constraints.Max.X, 0
+	for _, words := range parts {
+		wide += TextWidth(gtx, th, style, words)
+	}
+	if wide <= room {
+		return style
+	}
+	small := Shrink(gtx, style, float32(room-1)/float32(wide))
+	if float32(small.Size) < float32(style.Size)*10/12-.01 {
+		return style
+	}
+	return small
+}
+
+// Shrink rounds down to a whole pixel, gio rounds to the nearest one and then
+// the text is as wide as before
+func Shrink(gtx layout.Context, style theme.TextStyle, share float32) theme.TextStyle {
+	full := float32(gtx.Sp(style.Size))
+	share = float32(int(full*share+.01)) / full
+	style.Size, style.Line = style.Size*unit.Sp(share), style.Line*unit.Sp(share)
+	return style
 }
