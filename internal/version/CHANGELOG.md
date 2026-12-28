@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Mac SSH servers report their health.** Read native macOS resource figures instead of Linux-only `/proc` files.
+
 ## v2.2.5
 
 - **No "not responding" window on Hyprland while Ryoport is hidden.** On another workspace a change could stop it from answering until you came back, and Hyprland offered to close it.

@@ -1303,6 +1303,9 @@ func passwordOpts() []string {
 
 func buildProbeScript(watch []string) string {
 	var script strings.Builder
+	script.WriteString("export LC_ALL=C\nif [ \"$(uname -s)\" = Darwin ]; then\n")
+	script.WriteString(macosProbeScript)
+	script.WriteString("\nexit 0\nfi\n")
 	script.WriteString(baseProbeScript)
 	for _, service := range watch {
 		if validUnit(service) {
