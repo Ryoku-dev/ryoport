@@ -96,7 +96,11 @@ func (m *Manager) Launch(ctx context.Context, name string, display Display, disp
 	if disposable {
 		args = append(args, "--status-quo")
 	}
-	args = append(args, m.extraArgs(name, dir)...)
+	window := ""
+	if quickemuDisplay == "gtk" {
+		window = windowDisplay(ctx, conf)
+	}
+	args = append(args, m.extraArgs(name, dir, window)...)
 	command := exec.Command("quickemu", args...)
 	command.Dir = m.Root
 	command.Stdout = logFile

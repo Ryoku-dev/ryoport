@@ -252,14 +252,21 @@ func (m *Manager) tell(ctx context.Context, name string, gap time.Duration, line
 	return qmp.Tell(ctx, monitor, gap, lines...)
 }
 
-// extraArgs asks QEMU for its other monitor, which can move the pointer.
-// quickemu splits what it is given at spaces.
-func (m *Manager) extraArgs(name, dir string) []string {
+// extraArgs asks QEMU for its other monitor, which can move the pointer, and
+// for a window that scales. quickemu splits what it is given at spaces.
+func (m *Manager) extraArgs(name, dir, window string) []string {
+	var extra string
 	relative, err := filepath.Rel(m.Root, dir)
-	if err != nil || strings.HasPrefix(relative, "..") || slices.ContainsFunc([]rune(relative), func(r rune) bool { return strings.ContainsRune(" \t,*?[", r) }) {
+	if err == nil && !strings.HasPrefix(relative, "..") && !slices.ContainsFunc([]rune(relative), func(r rune) bool { return strings.ContainsRune(" \t,*?[", r) }) {
+		extra = " -qmp unix:" + filepath.Join(relative, name+"-qmp.sock") + ",server=on,wait=off"
+	}
+	if window != "" {
+		extra += " -display " + window
+	}
+	if extra == "" {
 		return nil
 	}
-	return []string{"--extra_args", " -qmp unix:" + filepath.Join(relative, name+"-qmp.sock") + ",server=on,wait=off"}
+	return []string{"--extra_args", extra}
 }
 
 // Run runs command in the machine over SSH, without a terminal, and returns

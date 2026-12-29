@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.3.0
+
+- **A machine's window shows its whole screen.** The bottom of the machine's screen could sit below the window, also in fullscreen and after changing the resolution inside it. The picture now scales to fit, and a machine that can change its size takes the window's.
+- Machines you already have get this the next time they start.
+
 ## v2.2.5
 
 - **No "not responding" window on Hyprland while Ryoport is hidden.** On another workspace a change could stop it from answering until you came back, and Hyprland offered to close it.
