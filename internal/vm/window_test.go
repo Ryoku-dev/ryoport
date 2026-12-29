@@ -4,7 +4,9 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -35,6 +37,9 @@ func TestAWindowScalesTheGuestToFit(t *testing.T) {
 		{name: "gl QEMU would refuse", conf: `gl="yes"`, help: gtk},
 		{name: "gl from a variable", conf: `gl="$HOST_GL"`, help: gtk},
 		{name: "gl and a command", conf: "gl=off true", help: gtk},
+		// bash leaves gl unset here, and quickemu picks 3D itself
+		{name: "gl after a space", conf: "gl= off", help: gtk},
+		{name: "gl after a tab", conf: "gl=\toff", help: gtk},
 		{name: "arch quoted", conf: "arch='x86_64' # the usual", help: gtk, want: fits + "gl=on"},
 		{name: "arch that is no name", conf: `arch="x86_64 -x"`, help: gtk},
 		{name: "arch that is a path", conf: `arch="/../../sh"`, help: gtk},
@@ -51,8 +56,9 @@ func TestAWindowScalesTheGuestToFit(t *testing.T) {
 			bin := t.TempDir()
 			writeExecutable(t, filepath.Join(bin, "qemu-system-x86_64"), "#!/bin/sh\necho 'Available display backend types:'\nprintf '%b\\n' '"+strings.ReplaceAll(c.help, "\n", "\\n")+"'\n")
 			glxinfo := "#!/bin/sh\necho '" + c.glxinfo + "'\n"
-			if c.stuck {
-				glxinfo = "#!/bin/sh\nsleep 8\n"
+			child := filepath.Join(bin, "child")
+			if c.stuck { // a wrapper waiting on a helper of its own
+				glxinfo = "#!/bin/sh\nsleep 8 &\necho $! >'" + child + "'\nwait\n"
 			}
 			writeExecutable(t, filepath.Join(bin, "glxinfo"), glxinfo)
 			t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
@@ -67,6 +73,18 @@ func TestAWindowScalesTheGuestToFit(t *testing.T) {
 			}
 			if took := time.Since(started); took > 6*time.Second {
 				t.Errorf("Start waited %s for the graphics driver", took)
+			}
+			if c.stuck {
+				data, err := os.ReadFile(child)
+				pid, _ := strconv.Atoi(strings.TrimSpace(string(data)))
+				if err != nil || pid <= 0 {
+					t.Fatalf("the helper never started: %q, %v", data, err)
+				}
+				for end := time.Now().Add(2 * time.Second); syscall.Kill(pid, 0) != syscall.ESRCH; time.Sleep(20 * time.Millisecond) {
+					if time.Now().After(end) {
+						t.Fatalf("the helper %d was left running", pid)
+					}
+				}
 			}
 			log, err := os.ReadFile(calls)
 			if err != nil {

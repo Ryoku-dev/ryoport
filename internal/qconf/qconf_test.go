@@ -147,6 +147,8 @@ func TestShellReadsAsSourcingDoes(t *testing.T) {
 		`gl=off#not-a-comment`: "off#not-a-comment",
 		`gl="$HOST_GL"`:        `"$HOST_GL"`,
 		`gl=off true`:          "off true",
+		`gl= off`:              " off",
+		"gl=\toff":             "\toff",
 		"gl=off\nglass=\"on\"": "off",
 	} {
 		if got, set := Parse([]byte(conf)).Shell("gl"); !set || got != want {

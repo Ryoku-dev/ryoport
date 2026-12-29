@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/ryoku-dev/ryoport/internal/qconf"
@@ -43,7 +44,7 @@ func scalingWindow(ctx context.Context, conf *qconf.Conf) string {
 		return ""
 	}
 	// quickemu also uses SDL where QEMU has no GTK window
-	help, err := exec.CommandContext(ctx, "qemu-system-"+arch, "-display", "help").Output()
+	help, err := probe(ctx, "qemu-system-"+arch, "-display", "help")
 	if err != nil || !slices.Contains(strings.Split(string(help), "\n"), "gtk") {
 		return ""
 	}
@@ -53,6 +54,15 @@ func scalingWindow(ctx context.Context, conf *qconf.Conf) string {
 		return ""
 	}
 	return "gtk,grab-on-hover=on,zoom-to-fit=on,gl=" + gl
+}
+
+// probe asks a question in a process group of its own, so that when time runs
+// out a stuck wrapper takes whatever it started with it.
+func probe(ctx context.Context, name string, args ...string) ([]byte, error) {
+	command := exec.CommandContext(ctx, name, args...)
+	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	command.Cancel = func() error { return syscall.Kill(-command.Process.Pid, syscall.SIGKILL) }
+	return command.Output()
 }
 
 // setting is what quickemu ends up with for key: the conf it sources wins
@@ -70,7 +80,7 @@ func windowGL(ctx context.Context, conf *qconf.Conf) string {
 	if gl := setting(conf, "gl"); gl != "" {
 		return gl
 	}
-	info, _ := exec.CommandContext(ctx, "glxinfo").Output()
+	info, _ := probe(ctx, "glxinfo")
 	for line := range strings.Lines(string(info)) {
 		if fields := strings.Fields(line); strings.Contains(line, "OpenGL ES GLSL") && len(fields) > 0 {
 			if version := fields[len(fields)-1]; version[0] == '1' || version[0] == '2' {

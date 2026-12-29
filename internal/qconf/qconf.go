@@ -91,7 +91,7 @@ func (c *Conf) Shell(key string) (string, bool) {
 		if word := assignedRe.FindStringSubmatch(rest); word != nil {
 			return word[1] + word[2] + word[3], true
 		}
-		return strings.TrimSpace(rest), true
+		return rest, true
 	}
 	return "", false
 }
