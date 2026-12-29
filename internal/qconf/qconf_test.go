@@ -130,3 +130,30 @@ func TestWriteKeepsModeAndReplacesAtomically(t *testing.T) {
 		t.Fatalf("temp file left behind: %v", entries)
 	}
 }
+
+// What goes onto QEMU's command line has to be what quickemu reads when it
+// sources the file, or the machine does not start.
+func TestShellReadsAsSourcingDoes(t *testing.T) {
+	for conf, want := range map[string]string{
+		`gl="off"`:             "off",
+		`gl='off'`:             "off",
+		`gl=off`:               "off",
+		`gl=off # comment`:     "off",
+		"gl='off'\t# comment":  "off",
+		`  export gl="off";`:   "off",
+		"gl=on\ngl=off":        "off",
+		`gl=`:                  "",
+		`gl=""`:                "",
+		`gl=off#not-a-comment`: "off#not-a-comment",
+		`gl="$HOST_GL"`:        `"$HOST_GL"`,
+		`gl=off true`:          "off true",
+		"gl=off\nglass=\"on\"": "off",
+	} {
+		if got, set := Parse([]byte(conf)).Shell("gl"); !set || got != want {
+			t.Errorf("Shell(%q) = %q, %v, want %q", conf, got, set, want)
+		}
+	}
+	if _, set := Parse([]byte("# gl=off\nglass=1\n")).Shell("gl"); set {
+		t.Error("a comment or another key set gl")
+	}
+}

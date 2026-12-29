@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -72,6 +73,27 @@ func (c *Conf) Get(key string) string {
 		return v[1 : len(v)-1]
 	}
 	return strings.Trim(v, `"`)
+}
+
+// one word, bare or quoted, then at most a ";" and a comment
+var assignedRe = regexp.MustCompile(`^(?:'([^']*)'|"([^"$\x60\\]*)"|([^\s'"$\x60\\;&|<>()]*))(?:\s*;\s*(?:#.*)?|\s+#.*|\s*)$`)
+
+// Shell returns what a shell sourcing the file leaves in key, and whether the
+// file sets it. A line this can't read that way comes back as written, which
+// no value a caller looks for matches.
+func (c *Conf) Shell(key string) (string, bool) {
+	for _, line := range slices.Backward(c.lines) {
+		line = strings.TrimPrefix(strings.TrimLeft(line, " \t"), "export ")
+		rest, found := strings.CutPrefix(line, key+"=")
+		if !found {
+			continue
+		}
+		if word := assignedRe.FindStringSubmatch(rest); word != nil {
+			return word[1] + word[2] + word[3], true
+		}
+		return strings.TrimSpace(rest), true
+	}
+	return "", false
 }
 
 // List returns the items of a key=("a" "b") line.
