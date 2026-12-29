@@ -248,7 +248,9 @@ func portOf(path, key string) string {
 	return ""
 }
 
-func spiceTarget(path, dir string) string {
+// spiceTarget reads a running machine's SPICE port or socket. quickemu writes
+// the socket relative to the VM root, where it runs.
+func spiceTarget(path, root string) string {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return ""
@@ -268,7 +270,7 @@ func spiceTarget(path, dir string) string {
 		if filepath.IsAbs(socket) {
 			return "unix:" + socket
 		}
-		return "unix:" + filepath.Join(dir, socket)
+		return "unix:" + filepath.Join(root, socket)
 	}
 	return ""
 }

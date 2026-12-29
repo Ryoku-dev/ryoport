@@ -112,7 +112,7 @@ func (m *Manager) machine(name string, conf *qconf.Conf) (Machine, error) {
 	machine.Sealed = conf.Get("ryovm_sealed") == "1" && machine.Installed
 	if machine.Running {
 		machine.SSH = portOf(ports, "ssh")
-		machine.Spice = spiceTarget(ports, dir)
+		machine.Spice = spiceTarget(ports, m.Root)
 		machine.RestartToApply = changedSince(m.ConfPath(name), pid)
 	}
 	return machine, nil

@@ -345,33 +345,39 @@ func waitStopped(ctx context.Context, pidFile string, timeout time.Duration) boo
 // OpenViewer opens the running machine's SPICE endpoint, or brings the window
 // it runs in to the front.
 func (m *Manager) OpenViewer(name string) error {
-	_, dir, pid, ports, err := m.runtimePaths(name)
+	_, _, pid, ports, err := m.runtimePaths(name)
 	if err != nil {
 		return err
 	}
 	if !running(pid) {
 		return fmt.Errorf("%s is not running", name)
 	}
-	target := spiceTarget(ports, dir)
+	target := spiceTarget(ports, m.Root)
 	if target == "" {
 		if err := launch.FocusProcess(pidOf(pid)); err != nil {
 			return fmt.Errorf("%s runs in a window of its own, and %w", name, err)
 		}
 		return nil
 	}
+	// A unix socket's path holds 107 bytes, which a long machine name passes:
+	// name it from the VM root, as quickemu does, and start the viewer there.
+	socket, unix := strings.CutPrefix(target, "unix:")
+	if rel, err := filepath.Rel(m.Root, socket); err == nil && filepath.IsLocal(rel) {
+		socket = rel
+	}
 	var executable string
 	var args []string
 	if spicy, err := exec.LookPath("spicy"); err == nil {
 		executable = spicy
-		if strings.HasPrefix(target, "unix:") {
-			args = []string{"--title", name, "--uri=spice+unix://" + strings.TrimPrefix(target, "unix:")}
+		if unix {
+			args = []string{"--title", name, "--uri=spice+unix://" + socket}
 		} else {
 			args = []string{"--title", name, "--port", target}
 		}
 	} else if viewer, err := exec.LookPath("remote-viewer"); err == nil {
 		executable = viewer
-		if strings.HasPrefix(target, "unix:") {
-			args = []string{"spice+unix://" + strings.TrimPrefix(target, "unix:")}
+		if unix {
+			args = []string{"spice+unix://" + socket}
 		} else {
 			args = []string{"spice://localhost:" + target}
 		}
@@ -379,6 +385,7 @@ func (m *Manager) OpenViewer(name string) error {
 		return errors.New("no SPICE viewer found (install spice-gtk)")
 	}
 	command := exec.Command(executable, args...)
+	command.Dir = m.Root
 	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := command.Start(); err != nil {
 		return err
