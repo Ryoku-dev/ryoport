@@ -4,9 +4,12 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -135,5 +138,62 @@ func TestUSBFindsAController(t *testing.T) {
 			t.Errorf("%s: %v", c.bus, err)
 		}
 		listener.Close()
+	}
+}
+
+// A long machine name puts its sockets past the 107 bytes an address holds.
+func TestLongSocketPaths(t *testing.T) {
+	long := filepath.Join(t.TempDir(), strings.Repeat("windows-11-", 10))
+	short, err := os.MkdirTemp("", "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(short)
+	if err := os.Mkdir(long, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// QEMU binds them from its own folder; a test moves them there
+	serve := func(name, hello string, reply func(line string) string) string {
+		t.Helper()
+		listener, err := net.Listen("unix", filepath.Join(short, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		listener.(*net.UnixListener).SetUnlinkOnClose(false)
+		t.Cleanup(func() { listener.Close() })
+		go func() {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			defer conn.Close()
+			fmt.Fprint(conn, hello)
+			for lines := bufio.NewScanner(conn); lines.Scan(); {
+				fmt.Fprint(conn, reply(lines.Text()))
+			}
+		}()
+		if err := os.Rename(filepath.Join(short, name), filepath.Join(long, name)); err != nil {
+			t.Fatal(err)
+		}
+		return filepath.Join(long, name)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	monitor := serve("monitor", "(qemu) ", func(string) string { return "(qemu) " })
+	if err := Tell(ctx, monitor, 0, "sendkey ret"); err != nil {
+		t.Fatal(err)
+	}
+	agent := serve("agent", "", func(line string) string {
+		var asked struct {
+			Arguments struct{ ID int }
+		}
+		_ = json.Unmarshal([]byte(line), &asked)
+		if strings.Contains(line, "guest-sync") {
+			return fmt.Sprintf("{\"return\": %d}\n", asked.Arguments.ID)
+		}
+		return `{"return": {"pretty-name": "Guest OS"}}` + "\n"
+	})
+	if _, name := qgaInfo(ctx, agent); name != "Guest OS" {
+		t.Fatalf("the agent said %q", name)
 	}
 }

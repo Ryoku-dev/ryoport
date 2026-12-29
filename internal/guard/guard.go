@@ -24,6 +24,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/ryoku-dev/ryoport/internal/control"
+	"github.com/ryoku-dev/ryoport/internal/unixsock"
 )
 
 // Machine is where one machine keeps what the guard needs.
@@ -114,12 +115,11 @@ func Run(ctx context.Context, m Machine) error {
 		return fmt.Errorf("%s is not running", m.Name)
 	}
 	m.heal()
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: m.own(), Net: "unix"})
+	listener, err := unixsock.Listen(m.own())
 	if err != nil {
 		return err
 	}
 	defer listener.Close()
-	listener.SetUnlinkOnClose(false)
 	if err := os.Chmod(m.own(), 0o600); err != nil {
 		return err
 	}
@@ -177,7 +177,7 @@ func (m Machine) leave(pid int) {
 }
 
 func answers(socket string) bool {
-	conn, err := net.DialTimeout("unix", socket, time.Second)
+	conn, err := unixsock.Dial(context.Background(), socket, time.Second)
 	if err != nil {
 		// QEMU serves one at a time, and a full queue is still a QEMU
 		return errors.Is(err, unix.EAGAIN)
@@ -229,7 +229,7 @@ var (
 
 // hold keeps the one connection QEMU serves, until QEMU is gone.
 func (g *guard) hold(ctx context.Context) {
-	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", g.own())
+	conn, err := unixsock.Dial(ctx, g.own(), 0)
 	if err != nil {
 		return
 	}

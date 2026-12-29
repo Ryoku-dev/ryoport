@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -32,12 +33,7 @@ func (q *qemu) did() string {
 
 func (q *qemu) serve(t *testing.T, socket string) {
 	t.Helper()
-	listener, err := net.Listen("unix", socket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	listener.(*net.UnixListener).SetUnlinkOnClose(false)
-	t.Cleanup(func() { listener.Close() })
+	listener := listen(t, socket)
 	go func() {
 		for {
 			conn, err := listener.Accept()
@@ -58,9 +54,51 @@ func (q *qemu) serve(t *testing.T, socket string) {
 	}()
 }
 
+// listen makes a socket at any path, also one too long to bind, the way QEMU
+// does from its own folder.
+func listen(t *testing.T, socket string) net.Listener {
+	t.Helper()
+	short, err := os.MkdirTemp("", "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(short) })
+	listener, err := net.Listen("unix", filepath.Join(short, "s"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener.(*net.UnixListener).SetUnlinkOnClose(false)
+	t.Cleanup(func() { listener.Close() })
+	if err := os.Rename(filepath.Join(short, "s"), socket); err != nil {
+		t.Fatal(err)
+	}
+	return listener
+}
+
+// longFolder is where a machine's sockets pass the 107 bytes of an address,
+// with a short link to it for the test's own dialling.
+func longFolder(t *testing.T) (dir, short string) {
+	t.Helper()
+	dir = filepath.Join(t.TempDir(), strings.Repeat("windows-11-", 10))
+	short, err := os.MkdirTemp("", "l")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(short) })
+	short = filepath.Join(short, "l")
+	if err := errors.Join(os.Mkdir(dir, 0o700), os.Symlink(dir, short)); err != nil {
+		t.Fatal(err)
+	}
+	return dir, short
+}
+
 func setUp(t *testing.T) (Machine, *qemu, *atomic.Value, func()) {
 	t.Helper()
-	dir := t.TempDir()
+	return setUpIn(t, t.TempDir())
+}
+
+func setUpIn(t *testing.T, dir string) (Machine, *qemu, *atomic.Value, func()) {
+	t.Helper()
 	m := Machine{Name: "vm", Monitor: filepath.Join(dir, "vm-monitor.socket"), QMP: filepath.Join(dir, "vm-qmp.sock"), State: filepath.Join(dir, "vm.control.json"), PIDFile: filepath.Join(dir, "vm.pid"), Ports: filepath.Join(dir, "vm.ports")}
 	if err := os.WriteFile(m.PIDFile, fmt.Append(nil, os.Getpid()), 0o600); err != nil {
 		t.Fatal(err)
@@ -167,18 +205,43 @@ func TestPersonAndAgentShareAMachine(t *testing.T) {
 
 // A guard that was killed leaves its dead socket in QEMU's place.
 func TestTheNextGuardMendsWhatAKilledOneLeft(t *testing.T) {
-	dir := t.TempDir()
-	m := Machine{Name: "vm", Monitor: filepath.Join(dir, "vm-monitor.socket")}
-	new(qemu).serve(t, m.own())
-	dead, err := net.Listen("unix", m.Monitor)
-	if err != nil {
-		t.Fatal(err)
+	long, _ := longFolder(t)
+	for _, dir := range []string{t.TempDir(), long} {
+		m := Machine{Name: "vm", Monitor: filepath.Join(dir, "vm-monitor.socket")}
+		new(qemu).serve(t, m.own())
+		listen(t, m.Monitor).Close()
+		m.heal()
+		if !answers(m.Monitor) {
+			t.Fatalf("not mended in %s", dir)
+		}
 	}
-	dead.(*net.UnixListener).SetUnlinkOnClose(false)
-	dead.Close()
-	m.heal()
-	if got := ask(t, m.Monitor, "info status"); !strings.Contains(got, "reply to info status") {
-		t.Fatalf("not mended: %q", got)
+}
+
+// A machine with a long name is guarded and pointed at like any other.
+func TestLongNames(t *testing.T) {
+	dir, short := longFolder(t)
+	m, q, _, leave := setUpIn(t, dir)
+	listener := listen(t, m.QMP)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		fmt.Fprintln(conn, `{"QMP": {}}`)
+		for lines := bufio.NewScanner(conn); lines.Scan(); {
+			fmt.Fprintln(conn, `{"return": {}}`)
+		}
+	}()
+	monitor := filepath.Join(short, "vm-monitor.socket")
+	if got := ask(t, monitor, "info status"); !strings.Contains(got, "reply to info status") {
+		t.Fatalf("the monitor does not come through: %q", got)
+	}
+	if got := ask(t, monitor, "ryoport click 0.5 0.5 left 1"); strings.Contains(got, "Error") {
+		t.Fatal(got)
+	}
+	leave()
+	if q.did() != "info status" {
+		t.Fatalf("QEMU was told %q", q.did())
 	}
 }
 

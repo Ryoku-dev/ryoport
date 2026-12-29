@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/ryoku-dev/ryoport/internal/unixsock"
 )
 
 const (
@@ -77,8 +79,7 @@ type monitor struct {
 }
 
 func dialMonitor(ctx context.Context, sock string) (*monitor, error) {
-	d := net.Dialer{Timeout: dialTimeout}
-	conn, err := d.DialContext(ctx, "unix", sock)
+	conn, err := unixsock.Dial(ctx, sock, dialTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -401,8 +402,7 @@ func Pin(ctx context.Context, monitorSock string, mode string) (PinResult, error
 }
 
 func qgaInfo(ctx context.Context, sock string) (ip, osName string) {
-	d := net.Dialer{Timeout: dialTimeout}
-	conn, err := d.DialContext(ctx, "unix", sock)
+	conn, err := unixsock.Dial(ctx, sock, dialTimeout)
 	if err != nil {
 		return "", ""
 	}

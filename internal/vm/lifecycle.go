@@ -599,7 +599,8 @@ func (m *Manager) SerialCommand(name string) ([]string, error) {
 	if _, err := exec.LookPath("socat"); err != nil {
 		return nil, errors.New("socat is not installed")
 	}
-	const open = `echo "Press Enter to wake the console, and Ctrl+] to leave it."; exec socat -,rawer,escape=0x1d "UNIX-CONNECT:$1"`
+	// socat cuts an address at 108 bytes: it connects from the socket's folder
+	const open = `echo "Press Enter to wake the console, and Ctrl+] to leave it."; cd -- "${1%/*}" && exec socat -,rawer,escape=0x1d "UNIX-CONNECT:${1##*/}"`
 	return []string{"sh", "-c", open, "_", socket}, nil
 }
 

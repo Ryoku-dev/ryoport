@@ -5,6 +5,7 @@
 - **A machine's window shows its whole screen.** The bottom of the machine's screen could sit below the window, also in fullscreen and after changing the resolution inside it. The picture now scales to fit, and a machine that can change its size takes the window's.
 - Machines you already have get this the next time they start.
 - **Open brings a SPICE screen back.** After you closed a machine's SPICE viewer, Open showed an empty connection box instead of the machine.
+- **Machines with long names work in full.** With a long name, or a long user name such as with the default Windows 11 machine, there was no screen preview, typing and the console did not work, and Stop cut the machine off after 20 seconds instead of shutting it down.
 
 ## v2.2.5
 

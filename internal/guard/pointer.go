@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ryoku-dev/ryoport/internal/unixsock"
 )
 
 // pointerLine is QEMU's machine protocol, which puts the pointer at a place on
@@ -22,7 +25,7 @@ type pointerLine struct {
 var errNoPointer = errors.New("this machine started before Ryoport could move its pointer. Restart it once")
 
 func dialPointer(socket string) (*pointerLine, error) {
-	conn, err := net.DialTimeout("unix", socket, time.Second)
+	conn, err := unixsock.Dial(context.Background(), socket, time.Second)
 	if err != nil {
 		return nil, errNoPointer
 	}

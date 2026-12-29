@@ -311,6 +311,33 @@ func TestSerialCommandNeedsAPort(t *testing.T) {
 	}
 }
 
+// socat cuts an address at 108 bytes, so a long machine name has to be
+// reached from its own folder.
+func TestSerialConsoleReachesALongName(t *testing.T) {
+	root, bin := t.TempDir(), t.TempDir()
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	writeFile(t, filepath.Join(bin, "socat"), "#!/bin/sh\nfor last; do :; done\ns=${last#UNIX-CONNECT:}\n[ ${#s} -le 107 ] && [ -e \"$s\" ] && echo reached\n")
+	if err := os.Chmod(filepath.Join(bin, "socat"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	name := strings.Repeat("windows-11-", 6)
+	box := filepath.Join(root, name)
+	if err := os.Mkdir(box, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(root, name+".conf"), "disk_img=\""+name+"/disk.qcow2\"\n")
+	writeFile(t, filepath.Join(box, name+".pid"), processID())
+	writeFile(t, filepath.Join(box, name+"-serial.socket"), "")
+	argv, err := (&Manager{Root: root}).SerialCommand(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "reached") {
+		t.Fatalf("%s, %v", out, err)
+	}
+}
+
 func TestSSHCommandOrdinaryAndBurn(t *testing.T) {
 	root := t.TempDir()
 	dataHome := t.TempDir()
