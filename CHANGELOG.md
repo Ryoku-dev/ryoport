@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Ryoport opens with a locale named without its encoding, such as `en_IN`.** It quit at start.
+- **Mac SSH servers report their health.** Read native macOS resource figures instead of Linux-only `/proc` files.
 
 ## v2.3.0
 
