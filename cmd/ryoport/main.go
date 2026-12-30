@@ -17,6 +17,7 @@ func main() {
 	if !gui {
 		os.Exit(code)
 	}
+	composeLocale()
 	token := os.Getenv("XDG_ACTIVATION_TOKEN")
 	if token == "" {
 		token = os.Getenv("DESKTOP_STARTUP_ID")

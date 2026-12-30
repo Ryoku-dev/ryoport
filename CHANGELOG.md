@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Ryoport opens with a locale named without its encoding, such as `en_IN`.** It quit at start.
+
 ## v2.3.0
 
 - **A machine's window shows its whole screen.** The bottom of the machine's screen could sit below the window, also in fullscreen and after changing the resolution inside it. The picture now scales to fit, and a machine that can change its size takes the window's.
