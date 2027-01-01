@@ -40,6 +40,61 @@ func TestCheckApp(t *testing.T) {
 	}
 }
 
+// Each check has a client of its own, so a connection it leaves open is never
+// used again and stays on the server.
+func TestChecksCloseTheirConnections(t *testing.T) {
+	var mutex sync.Mutex
+	opened, open := 0, 0
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		_, _ = writer.Write([]byte(`{"data":[]}`))
+	}))
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		mutex.Lock()
+		defer mutex.Unlock()
+		switch state {
+		case http.StateNew:
+			opened++
+			open++
+		case http.StateClosed:
+			open--
+		}
+	}
+	server.Start()
+	defer server.Close()
+	for name, check := range map[string]func() error{
+		"web app": func() error {
+			if status := checkApp(context.Background(), "h", App{Name: "svc", URL: server.URL}); status.State != "up" {
+				return fmt.Errorf("state %s", status.State)
+			}
+			return nil
+		},
+		"proxmox": func() error {
+			_, err := pveDo(context.Background(), PVE{URL: server.URL, Token: "t"}, http.MethodGet, "/")
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mutex.Lock()
+			opened, open = 0, 0
+			mutex.Unlock()
+			if err := check(); err != nil {
+				t.Fatal(err)
+			}
+			for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+				mutex.Lock()
+				total, left := opened, open
+				mutex.Unlock()
+				if total == 1 && left == 0 {
+					return
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("opened %d connections, %d still open", total, left)
+				}
+			}
+		})
+	}
+}
+
 func TestPVEGuests(t *testing.T) {
 	const body = `{"data":[
 		{"vmid":200,"name":"ct","status":"running","node":"pve","type":"lxc","cpu":0.1,"mem":100,"maxmem":1000,"uptime":50},
@@ -119,12 +174,46 @@ func TestProbeErrorNeedAuth(t *testing.T) {
 		{"Permission denied, please try again.", true, "saved password rejected", false},
 		{"Host key verification failed.", false, "host key changed (known_hosts)", false},
 		{"ssh: connect to host 10.0.0.1 port 22: No route to host", false, "ssh: connect to host 10.0.0.1 port 22: No route to host", false},
+		{"no such identity: /home/u/.ssh/id_rsa: No such file or directory\r\n", false, "exit status 255", false},
+		{"ssh: connect to host box port 22: Connection refused\nWarning: Permanently added 'box' (ED25519) to the list of known hosts.\n", false, "ssh: connect to host box port 22: Connection refused", false},
 	}
 	for _, test := range cases {
 		message, auth := probeError(context.Background(), errors.New("exit status 255"), test.stderr, test.usePassword)
 		if message != test.wantMessage || auth != test.wantAuth {
 			t.Errorf("probeError(%q, %v) = (%q, %v), want (%q, %v)", test.stderr, test.usePassword, message, auth, test.wantMessage, test.wantAuth)
 		}
+	}
+}
+
+// The ssh that stays behind for the next connections can hold the output of a
+// check that is over, and a stuck server must not hold up the others.
+func TestProbeEndsWhenItsTimeIsUp(t *testing.T) {
+	bin := filepath.Join(setTestHome(t), "bin")
+	if err := os.MkdirAll(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ssh := "#!/bin/sh\necho 'no such identity: /home/u/.ssh/id_rsa: No such file or directory' >&2\nsleep 8 &\nexec sleep 8\n"
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(ssh), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	checks := map[string]func(context.Context) string{
+		"probe": func(ctx context.Context) string { return probeOne(ctx, "stuck", nil, "").Error },
+		"files": func(ctx context.Context) string { return establishControl(ctx, connectionPlan{alias: "stuck"}).Error() },
+	}
+	for name, check := range checks {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+			defer cancel()
+			start := time.Now()
+			if message := check(ctx); message != "timed out" {
+				t.Errorf("error = %q, want timed out", message)
+			}
+			if took := time.Since(start); took > 5*time.Second {
+				t.Errorf("returned after %s", took)
+			}
+		})
 	}
 }
 
@@ -225,6 +314,70 @@ func TestAliasWithPlusCanBeSavedListedAndRemoved(t *testing.T) {
 	}
 	if len(hosts) != 0 {
 		t.Fatalf("hosts after remove = %#v, want none", hosts)
+	}
+}
+
+// This asks the real client, which lists the keys it tries by itself as if they
+// were chosen.
+func TestOnlyAChosenKeyIsSavedAndUsed(t *testing.T) {
+	ssh, err := exec.LookPath("ssh")
+	if err != nil {
+		t.Skip("no ssh here")
+	}
+	home := setTestHome(t)
+	bin := filepath.Join(home, "bin")
+	for _, dir := range []string{bin, xdg.SSHDir()} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// ssh reads the account's own config whatever $HOME says
+	wrapper := fmt.Sprintf("#!/bin/sh\nexec %s -F %s \"$@\"\n", ssh, xdg.SSHManaged())
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(wrapper), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	for _, name := range []string{"made", "other"} {
+		if err := os.WriteFile(filepath.Join(xdg.SSHDir(), name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manager := New()
+	save := func(key string) {
+		t.Helper()
+		if err := manager.Save(HostInput{Alias: "box", HostName: "box.home", User: "tester", Port: 2222, IdentityFile: key}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, test := range []struct{ saved, put, want string }{
+		{"", "", ""},
+		{"~/.ssh/other", "", "~/.ssh/other"},
+		{"", "~/.ssh/made.pub", "~/.ssh/made"},
+		{"~/.ssh/gone", "~/.ssh/made.pub", "~/.ssh/made"},
+		{"~/.ssh/other", "~/.ssh/made.pub", "~/.ssh/other"},
+		{"~/.ssh/%h", "~/.ssh/made.pub", "~/.ssh/%h"},
+		{"", "~/.ssh/agent-only.pub", ""},
+	} {
+		save(test.saved)
+		if test.put != "" {
+			if err := manager.UseKey("box", test.put); err != nil {
+				t.Fatal(err)
+			}
+		}
+		host := buildHost(context.Background(), "box", nil)
+		if host.IdentityFile != test.want || host.HostName != "box.home" || host.User != "tester" || host.Port != 2222 {
+			t.Errorf("saved with %q, then put %q: %+v, want key %q", test.saved, test.put, host, test.want)
+		}
+	}
+	if err := manager.UseKey("box", "~/.ssh/a b.pub"); err == nil {
+		t.Error("a name that breaks the SSH config was taken")
+	}
+	before, _ := os.ReadFile(xdg.SSHManaged())
+	if err := manager.UseKey("elsewhere", "~/.ssh/made.pub"); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.ReadFile(xdg.SSHManaged()); string(after) != string(before) {
+		t.Errorf("a server Ryoport does not manage was written:\n%s", after)
 	}
 }
 

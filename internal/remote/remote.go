@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -604,6 +605,7 @@ func establishControl(ctx context.Context, plan connectionPlan) error {
 	args := append(opts, plan.alias, "true")
 	command := exec.CommandContext(ctx, "ssh", args...)
 	command.Env = env
+	command.WaitDelay = pipeGrace
 	output, err := command.CombinedOutput()
 	if err == nil {
 		return nil
@@ -727,11 +729,47 @@ func (m *Manager) CopyID(alias, publicKey string) error {
 		args = append(args, "-i", publicKey)
 	}
 	args = append(args, alias)
+	if publicKey != "" {
+		// only a key the server took may replace the ones ssh tries by itself
+		args = append([]string{"sh", "-c", `alias=$1 key=$2; shift 2; "$@" && ryossh usekey "$alias" "$key"`, "_", alias, publicKey}, args...)
+	}
 	args, err := m.withPasswordEnv(alias, args)
 	if err != nil {
 		return err
 	}
 	return launch.Terminal(args, sshClass, "copy key: "+alias)
+}
+
+// UseKey has alias sign in with the key of publicKey, unless a key that exists
+// was already chosen for it. A server Ryoport does not manage is left alone.
+func (m *Manager) UseKey(alias, publicKey string) error {
+	if !ValidAlias(alias) {
+		return errors.New("bad alias")
+	}
+	key := strings.TrimSuffix(expandHome(publicKey), ".pub")
+	if strings.ContainsAny(key, " \t\r\n\"'#%") {
+		return errors.New("the key's file name has characters an SSH config can't take")
+	}
+	if _, err := os.Stat(key); err != nil {
+		return nil // its private half is only in the agent, which ssh asks anyway
+	}
+	if chosen := resolveConfig(context.Background(), alias)["identityfile"]; chosen != "" {
+		if _, err := os.Stat(expandHome(chosen)); err == nil || strings.ContainsAny(chosen, "%$") { // ssh fills those in
+			return nil
+		}
+	}
+	header, blocks := loadInclude(xdg.SSHManaged())
+	for i := range blocks {
+		if blocks[i].alias != alias {
+			continue
+		}
+		blocks[i].lines = append(slices.DeleteFunc(blocks[i].lines, func(line string) bool {
+			keyword, _ := splitKV(line)
+			return strings.EqualFold(keyword, "identityfile")
+		}), "    IdentityFile "+shortenHome(key))
+		return writeInclude(xdg.SSHManaged(), header, blocks)
+	}
+	return nil
 }
 
 func (m *Manager) Keygen(name, kind string) (string, error) {
@@ -1081,7 +1119,9 @@ func resolveConfig(ctx context.Context, alias string) map[string]string {
 	if !ValidAlias(alias) {
 		return values
 	}
-	output, err := exec.CommandContext(ctx, "ssh", "-G", alias).Output()
+	// With no key chosen ssh lists the ones it tries by itself, as if they were.
+	// It leaves those out once a key is given, so give it one and skip that.
+	output, err := exec.CommandContext(ctx, "ssh", "-G", "-o", "IdentityFile="+os.DevNull, alias).Output()
 	if err != nil {
 		return values
 	}
@@ -1091,6 +1131,9 @@ func resolveConfig(ctx context.Context, alias string) map[string]string {
 			continue
 		}
 		key = strings.ToLower(key)
+		if key == "identityfile" && value == os.DevNull {
+			continue
+		}
 		if _, exists := values[key]; !exists {
 			values[key] = value
 		}
@@ -1242,9 +1285,14 @@ func scriptCommand(ctx context.Context, alias, passwordAlias, script string) (*e
 	}
 	cmd := exec.CommandContext(ctx, "ssh", append(opts, alias, "sh", "-s")...)
 	cmd.Env = env
+	cmd.WaitDelay = pipeGrace
 	cmd.Stdin = strings.NewReader(script)
 	return cmd, nil
 }
+
+// pipeGrace is how long the output of an ssh that ended is waited for. The
+// shared connection it leaves behind can hold it for as long as the server hangs.
+const pipeGrace = 2 * time.Second
 
 const (
 	runTimeout   = 2 * time.Minute
@@ -1319,9 +1367,13 @@ func buildProbeScript(watch []string) string {
 }
 
 func probeError(ctx context.Context, commandErr error, stderr string, usePassword bool) (string, bool) {
-	message := strings.TrimSpace(stderr)
-	if index := strings.LastIndexByte(message, '\n'); index >= 0 {
-		message = message[index+1:]
+	message := ""
+	for line := range strings.Lines(stderr) {
+		line = strings.TrimSpace(line)
+		// ssh carries on after these, so they are never why it failed
+		if line != "" && !strings.HasPrefix(line, "no such identity: ") && !strings.HasPrefix(line, "Warning: Permanently added ") {
+			message = line
+		}
 	}
 	lower := strings.ToLower(message)
 	authBlocked := strings.Contains(lower, "permission denied") || strings.Contains(lower, "too many authentication failures") || strings.Contains(lower, "authentications that can continue") || strings.Contains(lower, "no supported authentication methods")
@@ -1337,11 +1389,11 @@ func probeError(ctx context.Context, commandErr error, stderr string, usePasswor
 	if strings.Contains(lower, "unable to negotiate") {
 		return "ssh handshake failed (very old server?)", false
 	}
-	if message != "" {
-		return message, false
-	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return "timed out", false
+	}
+	if message != "" {
+		return message, false
 	}
 	if commandErr != nil {
 		return commandErr.Error(), false
@@ -1408,7 +1460,7 @@ func checkApp(ctx context.Context, alias string, app App) AppCheck {
 	if err != nil {
 		return status
 	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	start := time.Now()
 	response, err := client.Do(request)
 	status.Ms = time.Since(start).Milliseconds()
@@ -1442,7 +1494,7 @@ func pveDo(ctx context.Context, pve PVE, method, path string) ([]byte, error) {
 		return nil, err
 	}
 	request.Header.Set("Authorization", "PVEAPIToken="+pve.Token)
-	client := &http.Client{Timeout: 8 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: pve.Insecure}}}
+	client := &http.Client{Timeout: 8 * time.Second, Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{InsecureSkipVerify: pve.Insecure}}}
 	response, err := client.Do(request)
 	if err != nil {
 		return nil, err

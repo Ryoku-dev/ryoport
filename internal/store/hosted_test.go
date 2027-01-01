@@ -1,11 +1,18 @@
 package store
 
 import (
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/ryoku-dev/ryoport/internal/model"
 	"github.com/ryoku-dev/ryoport/internal/remote"
+	"github.com/ryoku-dev/ryoport/internal/xdg"
 )
 
 func TestWhatServersRunIsListed(t *testing.T) {
@@ -56,5 +63,53 @@ func TestAFailedContainerSaysWhenOnce(t *testing.T) {
 	got := troublesOf(server)
 	if len(got) != 1 || got[0].Body != "Ran out of memory, exit code 137" || !got[0].Since.Equal(ended) {
 		t.Errorf("got %+v", got)
+	}
+}
+
+// One request that fails must not take a server's guests off the screen, but
+// guests that are really gone have to go.
+func TestGuestsStayWhenProxmoxFailsOnce(t *testing.T) {
+	const two = `{"data":[{"vmid":100,"name":"win","type":"qemu","status":"running"},{"vmid":101,"name":"dns","type":"lxc","status":"running"}]}`
+	reply := func(http.ResponseWriter) {}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { reply(w) }))
+	defer server.Close()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
+	t.Setenv("PATH", t.TempDir()) // the probe finds no ssh to run
+	if err := os.MkdirAll(xdg.ConfigDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(xdg.RemotesFile(), fmt.Appendf(nil, `{"pve":{"pve":{"url":%q,"token":"t"}}}`, server.URL), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := New(Options{})
+	s.servers["pve"] = &Server{Host: remote.Host{Alias: "pve", Pve: &remote.PVE{URL: server.URL}}}
+	for _, step := range []struct {
+		name  string
+		reply func(http.ResponseWriter)
+		want  int
+	}{
+		{"complete", func(w http.ResponseWriter) { _, _ = io.WriteString(w, two) }, 2},
+		{"cut off", func(w http.ResponseWriter) {
+			w.Header().Set("Content-Length", fmt.Sprint(len(two)))
+			_, _ = io.WriteString(w, two[:len(two)/2])
+		}, 2},
+		{"server error", func(w http.ResponseWriter) { w.WriteHeader(http.StatusServiceUnavailable) }, 2},
+		{"one removed", func(w http.ResponseWriter) {
+			_, _ = io.WriteString(w, `{"data":[{"vmid":101,"name":"dns","type":"lxc","status":"running"}]}`)
+		}, 1},
+		{"none left", func(w http.ResponseWriter) { _, _ = io.WriteString(w, `{"data":[]}`) }, 0},
+	} {
+		reply = step.reply
+		s.refreshProbe("pve")
+		if got := len(s.servers["pve"].Guests); got != step.want {
+			t.Errorf("%s: %d guests, want %d", step.name, got, step.want)
+		}
+	}
+	s.servers["pve"] = &Server{Host: remote.Host{Alias: "pve"}, Guests: []remote.Guest{{VMID: 100}}}
+	if s.refreshProbe("pve"); len(s.servers["pve"].Guests) != 0 {
+		t.Error("guests stay after Proxmox is taken off the server")
 	}
 }

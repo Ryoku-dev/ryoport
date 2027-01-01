@@ -15,7 +15,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/remote"
 )
 
-const ryosshUsage = "usage: ryossh <list|ping|pingall|probe|probeall|appcheck|appcheckall|pveguests|pveaction|connect|keys|copyid|keygen|setpass|clearpass|add|remove|knownremove|tunnel|console> [args]"
+const ryosshUsage = "usage: ryossh <list|ping|pingall|probe|probeall|appcheck|appcheckall|pveguests|pveaction|connect|keys|copyid|usekey|keygen|setpass|clearpass|add|remove|knownremove|tunnel|console> [args]"
 
 func mainRYOSSH(args []string, stdout, stderr io.Writer) int {
 	askpassEnv := os.Getenv("RYOPORT_ALIAS") != "" && os.Getenv("SSH_ASKPASS_REQUIRE") == "force"
@@ -119,6 +119,14 @@ func mainRYOSSH(args []string, stdout, stderr io.Writer) int {
 			publicKey = rest[1]
 		}
 		if err := manager.CopyID(rest[0], publicKey); err != nil {
+			return fail(stderr, "ryossh", err)
+		}
+		return okJSON(stdout, stderr)
+	case "usekey":
+		if !sshNeed(rest, 2, "usage: ryossh usekey <alias> <pubkey>", stderr) {
+			return 1
+		}
+		if err := manager.UseKey(rest[0], rest[1]); err != nil {
 			return fail(stderr, "ryossh", err)
 		}
 		return okJSON(stdout, stderr)
@@ -433,7 +441,7 @@ func passwordStoreError(err error) error {
 func ryosshVerb(value string) bool {
 	switch value {
 	case "list", "ping", "pingall", "probe", "probeall", "appcheck", "appcheckall",
-		"pveguests", "pveaction", "connect", "keys", "copyid", "keygen", "setpass",
+		"pveguests", "pveaction", "connect", "keys", "copyid", "usekey", "keygen", "setpass",
 		"clearpass", "add", "remove", "knownremove", "tunnel", "console":
 		return true
 	}
