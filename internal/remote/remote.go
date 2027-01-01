@@ -604,6 +604,7 @@ func establishControl(ctx context.Context, plan connectionPlan) error {
 	args := append(opts, plan.alias, "true")
 	command := exec.CommandContext(ctx, "ssh", args...)
 	command.Env = env
+	command.WaitDelay = pipeGrace
 	output, err := command.CombinedOutput()
 	if err == nil {
 		return nil
@@ -1242,9 +1243,14 @@ func scriptCommand(ctx context.Context, alias, passwordAlias, script string) (*e
 	}
 	cmd := exec.CommandContext(ctx, "ssh", append(opts, alias, "sh", "-s")...)
 	cmd.Env = env
+	cmd.WaitDelay = pipeGrace
 	cmd.Stdin = strings.NewReader(script)
 	return cmd, nil
 }
+
+// pipeGrace is how long the output of an ssh that ended is waited for. The
+// shared connection it leaves behind can hold it for as long as the server hangs.
+const pipeGrace = 2 * time.Second
 
 const (
 	runTimeout   = 2 * time.Minute
@@ -1319,9 +1325,13 @@ func buildProbeScript(watch []string) string {
 }
 
 func probeError(ctx context.Context, commandErr error, stderr string, usePassword bool) (string, bool) {
-	message := strings.TrimSpace(stderr)
-	if index := strings.LastIndexByte(message, '\n'); index >= 0 {
-		message = message[index+1:]
+	message := ""
+	for line := range strings.Lines(stderr) {
+		line = strings.TrimSpace(line)
+		// ssh carries on after these, so they are never why it failed
+		if line != "" && !strings.HasPrefix(line, "no such identity: ") && !strings.HasPrefix(line, "Warning: Permanently added ") {
+			message = line
+		}
 	}
 	lower := strings.ToLower(message)
 	authBlocked := strings.Contains(lower, "permission denied") || strings.Contains(lower, "too many authentication failures") || strings.Contains(lower, "authentications that can continue") || strings.Contains(lower, "no supported authentication methods")
@@ -1337,11 +1347,11 @@ func probeError(ctx context.Context, commandErr error, stderr string, usePasswor
 	if strings.Contains(lower, "unable to negotiate") {
 		return "ssh handshake failed (very old server?)", false
 	}
-	if message != "" {
-		return message, false
-	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return "timed out", false
+	}
+	if message != "" {
+		return message, false
 	}
 	if commandErr != nil {
 		return commandErr.Error(), false

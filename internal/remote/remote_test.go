@@ -119,12 +119,46 @@ func TestProbeErrorNeedAuth(t *testing.T) {
 		{"Permission denied, please try again.", true, "saved password rejected", false},
 		{"Host key verification failed.", false, "host key changed (known_hosts)", false},
 		{"ssh: connect to host 10.0.0.1 port 22: No route to host", false, "ssh: connect to host 10.0.0.1 port 22: No route to host", false},
+		{"no such identity: /home/u/.ssh/id_rsa: No such file or directory\r\n", false, "exit status 255", false},
+		{"ssh: connect to host box port 22: Connection refused\nWarning: Permanently added 'box' (ED25519) to the list of known hosts.\n", false, "ssh: connect to host box port 22: Connection refused", false},
 	}
 	for _, test := range cases {
 		message, auth := probeError(context.Background(), errors.New("exit status 255"), test.stderr, test.usePassword)
 		if message != test.wantMessage || auth != test.wantAuth {
 			t.Errorf("probeError(%q, %v) = (%q, %v), want (%q, %v)", test.stderr, test.usePassword, message, auth, test.wantMessage, test.wantAuth)
 		}
+	}
+}
+
+// The ssh that stays behind for the next connections can hold the output of a
+// check that is over, and a stuck server must not hold up the others.
+func TestProbeEndsWhenItsTimeIsUp(t *testing.T) {
+	bin := filepath.Join(setTestHome(t), "bin")
+	if err := os.MkdirAll(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ssh := "#!/bin/sh\necho 'no such identity: /home/u/.ssh/id_rsa: No such file or directory' >&2\nsleep 8 &\nexec sleep 8\n"
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(ssh), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	checks := map[string]func(context.Context) string{
+		"probe": func(ctx context.Context) string { return probeOne(ctx, "stuck", nil, "").Error },
+		"files": func(ctx context.Context) string { return establishControl(ctx, connectionPlan{alias: "stuck"}).Error() },
+	}
+	for name, check := range checks {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+			defer cancel()
+			start := time.Now()
+			if message := check(ctx); message != "timed out" {
+				t.Errorf("error = %q, want timed out", message)
+			}
+			if took := time.Since(start); took > 5*time.Second {
+				t.Errorf("returned after %s", took)
+			}
+		})
 	}
 }
 
