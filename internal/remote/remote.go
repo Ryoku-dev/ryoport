@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -728,11 +729,47 @@ func (m *Manager) CopyID(alias, publicKey string) error {
 		args = append(args, "-i", publicKey)
 	}
 	args = append(args, alias)
+	if publicKey != "" {
+		// only a key the server took may replace the ones ssh tries by itself
+		args = append([]string{"sh", "-c", `alias=$1 key=$2; shift 2; "$@" && ryossh usekey "$alias" "$key"`, "_", alias, publicKey}, args...)
+	}
 	args, err := m.withPasswordEnv(alias, args)
 	if err != nil {
 		return err
 	}
 	return launch.Terminal(args, sshClass, "copy key: "+alias)
+}
+
+// UseKey has alias sign in with the key of publicKey, unless a key that exists
+// was already chosen for it. A server Ryoport does not manage is left alone.
+func (m *Manager) UseKey(alias, publicKey string) error {
+	if !ValidAlias(alias) {
+		return errors.New("bad alias")
+	}
+	key := strings.TrimSuffix(expandHome(publicKey), ".pub")
+	if strings.ContainsAny(key, " \t\r\n\"'#%") {
+		return errors.New("the key's file name has characters an SSH config can't take")
+	}
+	if _, err := os.Stat(key); err != nil {
+		return nil // its private half is only in the agent, which ssh asks anyway
+	}
+	if chosen := resolveConfig(context.Background(), alias)["identityfile"]; chosen != "" {
+		if _, err := os.Stat(expandHome(chosen)); err == nil || strings.ContainsAny(chosen, "%$") { // ssh fills those in
+			return nil
+		}
+	}
+	header, blocks := loadInclude(xdg.SSHManaged())
+	for i := range blocks {
+		if blocks[i].alias != alias {
+			continue
+		}
+		blocks[i].lines = append(slices.DeleteFunc(blocks[i].lines, func(line string) bool {
+			keyword, _ := splitKV(line)
+			return strings.EqualFold(keyword, "identityfile")
+		}), "    IdentityFile "+shortenHome(key))
+		return writeInclude(xdg.SSHManaged(), header, blocks)
+	}
+	return nil
 }
 
 func (m *Manager) Keygen(name, kind string) (string, error) {
@@ -1082,7 +1119,9 @@ func resolveConfig(ctx context.Context, alias string) map[string]string {
 	if !ValidAlias(alias) {
 		return values
 	}
-	output, err := exec.CommandContext(ctx, "ssh", "-G", alias).Output()
+	// With no key chosen ssh lists the ones it tries by itself, as if they were.
+	// It leaves those out once a key is given, so give it one and skip that.
+	output, err := exec.CommandContext(ctx, "ssh", "-G", "-o", "IdentityFile="+os.DevNull, alias).Output()
 	if err != nil {
 		return values
 	}
@@ -1092,6 +1131,9 @@ func resolveConfig(ctx context.Context, alias string) map[string]string {
 			continue
 		}
 		key = strings.ToLower(key)
+		if key == "identityfile" && value == os.DevNull {
+			continue
+		}
 		if _, exists := values[key]; !exists {
 			values[key] = value
 		}

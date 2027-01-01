@@ -3,6 +3,7 @@ package store
 import (
 	"cmp"
 	"context"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/ryoku-dev/ryoport/internal/qmp"
 	"github.com/ryoku-dev/ryoport/internal/remote"
 	"github.com/ryoku-dev/ryoport/internal/vm"
+	"github.com/ryoku-dev/ryoport/internal/xdg"
 )
 
 func (s *Store) resourceLock(id model.ID) *sync.Mutex {
@@ -724,7 +726,41 @@ func (s *Store) ClearPassword(alias string) {
 
 func (s *Store) DeployKey(alias, publicKey string) {
 	id := model.NewID(model.KindServer, alias)
-	s.runAction(id, i18n.Tf("Deployed key to %s", alias), i18n.Tf("Couldn't deploy key to %s", alias), func(context.Context) error { return s.o.Remote.CopyID(alias, publicKey) }, func(bool) { go s.refreshProbe(alias) })
+	s.runAction(id, i18n.Tf("Deployed key to %s", alias), i18n.Tf("Couldn't deploy key to %s", alias), func(context.Context) error {
+		before := sshSavedAt()
+		if err := s.o.Remote.CopyID(alias, publicKey); err != nil {
+			return err
+		}
+		go s.awaitKey(alias, before)
+		return nil
+	}, nil)
+}
+
+// awaitKey reads the servers again once the terminal that copies a key has
+// written it to their settings. Otherwise the next save would undo that.
+// shortcut: gives up after five minutes, watch the file if copies take longer.
+func (s *Store) awaitKey(alias string, before time.Time) {
+	ctx, cancel := context.WithTimeout(s.currentContext(), 5*time.Minute)
+	defer cancel()
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for sshSavedAt().Equal(before) {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+	s.refreshServers()
+	s.refreshProbe(alias)
+}
+
+func sshSavedAt() time.Time {
+	info, err := os.Stat(xdg.SSHManaged())
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
 }
 
 func (s *Store) Keygen(name, kind string) {

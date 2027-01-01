@@ -4,6 +4,8 @@
 
 - **A server that hangs no longer holds up the others.** A check of it could wait far past its 15 seconds, and no server got new figures until it ended.
 - **A failed check says what went wrong.** A key file that is not there was named as the reason, also when the server had only taken too long.
+- **A key you put on a server is used to sign in.** The server's SSH settings did not name it, so a key with a name of its own, such as `ryoport`, was never tried.
+- **No key is saved that you did not choose.** Saving a server without one wrote `~/.ssh/id_rsa` to its SSH settings, and your other keys were no longer tried.
 - **Ryoport opens with a locale named without its encoding, such as `en_IN`.** It quit at start.
 - **Mac SSH servers report their health.** Read native macOS resource figures instead of Linux-only `/proc` files.
 - **Proxmox guests stay listed when one request fails.** They all vanished until the next answer.

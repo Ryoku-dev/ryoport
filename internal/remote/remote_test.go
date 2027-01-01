@@ -262,6 +262,70 @@ func TestAliasWithPlusCanBeSavedListedAndRemoved(t *testing.T) {
 	}
 }
 
+// This asks the real client, which lists the keys it tries by itself as if they
+// were chosen.
+func TestOnlyAChosenKeyIsSavedAndUsed(t *testing.T) {
+	ssh, err := exec.LookPath("ssh")
+	if err != nil {
+		t.Skip("no ssh here")
+	}
+	home := setTestHome(t)
+	bin := filepath.Join(home, "bin")
+	for _, dir := range []string{bin, xdg.SSHDir()} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// ssh reads the account's own config whatever $HOME says
+	wrapper := fmt.Sprintf("#!/bin/sh\nexec %s -F %s \"$@\"\n", ssh, xdg.SSHManaged())
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(wrapper), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	for _, name := range []string{"made", "other"} {
+		if err := os.WriteFile(filepath.Join(xdg.SSHDir(), name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manager := New()
+	save := func(key string) {
+		t.Helper()
+		if err := manager.Save(HostInput{Alias: "box", HostName: "box.home", User: "tester", Port: 2222, IdentityFile: key}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, test := range []struct{ saved, put, want string }{
+		{"", "", ""},
+		{"~/.ssh/other", "", "~/.ssh/other"},
+		{"", "~/.ssh/made.pub", "~/.ssh/made"},
+		{"~/.ssh/gone", "~/.ssh/made.pub", "~/.ssh/made"},
+		{"~/.ssh/other", "~/.ssh/made.pub", "~/.ssh/other"},
+		{"~/.ssh/%h", "~/.ssh/made.pub", "~/.ssh/%h"},
+		{"", "~/.ssh/agent-only.pub", ""},
+	} {
+		save(test.saved)
+		if test.put != "" {
+			if err := manager.UseKey("box", test.put); err != nil {
+				t.Fatal(err)
+			}
+		}
+		host := buildHost(context.Background(), "box", nil)
+		if host.IdentityFile != test.want || host.HostName != "box.home" || host.User != "tester" || host.Port != 2222 {
+			t.Errorf("saved with %q, then put %q: %+v, want key %q", test.saved, test.put, host, test.want)
+		}
+	}
+	if err := manager.UseKey("box", "~/.ssh/a b.pub"); err == nil {
+		t.Error("a name that breaks the SSH config was taken")
+	}
+	before, _ := os.ReadFile(xdg.SSHManaged())
+	if err := manager.UseKey("elsewhere", "~/.ssh/made.pub"); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.ReadFile(xdg.SSHManaged()); string(after) != string(before) {
+		t.Errorf("a server Ryoport does not manage was written:\n%s", after)
+	}
+}
+
 func TestConnectCommandUsesResolvedTerminal(t *testing.T) {
 	tests := []struct {
 		name        string
