@@ -880,11 +880,12 @@ func (s *Store) refreshProbe(alias string) {
 	ctx := s.currentContext()
 	probe := s.o.Remote.Probe(ctx, alias)
 	var guests []remote.Guest
+	var guestsErr error
 	s.mu.Lock()
 	server := s.servers[alias]
 	s.mu.Unlock()
 	if server != nil && server.Pve != nil {
-		guests, _ = s.o.Remote.PVEGuests(ctx, alias)
+		guests, guestsErr = s.o.Remote.PVEGuests(ctx, alias)
 	}
 	tunnels, _ := s.o.Remote.Tunnels(alias)
 	s.mu.Lock()
@@ -896,7 +897,8 @@ func (s *Store) refreshProbe(alias string) {
 			copyValue.Probe = &probe
 			changed = true
 		}
-		if !reflect.DeepEqual(server.Guests, guests) {
+		// a request that failed says nothing about the guests, so the last answer stays
+		if guestsErr == nil && !reflect.DeepEqual(server.Guests, guests) {
 			copyValue.Guests = append([]remote.Guest(nil), guests...)
 			changed = true
 		}
@@ -910,7 +912,7 @@ func (s *Store) refreshProbe(alias string) {
 		}
 		metricsChanged := s.pushServerMetricsLocked(alias, server)
 		for _, h := range HostedOn(server) {
-			if h.Guest != nil && h.Up() {
+			if h.Guest != nil && guestsErr == nil && h.Up() {
 				s.pushHostedLocked(h.ID, h.Guest.CPU, float64(h.Guest.Mem), float64(h.Guest.MaxMem))
 			}
 		}

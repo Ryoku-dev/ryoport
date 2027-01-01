@@ -4,6 +4,7 @@
 
 - **Ryoport opens with a locale named without its encoding, such as `en_IN`.** It quit at start.
 - **Mac SSH servers report their health.** Read native macOS resource figures instead of Linux-only `/proc` files.
+- **Proxmox guests stay listed when one request fails.** They all vanished until the next answer.
 
 ## v2.3.0
 
