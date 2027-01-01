@@ -40,6 +40,61 @@ func TestCheckApp(t *testing.T) {
 	}
 }
 
+// Each check has a client of its own, so a connection it leaves open is never
+// used again and stays on the server.
+func TestChecksCloseTheirConnections(t *testing.T) {
+	var mutex sync.Mutex
+	opened, open := 0, 0
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		_, _ = writer.Write([]byte(`{"data":[]}`))
+	}))
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		mutex.Lock()
+		defer mutex.Unlock()
+		switch state {
+		case http.StateNew:
+			opened++
+			open++
+		case http.StateClosed:
+			open--
+		}
+	}
+	server.Start()
+	defer server.Close()
+	for name, check := range map[string]func() error{
+		"web app": func() error {
+			if status := checkApp(context.Background(), "h", App{Name: "svc", URL: server.URL}); status.State != "up" {
+				return fmt.Errorf("state %s", status.State)
+			}
+			return nil
+		},
+		"proxmox": func() error {
+			_, err := pveDo(context.Background(), PVE{URL: server.URL, Token: "t"}, http.MethodGet, "/")
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mutex.Lock()
+			opened, open = 0, 0
+			mutex.Unlock()
+			if err := check(); err != nil {
+				t.Fatal(err)
+			}
+			for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+				mutex.Lock()
+				total, left := opened, open
+				mutex.Unlock()
+				if total == 1 && left == 0 {
+					return
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("opened %d connections, %d still open", total, left)
+				}
+			}
+		})
+	}
+}
+
 func TestPVEGuests(t *testing.T) {
 	const body = `{"data":[
 		{"vmid":200,"name":"ct","status":"running","node":"pve","type":"lxc","cpu":0.1,"mem":100,"maxmem":1000,"uptime":50},

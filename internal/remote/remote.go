@@ -1460,7 +1460,7 @@ func checkApp(ctx context.Context, alias string, app App) AppCheck {
 	if err != nil {
 		return status
 	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	start := time.Now()
 	response, err := client.Do(request)
 	status.Ms = time.Since(start).Milliseconds()
@@ -1494,7 +1494,7 @@ func pveDo(ctx context.Context, pve PVE, method, path string) ([]byte, error) {
 		return nil, err
 	}
 	request.Header.Set("Authorization", "PVEAPIToken="+pve.Token)
-	client := &http.Client{Timeout: 8 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: pve.Insecure}}}
+	client := &http.Client{Timeout: 8 * time.Second, Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{InsecureSkipVerify: pve.Insecure}}}
 	response, err := client.Do(request)
 	if err != nil {
 		return nil, err
